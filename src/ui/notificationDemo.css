@@ -1,0 +1,5 @@
+.island-test { pointer-events: auto; display: flex; align-items: center; gap: 8px; padding: 8px 13px; border-radius: 100px; background: #fffffff0; border: 1px solid #d9dee4; color: #47515f; box-shadow: 0 2px 8px #11182708; font: inherit; font-size: 11px; cursor: pointer; transition: background 180ms, transform 180ms; }
+.island-test > span { margin-left: 4px; color: #89929f; }
+.island-test:hover { background: #fff; transform: translateY(-1px); }
+.island-test:active { transform: scale(.96); }
+.island-test:focus-visible { outline: 2px solid #6199ef; outline-offset: 3px; }

@@ -17,6 +17,9 @@ import { buildCapacity, BANDS } from './capacity/capacity.js';
 import { setupPicker } from './interaction/picker.js';
 import { createPanel } from './ui/panel.js';
 import { startMockLive } from './live/mockLive.js';
+import { createNotificationDemo } from './ui/notificationDemo.js';
+
+createNotificationDemo();
 
 // ---------- load the selected site (generated from sites/<id>/site.yaml) ----------
 const generated = import.meta.glob('./generated/*/*.json', { eager: true, import: 'default' });

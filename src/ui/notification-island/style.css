@@ -1,0 +1,100 @@
+.notification-island-host {
+  font-family: system-ui, "PingFang TC", "Microsoft JhengHei", sans-serif;
+  font-size: 13px;
+  position: fixed;
+  z-index: 100;
+  top: max(18px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  pointer-events: none;
+}
+.notification-island-host,
+.notification-island-host *,
+.notification-island-host *::before,
+.notification-island-host *::after { box-sizing: border-box; }
+.notification-island {
+  --island-accent: #08794b;
+  position: relative;
+  width: 64px;
+  height: 0;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-8px) scale(.85);
+  overflow: hidden;
+  border-radius: 28px;
+  background: linear-gradient(145deg, #ffffff75, #ffffff12 42%, #ffffff32), #e4edf51a;
+  -webkit-backdrop-filter: blur(12px) saturate(180%) contrast(105%);
+  backdrop-filter: blur(12px) saturate(180%) contrast(105%);
+  color: #162333;
+  box-shadow: 0 0 0 1px #ffffffa6 inset, 0 2px 3px #ffffff80 inset, 0 -2px 4px #b0c7de40 inset, 0 8px 24px #11182718;
+  pointer-events: none;
+  transition: width 320ms cubic-bezier(.22, 1.15, .36, 1), height 320ms cubic-bezier(.22, 1.15, .36, 1), opacity 180ms, transform 280ms, border-radius 280ms, box-shadow 280ms, visibility 0s 320ms;
+}
+.notification-island[data-open="true"] {
+  width: min(420px, calc(100vw - 24px));
+  height: 112px;
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  pointer-events: auto;
+  transition-delay: 0s;
+  border-radius: 32px;
+  box-shadow: 0 0 0 1px #ffffffb3 inset, 0 2px 3px #ffffffa6 inset, 0 -2px 4px #a6bdd64d inset, 2px 0 5px #ffffff66 inset, 0 12px 32px #20345026, 0 2px 6px #20345012;
+}
+/* Curved reflections and a directional rim give the surface visible thickness. */
+.notification-island::before,
+.notification-island::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.notification-island::before {
+  background: radial-gradient(ellipse at 15% 0%, #ffffff80, transparent 52%), radial-gradient(ellipse at 95% 115%, #ffffff66, transparent 45%);
+}
+.notification-island::after {
+  z-index: 2;
+  padding: 1.5px;
+  background: linear-gradient(135deg, #fff 2%, #ffffff1a 32%, #ffffff08 55%, #ffffffbf 82%, #ffffff40);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+.notification-island[data-tone="info"] { --island-accent: #145bb3; }
+.notification-island[data-tone="warning"] { --island-accent: #965200; }
+.island-content {
+  position: absolute;
+  inset: 0;
+  width: min(420px, calc(100vw - 24px));
+  padding: 20px;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  opacity: 0;
+  transform: translateY(10px) scale(.94);
+  filter: blur(5px);
+  transition: opacity 100ms, transform 180ms, filter 140ms;
+}
+[data-open="true"] .island-content { opacity: 1; transform: none; filter: none; transition-delay: 70ms; transition-duration: 180ms; }
+.island-icon { flex: 0 0 40px; height: 40px; display: grid; place-items: center; border-radius: 14px; background: color-mix(in srgb, var(--island-accent) 18%, transparent); box-shadow: 0 0 0 1px #ffffff14 inset; color: var(--island-accent); font-size: 22px; font-weight: 600; }
+.island-copy { flex: 1; min-width: 0; }
+.island-meta { display: flex; justify-content: space-between; gap: 8px; font-size: 10px; color: #455468; margin-bottom: 5px; }
+.island-meta span { color: #536277; white-space: nowrap; }
+.island-title { display: block; font-size: 14px; line-height: 1.5; font-weight: 600; letter-spacing: .02em; }
+.island-message { margin: 3px 0 0; font-size: 11px; line-height: 1.6; color: #394a60; }
+.island-close { align-self: flex-start; flex: 0 0 24px; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: #ffffff40; box-shadow: 0 0 0 1px #ffffff70 inset; color: #455468; font-size: 18px; line-height: 1; }
+.island-close:hover { background: #ffffff80; color: #162333; }
+.island-close { cursor: pointer; }
+.island-close:focus-visible { outline: 2px solid #6199ef; outline-offset: 3px; }
+.island-announcer { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 620px) {
+  .notification-island-host { top: auto; bottom: max(20px, env(safe-area-inset-bottom)); }
+  .island-content { padding: 18px 16px; gap: 10px; }
+  .island-icon { flex-basis: 34px; height: 34px; border-radius: 12px; }
+}
