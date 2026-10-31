@@ -1,3 +1,5 @@
 node_modules
 dist
 src/generated
+# Added by code-review-graph
+.code-review-graph/
