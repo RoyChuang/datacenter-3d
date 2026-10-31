@@ -26,4 +26,9 @@ export default defineConfig({
   // Relative asset paths so the build works under any GitHub Pages sub-path (/<repo>/)
   base: './',
   plugins: [sitesPlugin()],
+  build: {
+    rollupOptions: {
+      input: { main: path.resolve('index.html'), equipment: path.resolve('equipment.html') },
+    },
+  },
 });

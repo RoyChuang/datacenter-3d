@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>機房設備管理（原型）</title>
+  </head>
+  <body>
+    <header id="top">
+      <div class="brand">機房設備管理 <span>原型 · 寫死資料</span></div>
+      <nav id="crumbs"></nav>
+      <div id="top-alarms"></div>
+      <div id="clock"></div>
+    </header>
+    <nav id="tree">
+      <div id="tree-tabs"></div>
+      <div id="tree-body"></div>
+      <div id="tree-resize" title="拖曳調整寬度，雙擊還原"></div>
+    </nav>
+    <main id="center">
+      <div id="tabs"></div>
+      <div id="view"></div>
+    </main>
+    <aside id="detail"></aside>
+    <script type="module" src="/src/equipment/main.js"></script>
+  </body>
+</html>
