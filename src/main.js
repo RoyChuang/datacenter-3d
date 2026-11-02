@@ -18,7 +18,9 @@ import { setupPicker } from './interaction/picker.js';
 import { createPanel } from './ui/panel.js';
 import { startMockLive } from './live/mockLive.js';
 import { createNotificationDemo } from './ui/notificationDemo.js';
+import { createPageNav } from './ui/page-nav/index.js';
 
+createPageNav();
 createNotificationDemo();
 
 // ---------- load the selected site (generated from sites/<id>/site.yaml) ----------

@@ -1,6 +1,9 @@
 import './equipment.css';
 import { TYPES, CATEGORIES, LINKS, SYSTEM_LAYOUT, FLOORS, ROWS } from './data.js';
 import * as M from './model.js';
+import { createPageNav } from '../ui/page-nav/index.js';
+
+createPageNav();
 
 const $ = (sel) => document.querySelector(sel);
 const VIEWS = [['overview', '總覽'], ['system', '系統圖'], ['plan', '樓層平面'], ['rack', '機櫃正視'], ['points', '點位清單']];

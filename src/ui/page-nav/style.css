@@ -1,0 +1,60 @@
+/* The host is only a thin strip along the top edge until opened, so it takes no clicks from the page */
+.page-nav-host {
+  position: fixed;
+  z-index: 200;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 8px;
+  width: 200px;
+  font-family: system-ui, "PingFang TC", "Microsoft JhengHei", sans-serif;
+  font-size: 13px;
+}
+.page-nav-host[data-open="true"] { height: auto; width: auto; }
+
+.page-nav-grip {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 44px;
+  height: 8px;
+  padding: 0;
+  border: none;
+  border-radius: 0 0 6px 6px;
+  background: #94a3b866;
+  cursor: pointer;
+  transition: opacity 160ms;
+}
+.page-nav-grip:hover { background: #94a3b8aa; }
+.page-nav-host[data-open="true"] .page-nav-grip { opacity: 0; }
+
+.page-nav {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 36px;
+  padding: 0 8px;
+  background: #fffffff5;
+  border: 1px solid #d9dee4;
+  border-top: none;
+  border-radius: 0 0 10px 10px;
+  box-shadow: 0 4px 16px #0f172a1f;
+  backdrop-filter: blur(8px);
+  white-space: nowrap;
+  transform: translateY(-110%);
+  transition: transform 180ms ease;
+}
+.page-nav-host[data-open="true"] .page-nav { transform: none; }
+.page-nav-brand { display: flex; align-items: center; margin: 0 10px 0 6px; font-weight: 700; color: #1f2933; }
+.page-nav a {
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  color: #6b7682;
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+}
+.page-nav a:hover { color: #1f2933; background: #f1f4f8; }
+.page-nav a[aria-current="page"] { color: #2563eb; border-bottom-color: #2563eb; font-weight: 600; }
+.page-nav a:focus-visible, .page-nav-grip:focus-visible { outline: 2px solid #6199ef; outline-offset: -2px; }
