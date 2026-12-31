@@ -1,0 +1,14 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: #eef1f4; color: #1f2933; font: 14px/1.5 "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", system-ui, sans-serif; }
+#scene { position: fixed; inset: 0; }
+#scene canvas { display: block; touch-action: none; }
+
+#views[hidden] { display: none; }
+#views { position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 2px; max-width: calc(100vw - 24px); overflow-x: auto; box-sizing: border-box; padding: 4px; border-radius: 12px; background: rgba(255, 255, 255, 0.92); box-shadow: 0 1px 2px rgba(31, 41, 51, 0.12), 0 8px 24px rgba(31, 41, 51, 0.14); }
+#views button { flex: none; min-height: 40px; padding: 0 14px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; cursor: pointer; }
+#views button:hover { background: rgba(31, 41, 51, 0.07); }
+#views button:focus-visible { outline: 2px solid #1f5fa8; outline-offset: -2px; }
+#views button[aria-pressed="true"] { background: #1f2933; color: #fff; }
+
+#hint { position: fixed; left: 50%; bottom: calc(max(20px, env(safe-area-inset-bottom)) + 58px); transform: translateX(-50%); margin: 0; width: max-content; max-width: calc(100vw - 32px); padding: 4px 12px; border-radius: 8px; background: rgba(31, 41, 51, 0.72); color: #fff; font-size: 13px; text-align: center; pointer-events: none; transition: opacity 0.3s; }
+#hint:empty { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { #hint { transition: none; } }

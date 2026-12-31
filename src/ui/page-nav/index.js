@@ -4,6 +4,7 @@ import './style.css';
 export const PAGES = [
   { href: './', label: '3D 機房' },
   { href: './equipment.html', label: '設備管理' },
+  { href: './office.html', label: '辦公室' },
 ];
 
 // Standalone UI: hidden by default and laid over the page, so it never moves anything.

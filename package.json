@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "sites": "node scripts/build-sites.mjs"
+    "sites": "node scripts/build-sites.mjs",
+    "office": "node scripts/office/build.mjs"
   },
   "dependencies": {
     "three": "^0.186.1"
