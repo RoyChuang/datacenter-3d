@@ -7,7 +7,8 @@ const COLS = 19, ROWS = 15, FINE = 3; // points from edge to edge and from neck 
 const STEP = 1 / 120, ROUNDS = 4; // s; how often the threads are pulled straight in a step
 const WEIGHT = 9, AIR = 3.2, BREEZE = 0.5; // pull downwards; how much the air holds it back, per second; idle stirring
 const LONG = 0.7; // from the neck to the hem
-const { sin, cos, PI, min, max, hypot, exp, floor } = Math;
+const { sin, cos, PI, min, max, sqrt, exp, floor } = Math;
+const hypot = (x, y, z) => sqrt(x * x + y * y + z * z); // the one of Math is many times slower
 
 // Through the points (x, y) without overshooting
 function curve(xs, ys) {
@@ -58,20 +59,20 @@ export class Cloak {
   }
 
   step(f, solid, ground, wind, pull, time) {
-    const { now, was, goal, from, threads, stiff, reach } = this, keep = exp(-AIR * STEP), blow = 1 - keep, hh = STEP * STEP, gx = pull.x * WEIGHT * hh, gy = pull.y * WEIGHT * hh, gz = pull.z * WEIGHT * hh;
+    const { now, was, goal, from, threads, stiff, reach } = this, keep = exp(-AIR * STEP), blow = 1 - keep, hh = STEP * STEP, gx = pull.x * WEIGHT * hh, gy = pull.y * WEIGHT * hh, gz = pull.z * WEIGHT * hh, windy = wind.length();
     for (let j = 1; j < ROWS; j++) {
       const t = j / (ROWS - 1), home = (j === 1 ? 900 : 46 * (1 - t) ** 2 + 2.5 + 700 * max(0, 1 - t / 0.4) ** 2) * hh; // cut to lie on the shoulders, loose below them
       for (let i = 0; i < COLS; i++) {
         const k = (j * COLS + i) * 3, u = i / (COLS - 1);
         let x = now[k] - was[k], y = now[k + 1] - was[k + 1], z = now[k + 2] - was[k + 2];
-        const pace = min(1.4, hypot(x, y, z) / STEP / 4 + wind.length() / 4), w = (BREEZE + 16 * pace) * t * hh; // it flaps more the faster it goes
+        const pace = min(1.4, hypot(x, y, z) / STEP / 4 + windy / 4), w = (BREEZE + 16 * pace) * t * hh; // it flaps more the faster it goes
         x = x * keep + wind.x * STEP * blow + gx + w * sin(time * 11 - t * 7 + u * 4); y = y * keep + wind.y * STEP * blow + gy + w * 0.8 * sin(time * 13 - t * 9 - u * 5 + 1); z = z * keep + wind.z * STEP * blow + gz + w * cos(time * 10 - t * 8 + u * 6);
         was[k] = now[k]; was[k + 1] = now[k + 1]; was[k + 2] = now[k + 2];
         now[k] += x + (from[k] + (goal[k] - from[k]) * f - now[k]) * home; now[k + 1] += y + (from[k + 1] + (goal[k + 1] - from[k + 1]) * f - now[k + 1]) * home; now[k + 2] += z + (from[k + 2] + (goal[k + 2] - from[k + 2]) * f - now[k + 2]) * home;
       }
     }
     // Slid off a shoulder, it would hang behind the arm for good: in a calm it may pass the arm and lie down again
-    const calm = wind.length() < 1.5;
+    const calm = windy < 1.5;
     for (let p = COLS; p < N; p++) { const k = p * 3, t = floor(p / COLS) / (ROWS - 1); this.slid[p] = +(calm && t < 0.45 && hypot(goal[k] - now[k], goal[k + 1] - now[k + 1], goal[k + 2] - now[k + 2]) > 0.05 + 0.1 * t); }
     for (let k = 0; k < COLS * 3; k++) { was[k] = now[k]; now[k] = from[k] + (goal[k] - from[k]) * f; } // sewn to the collar
     for (let round = 0; round < ROUNDS; round++) {

@@ -58,6 +58,7 @@ const HANG = 0.87; // rad: how far it leans towards the line
 const AIR_TURN = 0.1; // s in which the posture changes in the air
 const SKY = [[0, 1, 0], [0.5, 0.87, 0], [-0.5, 0.87, 0], [0, 0.87, 0.5], [0, 0.87, -0.5]]; // where it looks for cover,
 const COVER = 0.9; // m high
+const SOAR = 1.4, SWERVE = 16, TURNS = 0.035; // m/s along a path, 1/s in which it turns to it, and m from a corner at which it goes on to the next one
 const SHUN = 0.4; // s after which it gets hold of a person again
 const BELOW = -0.6; // it does not walk to where a body faces down more than this,
 const HOLDS = -0.7; // and gets no hold there
@@ -128,8 +129,9 @@ export class Crawler {
     this.target = null; // where a line would stick, after seek()
     this.aimed = {};
     this.sight = null; // { from, way }: where one aims, see camera.js
-    this.coarse = false; // with a finger
     this.lures = this.tug = null; // (object) => whether the line pulls it here, instead of the roach there; (target) => pulls it, returns the Vector3 that it is at
+    this.path = null; // [Vector3, ...] that it flies along by itself, see pilot.js
+    this.tame = null; // (centre) => whether the walls there are not for climbing
     this.flick = null; // a line that does not hold: { points, left }, s until it is reeled in again
     this.missed = false; // the button was pressed in this step, but there was nothing to shoot at
     this.pulling = false; // the button is held
@@ -164,7 +166,7 @@ export class Crawler {
     this.centre.copy(position).addScaledVector(this.hold, this.radius + SKIN);
     this.velocity.set(0, 0, 0);
     this.slack.set(0, 0, 0);
-    this.line = this.host = this.flick = null;
+    this.line = this.host = this.flick = this.path = null;
     this.drift.set(0, 0, 0);
     this.shun = 0;
     this.flying = this.sunk = this.perched = this.walking = this.thin = this.low = false;
@@ -377,7 +379,7 @@ export class Crawler {
 
   // Whether what faces this way is a wall, and not just a thing in the way: a cup, a cable, the leg of a chair
   climbable(n) {
-    if (n.y > WALL || n.y < -0.25) return false;
+    if (n.y > WALL || n.y < -0.25 || this.tame?.(this.centre)) return false;
     level(n, a).negate();
     for (const high of HIGH) {
       if (this.ray(this.centre, UP, high)) return false;
@@ -801,6 +803,23 @@ export class Crawler {
     return true;
   }
 
+  // Flies along these points, whatever it is on
+  soar(path) {
+    if (this.grounded) this.leave(a.copy(this.hold).multiplyScalar(PUSH_OFF));
+    if (this.line) this.letGo();
+    this.path = path;
+    this.kicking = -1;
+    this.delay = this.spent = 0;
+  }
+
+  // False at the end of it
+  along(h) {
+    const { path, centre, velocity } = this, last = path.length === 1, far = a.subVectors(path[0], centre).length();
+    if (far < (last ? THERE : TURNS)) { path.shift(); return !last; }
+    velocity.lerp(a.multiplyScalar((last ? Math.min(SOAR, 0.3 + 4 * far) : SOAR) / far), 1 - Math.exp(-SWERVE * h));
+    return true;
+  }
+
   letGo() {
     const { velocity, steer, look } = this;
     if (velocity.y > 0 && (velocity.dot(look) > 0 || velocity.dot(steer) > 0)) this.buoyant = UPSWING;
@@ -815,11 +834,13 @@ export class Crawler {
     const gravity = this.buoyant > 0 ? GRAVITY / 2 : GRAVITY;
     if (this.delay > 0 && (this.delay -= h) <= 0) this.kicking = 0;
     if (this.spent > 0 && (this.spent -= h) <= 0) this.recoil();
-    this.flying = flap && !line && this.folded <= 0 && this.kicking < 0;
+    if (this.path && (line || this.kicking >= 0 || !this.along(h))) this.path = null;
+    this.flying = !line && this.kicking < 0 && (!!this.path || (flap && this.folded <= 0));
     if (line) {
       line.pull(h, centre, velocity, steer);
       this.wings = tire(this.wings, h, 'swing');
     } else if (this.kicking >= 0) this.lunge(h);
+    else if (this.path) this.wings = tire(this.wings, h, 'fly');
     else if (this.flying) {
       beat(velocity, steer, this.wings, h);
       this.wings = tire(this.wings, h, 'fly');
@@ -877,11 +898,11 @@ export class Crawler {
         const n = met.fromArray(contacts, i * 7 + 1), closing = -n.dot(way);
         if (gap < 1e-4 && closing > (gap < -1e-4 ? 0 : 0.05)) {
           const speed = velocity.length();
-          if (this.bears(i) && !(line && (closing < GRAZE || line.age < SLIP)) && this.holds(n, closing * speed)) {
+          if (this.bears(i) && !(line && (closing < GRAZE || line.age < SLIP)) && !(this.path && (this.path.length > 1 || n.y < STAND)) && this.holds(n, closing * speed)) {
             this.land(n);
             return false;
           }
-          if (i >= this.fenced && !(line && ((closing < GRAZE && line.person !== this.bodies.met[i - this.fenced]) || line.age < SLIP)) && this.clutches(n, closing * speed, this.bodies.met[i - this.fenced])) return false;
+          if (i >= this.fenced && !this.path && !(line && ((closing < GRAZE && line.person !== this.bodies.met[i - this.fenced]) || line.age < SLIP)) && this.clutches(n, closing * speed, this.bodies.met[i - this.fenced])) return false;
           way.copy(velocity).normalize(); // `next` has been used
           if (this.kicking > KICK.aim) {
             this.recoil();
@@ -937,7 +958,7 @@ export class Crawler {
       }
     } else this.pace = clamp(velocity.y, 0, PACE.run);
     velocity.set(0, 0, 0);
-    this.line = null;
+    this.line = this.path = null;
     this.flying = this.sunk = this.perched = false;
     this.kicking = -1;
     this.delay = this.spent = this.wedged = this.against = 0;

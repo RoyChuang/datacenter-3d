@@ -63,11 +63,12 @@ body.hurt::after { animation: hurt 0.6s ease-out; }
 button { font: inherit; font-weight: 700; color: var(--cream); background: rgb(27 19 13 / 0.72); border: 2px solid rgb(255 243 223 / 0.35); border-radius: 50%; padding: 0; touch-action: none; }
 button:active, button.on { background: var(--amber); color: var(--ink); border-color: var(--amber); }
 button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
-#pads { position: fixed; z-index: 2; right: var(--r); bottom: var(--b); display: grid; grid-template-columns: repeat(2, 68px); gap: 12px; }
-#pads button { width: 68px; height: 68px; font-size: min(1rem, 26px); }
-#pads #jump { font-size: min(1.3125rem, 32px); }
-/* The ring fills as the light does; above the other buttons, with a mouse in the corner */
-#sun { --sun: 1; position: fixed; z-index: 2; right: var(--r); bottom: calc(var(--b) + 160px); width: 68px; height: 68px; display: grid; place-content: center; justify-items: center; border: 0; color: rgb(255 243 223 / 0.75); background: radial-gradient(circle, #3b2a1c 60%, transparent 62%), conic-gradient(var(--amber) calc(var(--sun) * 360deg), rgb(27 19 13 / 0.75) 0); }
+/* Round the thumb: jump in the corner, the others at the same distance from it */
+#pads { position: fixed; z-index: 2; right: var(--r); bottom: var(--b); }
+#pads button { position: absolute; right: 0; bottom: 0; width: 66px; height: 66px; font-size: min(1.0625rem, 28px); }
+#pads #jump { width: 92px; height: 92px; font-size: min(1.5rem, 38px); } #pads #kick { right: 104px; bottom: 4px; } #pads #lie { right: 82px; bottom: 80px; width: 60px; height: 60px; font-size: min(0.9375rem, 24px); }
+/* The ring fills as the light does; above the jump button, with a mouse in the corner */
+#sun { --sun: 1; position: fixed; z-index: 2; right: calc(var(--r) + 2px); bottom: calc(var(--b) + 104px); width: 68px; height: 68px; display: grid; place-content: center; justify-items: center; border: 0; color: rgb(255 243 223 / 0.75); background: radial-gradient(circle, #3b2a1c 60%, transparent 62%), conic-gradient(var(--amber) calc(var(--sun) * 360deg), rgb(27 19 13 / 0.75) 0); }
 #sun svg { width: 24px; height: 24px; fill: currentColor; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 #sun b { font-size: 0.75rem; line-height: 1.1; font-weight: 900; } #sun kbd { display: none; }
 #sun.full, #sun:active, #sun.on { color: var(--ink); background: radial-gradient(circle, var(--amber) 60%, transparent 62%), conic-gradient(#fff3df 360deg, transparent 0); } #sun.full { animation: ready 0.5s ease-out; }
@@ -131,7 +132,7 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 @media (max-width: 560px) { #tools { left: calc(var(--l) + 4px); top: calc(var(--t) + 112px); } #toast { top: calc(var(--t) + 168px); } }
 @media (min-width: 900px) and (min-height: 600px) { #hud { grid-template-columns: 172px 1fr 172px; } .bar i { width: 150px; height: 16px; border-radius: 8px; } }
 @media (max-height: 640px) and (orientation: landscape) { #tap { left: auto; right: calc(var(--r) + 28px); margin: 0; } } /* beside the roach, not over it */
-@media (max-height: 480px) { #pads { grid-template-columns: repeat(4, 62px); gap: 10px; } #pads button { width: 62px; height: 62px; } #sun { bottom: var(--b); right: calc(var(--r) + 288px); width: 62px; height: 62px; } #toast { top: calc(var(--t) + 52px + 1.625rem); } #tap { left: auto; right: calc(var(--r) + 28px); width: 140px; height: 140px; margin: 0; bottom: calc(var(--b) + 24px); } #panel { place-items: center; } .card { width: min(100%, 560px); padding: 14px 20px 16px; } .card h1 { font-size: 1.625rem; } .card dl { grid-template-columns: auto 1fr auto 1fr; font-size: 0.875rem; } }
+@media (max-height: 480px) { #toast { top: calc(var(--t) + 52px + 1.625rem); } #tap { left: auto; right: calc(var(--r) + 28px); width: 140px; height: 140px; margin: 0; bottom: calc(var(--b) + 24px); } #panel { place-items: center; } .card { width: min(100%, 560px); padding: 14px 20px 16px; } .card h1 { font-size: 1.625rem; } .card dl { grid-template-columns: auto 1fr auto 1fr; font-size: 0.875rem; } }
 @media (prefers-reduced-motion: reduce) { #tap, #sun.full, #stars i.on, #stars.lost i.on, #toast.on, .bar.low { animation: none; } #toast { transition: none; } }
 @media (orientation: landscape) { #panel:has(.intro) { place-items: center start; padding-left: max(var(--l), 7vw); background: linear-gradient(90deg, rgb(27 19 13 / 0.45), transparent 70%); } .card.intro { width: min(62vw, 420px); } }
 @media (orientation: landscape) and (max-height: 480px) { .card.intro { width: 62vw; } }

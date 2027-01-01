@@ -7,7 +7,7 @@ const $ = (s) => document.querySelector(s);
 const RED = '#ff4b3a', AMBER = '#ffc043', GREEN = '#4de08a', CREAM = '#fff3df';
 
 export function createHud(nav) {
-  const el = { hud: $('#hud'), marks: $('#marks'), stars: [...$('#stars').children], box: $('#stars'), state: $('#state'), cool: $('#cool'), points: $('#points'), food: $('#food'), loss: $('#loss'), sum: $('#loss b'), health: $('#health'), armour: $('#armour'), keys: $('#keys'), toast: $('#toast'), pads: $('#pads'), stick: $('#stick'), tap: $('#tap'), sun: $('#sun'), flash: $('#flash'), sight: $('#sight'), from: $('#tap span'), panel: $('#panel'), tools: $('#tools'), pause: $('#pause'), mute: $('#mute') };
+  const el = { hud: $('#hud'), jump: $('#jump'), marks: $('#marks'), stars: [...$('#stars').children], box: $('#stars'), state: $('#state'), cool: $('#cool'), points: $('#points'), food: $('#food'), loss: $('#loss'), sum: $('#loss b'), health: $('#health'), armour: $('#armour'), keys: $('#keys'), toast: $('#toast'), pads: $('#pads'), stick: $('#stick'), tap: $('#tap'), sun: $('#sun'), flash: $('#flash'), sight: $('#sight'), from: $('#tap span'), panel: $('#panel'), tools: $('#tools'), pause: $('#pause'), mute: $('#mute') };
   const map = $('#map').getContext('2d'), SIZE = 232, VIEW = 4.6, scale = SIZE / 2 / VIEW;
   const text = (node, t) => { if (node.textContent !== t) node.textContent = t; };
   const bar = (node, name, share) => { const v = share.toFixed(3); if (node.was === v) return; node.was = v; node.style.setProperty('--left', v); set(node, 'none', share <= 0); node.setAttribute('aria-label', `${name} ${Math.ceil(share * 100)}%`); };
@@ -69,7 +69,7 @@ export function createHud(nav) {
   }
   function addMark() {
     const node = document.createElement('div'); node.className = 'mark'; node.innerHTML = '<svg viewBox="-18 -18 36 36"><path d="M17 0L-10 10L-5 0L-10-10Z"/></svg><b></b>'; el.marks.append(node);
-    return { node, arrow: node.firstChild, label: node.lastChild, text: '', color: '', w: 0, h: 0, c: 1, s: 0, here: false, shown: false, dx: 0, dy: 0 }; // dx, dy: how far it stands from where it would like to
+    return { node, arrow: node.firstChild, label: node.lastChild, text: '', color: '', w: 0, h: 0, c: 1, s: 0, here: false, shown: false, dx: 0, dy: 0, ax: 0, ay: 0, place: null }; // dx, dy: how far it stands from where it would like to
   }
   // list: [{ p, color, label, alpha, here }], the most important first. p: clip space, z > 1 is behind the camera;
   // here: the label also shows on a target in the picture; says: it is what somebody calls out
@@ -77,7 +77,7 @@ export function createHud(nav) {
     const now = performance.now(), ease = 1 - Math.exp((last - now) / 80); last = now;
     if (--due < 0) { due = 5; measure(); } boxes.length = still;
     while (marks.length < list.length) marks.push(addMark());
-    marks.forEach((o, i) => { o.shown = i < list.length && put(o, list[i], ease); if (o.node.hidden === o.shown) o.node.hidden = !o.shown; });
+    marks.forEach((o, i) => { o.shown = i < list.length && put(o, list[i], ease); o.place = list[i]?.place ?? null; if (o.node.hidden === o.shown) o.node.hidden = !o.shown; });
   }
   function put(o, { p, color, label, alpha = 1, here, says }, ease) {
     const back = p.z > 1, px = back ? -p.x : p.x, py = back ? -Math.abs(p.y) : p.y, inside = !back && Math.abs(px) < 0.94 && Math.abs(py) < 0.9, x = ((1 + px) * W) / 2, y = ((1 - py) * H) / 2;
@@ -88,11 +88,14 @@ export function createHud(nav) {
     const r = reach(W / 2 - TIP, H / 2 - TIP, o.c, o.s), wx = o.here ? x : W / 2 + o.c * r, wy = o.here ? y : H / 2 + o.s * r, k = o.shown && was === o.here ? ease : 1;
     o.dx += (seat.x - wx - o.dx) * k; o.dy += (seat.y - wy - o.dy) * k; if (!fits(o, wx + o.dx, wy + o.dy)) { o.dx = seat.x - wx; o.dy = seat.y - wy; }
     let ax = wx + o.dx, ay = wy + o.dy;
-    if (!o.here) { take(ax, ay, TIP, TIP); o.arrow.style.transform = `translate(${ax.toFixed(1)}px, ${ay.toFixed(1)}px) rotate(${Math.atan2(o.s, o.c).toFixed(3)}rad)`; behind(o, ax, ay); ax = tail.x; ay = tail.y; }
-    take(ax, ay, o.w, o.h); o.label.style.transform = `translate(${(ax - o.w).toFixed(1)}px, ${(ay - o.h).toFixed(1)}px)`;
+    o.ax = ax; o.ay = ay; if (!o.here) { take(ax, ay, TIP, TIP); o.arrow.style.transform = `translate(${ax.toFixed(1)}px, ${ay.toFixed(1)}px) rotate(${Math.atan2(o.s, o.c).toFixed(3)}rad)`; behind(o, ax, ay); ax = tail.x; ay = tail.y; }
+    o.lx = ax; o.ly = ay; take(ax, ay, o.w, o.h); o.label.style.transform = `translate(${(ax - o.w).toFixed(1)}px, ${(ay - o.h).toFixed(1)}px)`;
     if (was !== o.here) o.node.classList.toggle('here', o.here);
     return true;
   }
+
+  // The place whose label or arrow is there, or null
+  const FINGER = 12, touches = (x, y) => marks.find((o) => o.shown && o.place && ((Math.abs(x - o.lx) < o.w + FINGER && Math.abs(y - o.ly) < o.h + FINGER) || (!o.here && Math.hypot(x - o.ax, y - o.ay) < TIP + FINGER)))?.place ?? null;
 
   // ---------------- the rest ----------------
   let bill = 0, quiet = 0, hints = 0, opened = 0, focus = 0; const CALM = 400; // ms in which a new panel does not react: that tap was meant for the game
@@ -100,7 +103,7 @@ export function createHud(nav) {
   for (const b of [el.pause, el.mute]) b.addEventListener('mousedown', (e) => e.preventDefault()); // or the space bar would press them again
   const keys = (t) => { text(el.keys, t); hints = 20; due = 0; };
   return {
-    chart, arrows, keys, pauseButton: el.pause, muteButton: el.mute,
+    chart, arrows, touches, keys, pauseButton: el.pause, muteButton: el.mute,
     resize() { due = 0; for (const o of marks) o.text = ''; },
     show(on) { el.hud.hidden = el.sun.hidden = el.pads.hidden = el.stick.hidden = el.tools.hidden = el.marks.hidden = !on; due = 0; if (!on) { el.tap.hidden = true; set(el.toast, 'on', false); } },
     status(dt, { chase, guards, points, loss, eaten, need, dashing, home }) {
@@ -120,6 +123,7 @@ export function createHud(nav) {
     // Around the great light: dark at the rim while it gathers, then white. Both 0..1
     glare(dark, white) { const v = `${dark.toFixed(2)} ${white.toFixed(2)}`; if (el.flash.was === v) return; el.flash.was = v; el.flash.style.setProperty('--dark', dark.toFixed(2)); el.flash.style.setProperty('--white', white.toFixed(2)); },
     // Where the line goes: y 0..1 down the picture, null when there is nothing to aim at; on: it would hold
+    hanging(on) { if (el.jump.was !== on) { el.jump.was = on; text(el.jump, on ? '放開' : '跳'); } },
     sight(y, on) { el.sight.hidden = y === null; if (y === null) return; const v = `${(100 * y).toFixed(1)}%`; if (el.sight.was !== v) el.sight.style.top = el.sight.was = v; set(el.sight, 'on', on); },
     flash() { document.body.classList.remove('hurt'); void document.body.offsetWidth; document.body.classList.add('hurt'); },
     setMuted(on) { el.mute.setAttribute('aria-pressed', String(!on)); },

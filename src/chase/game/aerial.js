@@ -9,10 +9,10 @@ export const GRAVITY = 9.81;
 export const TOP_SPEED = 4.5; // m/s on the line
 
 // Where a line goes: where one aims, and no further than this. Just beside it will do as well, in rings round the middle:
-// rad and how many, wider for a finger, and while there is no time to aim
+// rad and how many, wider while there is no time to aim
 export const RANGE = 5.5; // m
 const NEAREST = 0.15;
-const RINGS = { mouse: [[0, 1], [0.05, 6], [0.1, 8]], touch: [[0, 1], [0.08, 6], [0.16, 8], [0.24, 8]] };
+const RINGS = [[0, 1], [0.05, 6], [0.1, 8]];
 const IN_AIR = 1.5;
 const ASTRAY = 10; // what a radian beside the middle costs,
 const LURE = { person: 0.8, thing: 0.6 }; // what these are worth,
@@ -70,13 +70,13 @@ export function ahead(from, look, tilt) {
 
 // Where a line shot now would stick, into `target` (which holds the last one); false when there is nothing.
 // sight: { from, way }, from the camera to what one aims at; the line itself starts at the roach, which may have something else before it
-export function findAnchor({ world, bodies, centre, position, hold, grounded, host, coarse, lures }, { from, way }, target) {
+export function findAnchor({ world, bodies, centre, position, hold, grounded, host, lures }, { from, way }, target) {
   aside.crossVectors(way, UP);
   if (aside.lengthSq() < 1e-6) aside.set(1, 0, 0);
   above.crossVectors(aside.normalize(), way);
   const start = Math.max(0, free.subVectors(centre, from).dot(way)); // not what is between the camera and the roach
   let best = -Infinity;
-  for (const [ring, count] of coarse ? RINGS.touch : RINGS.mouse) {
+  for (const [ring, count] of RINGS) {
     const off = ring * (grounded ? 1 : IN_AIR);
     if (best >= LURE.person + STICKY[1] - ASTRAY * off) break;
     for (let i = 0; i < count; i++) {
