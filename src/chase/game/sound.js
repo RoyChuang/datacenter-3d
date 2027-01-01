@@ -1,5 +1,20 @@
 const LEVEL = 0.5, unit = (v) => (v > 0 ? Math.min(1, v) : 0); // also turns NaN into silence
 
+// Three seconds of wings, for a loop: about 27 strokes a second, each a soft puff of air over a low thud, the strokes
+// down stronger than those up and none quite like the one before. A steady tone would sound like a razor
+function flaps(rate) {
+  const n = rate * 3, strokes = 82, out = new Float32Array(n); let low = 0, lower = 0;
+  for (let k = 0; k < strokes; k++) {
+    const from = Math.round(((k + (Math.random() - 0.5) * 0.16) * n) / strokes), down = k % 2 === 0, loud = (down ? 1 : 0.6) * (0.8 + 0.4 * Math.random()), soft = (down ? 0.16 : 0.24) * (0.85 + 0.3 * Math.random()) * (44100 / rate);
+    for (let i = 0, end = rate * 0.045; i < end; i++) {
+      const t = i / rate, puff = Math.min(1, t / 0.007) * Math.exp(-t / 0.0105), thud = Math.min(1, t / 0.004) * Math.exp(-t / 0.013);
+      low += (Math.random() * 2 - 1 - low) * soft; lower += (low - lower) * 0.03; // between about 200 and 1500 Hz
+      out[(from + i + n) % n] += loud * (1.5 * (low - lower) * puff + 0.16 * Math.sin(6.283 * (down ? 120 : 150) * t * (1 - 4 * t)) * thud);
+    }
+  }
+  return out;
+}
+
 // Small synthesized sounds; silent until the first touch
 export function createSound() {
   let ctx = null, out = null, noise = null, gale = null, wings = null, beat = 0, stride = 0, flutter = 0, muted = false, paused = false;
@@ -10,7 +25,7 @@ export function createSound() {
       ctx = new (window.AudioContext ?? window.webkitAudioContext)(); out = ctx.createGain(); out.gain.value = muted ? 0 : LEVEL / 2; out.connect(limiter()).connect(ctx.destination);
       noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       const wind = ctx.createBufferSource(); wind.buffer = noise; wind.loop = true; gale = loop(wind, 'bandpass', 420, 0.6); wind.start();
-      const pair = [0, 1].map(() => { const o = ctx.createOscillator(); o.type = 'sawtooth'; return o; }); wings = loop(pair[0], 'lowpass', 850, 0.7); pair[1].connect(wings.filter); wings.pitch = pair.map((o) => o.frequency); pair.forEach((o) => o.start());
+      const beats = ctx.createBufferSource(), air = flaps(ctx.sampleRate); beats.buffer = ctx.createBuffer(1, air.length, ctx.sampleRate); beats.buffer.copyToChannel(air, 0); beats.loop = true; wings = loop(beats, 'lowpass', 3200, 0.5); wings.pace = beats.playbackRate; beats.start();
     }
     if (paused) ctx.suspend(); else if (ctx.state !== 'running') ctx.resume();
   }
@@ -27,10 +42,10 @@ export function createSound() {
     // The roach itself, every frame. air: 0..1, how much the wind is heard; speed: m/s; wings: 0..1, the strength they have left
     move(dt, { air, speed, flying, wings: strength, walking }) {
       if (!ready()) return;
-      const rush = unit(speed / 4.5), power = unit(strength); flutter += dt * 42;
+      const rush = unit(speed / 4.5), power = unit(strength); flutter += dt * 26;
       glide(gale.gain, 0.38 * unit(air), 0.07); if (air > 0) glide(gale.filter.frequency, 380 + 900 * rush, 0.1);
       // Tired wings beat slower, weaker and not evenly any more
-      glide(wings.gain, flying ? (0.035 + 0.065 * power) * (power < 0.3 ? 0.7 + 0.3 * Math.sin(flutter) : 1) : 0, flying ? 0.03 : 0.05); wings.pitch.forEach((f, i) => glide(f, (88 + 40 * power) * (1 + 0.027 * i), 0.06));
+      glide(wings.gain, flying ? (0.36 + 0.36 * power) * (power < 0.3 ? 0.65 + 0.35 * Math.sin(flutter) : 1) : 0, flying ? 0.03 : 0.05); glide(wings.pace, 0.78 + 0.26 * power + 0.08 * rush, 0.08);
       const pace = walking ? unit(speed / 1.2) : 0; stride = pace ? stride - dt * (5 + 8 * pace) : 0.5;
       if (stride < 0) { stride += 1; hiss(2300 + Math.random() * 1500, 2.2, 0.03 + 0.24 * pace * pace, 0.022); }
     },
@@ -44,8 +59,11 @@ export function createSound() {
     lost() { tone(660, 440, 0.16, 0.3, { type: 'triangle' }); }, free() { [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.2, 0.25, { type: 'triangle', when: i * 0.08 })); },
     cup() { tone(1500, 900, 0.35, 0.25, { type: 'triangle' }); hiss(2500, 2, 0.3, 0.06); }, tap(got) { const k = unit(got); tone(500 + 700 * k, 420 + 700 * k, 0.25, 0.07, { type: 'triangle' }); hiss(3000, 3, 0.16, 0.03); }, out() { tone(300, 1200, 0.35, 0.3, { type: 'triangle' }); hiss(1800, 0.6, 0.4, 0.2); },
     bite() { hiss(2600, 1.5, 0.22, 0.05); }, done() { tone(740, 740, 0.22, 0.1, { type: 'triangle' }); tone(988, 988, 0.22, 0.2, { type: 'triangle', when: 0.09 }); }, kick() { hiss(700, 0.6, 0.7, 0.12); tone(240, 70, 0.6, 0.18); },
+    fresh(near) { tone(880, 1320, 0.13 * near, 0.09, { type: 'triangle' }); tone(1320, 1760, 0.1 * near, 0.12, { type: 'triangle', when: 0.07 }); },
+    cough(low) { hiss(1900, 1.1, 0.22, 0.09); tone(low ? 300 : 360, low ? 150 : 210, 0.16, 0.1, { type: 'triangle' }); },
+    zap(near) { [0, 0.05, 0.1].forEach((w) => hiss(4200, 1.2, 0.5 * near, 0.045, { when: w, type: 'highpass' })); tone(130, 90, 0.35 * near, 0.18, { type: 'sawtooth' }); }, glue() { hiss(500, 1.5, 0.4, 0.1); tone(210, 120, 0.3, 0.18, { type: 'triangle' }); },
     spray(near) { hiss(5200, 0.7, 0.35 * near, 0.7, { a: 0.03 }); }, over() { [392, 330, 262, 196].forEach((f, i) => tone(f, f * 0.97, 0.28, 0.3, { type: 'triangle', when: i * 0.17 })); }, win() { [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, f, 0.24, 0.3, { type: 'triangle', when: i * 0.1 })); },
     // A pulse that gets faster with the stars
-    pulse(dt, stars, hunted) { if (!ctx || !stars) { beat = 0; return; } beat -= dt; if (beat < 0) { beat = [1, 0.52, 0.42, 0.34][stars] * (hunted ? 1 : 1.9); tone(hunted ? 110 : 82, 55, hunted ? 0.3 : 0.16, 0.16, { type: 'triangle' }); } },
+    pulse(dt, stars, hunted) { if (!ctx || !stars) { beat = 0; return; } beat -= dt; if (beat < 0) { beat = [1, 0.52, 0.46, 0.41, 0.37, 0.33][stars] * (hunted ? 1 : 1.9); tone(hunted ? 110 : 82, 55, hunted ? 0.3 : 0.16, 0.16, { type: 'triangle' }); } },
   };
 }

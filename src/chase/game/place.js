@@ -23,7 +23,7 @@ const ROUTES = [
 ];
 
 // How many sit in the block in the middle, how many across the entrance and how many walk about on each day, and how much
-// food there is: what it takes to be full, what lies around, and what lies across the entrance besides. From the last day
+// food there is: what it takes to be full, what lies around at a time, and what lies across the entrance besides. From the last day
 // on it stays the same
 const DAYS = [
   { sit: 3, far: 2, walk: 3, need: 5, food: 10, more: 3 },
@@ -44,17 +44,20 @@ export function crowd(day, nav) {
 }
 
 const APART = 1.35; // m between two pieces of food
+// Food stays for a while and then turns up somewhere else: s that it lies there, s until the next one, and how near the
+// roach (m) it stays in any case, so that nobody runs for nothing; below `last` s it blinks
+export const FRESH = { stay: [35, 80], gap: [1.5, 5], near: 1.8, last: 6 };
 // Places for food on desk tops and on the floor beside them, not under the hands of the `people` who sit there; `across`:
-// on the other side of the entrance
-export function larder(solid, random, count, people = [], across = false) {
-  const found = [], tries = count * 150, hands = people.filter((p) => p.seat).map(({ seat }) => ({ x: seat.x + 0.47 * Math.sin(seat.yaw), z: seat.z }));
+// on the other side of the entrance; `taken`: what is there already, also the roach
+export function larder(solid, random, count, people = [], across = false, taken = []) {
+  const found = [], shift = taken.length ? Math.floor(random() * 3) : 0, tries = count * 150, hands = people.filter((p) => p.seat).map(({ seat }) => ({ x: seat.x + 0.47 * Math.sin(seat.yaw), z: seat.z }));
   for (let i = 0; i < tries && found.length < count; i++) {
-    const block = across ? ACROSS.blocks[Math.floor(random() * 3)] : { x: 0, z: 0, sides: [1, -1], places: 10 }, k = Math.floor(random() * block.places), side = random() < 0.5 ? 1 : block.sides.at(-1), low = found.length % 3 === 2;
+    const block = across ? ACROSS.blocks[Math.floor(random() * 3)] : { x: 0, z: 0, sides: [1, -1], places: 10 }, k = Math.floor(random() * block.places), side = random() < 0.5 ? 1 : block.sides.at(-1), low = (found.length + shift) % 3 === 2;
     const along = k * PITCH + (low ? 0.9 + random() * 0.6 : 0.3 + random() * 1.1), x = across ? (block.x ?? ACROSS.x) - along : along, z = block.z + side * (low ? 1.5 + random() * 0.9 : 0.12 + random() * 0.9), top = low ? 0.4 : 1.1;
     const hit = solid.ray(x, top, z, x, -0.1, z);
     if (!hit || hit.ny < 0.98 || Math.abs(hit.y - (low ? 0 : 0.751)) > 0.008) continue;
     if ([[0.05, 0], [-0.05, 0], [0, 0.05], [0, -0.05]].some(([a, b]) => Math.abs((solid.ray(x + a, top, z + b, x + a, -0.1, z + b)?.y ?? 9) - hit.y) > 0.004)) continue;
-    if (found.some((f) => Math.hypot(f.x - x, f.z - z) < APART) || Math.hypot(x - NEST.x, z - NEST.z) < 1.2) continue;
+    if ([...found, ...taken].some((f) => Math.hypot(f.x - x, f.z - z) < APART) || Math.hypot(x - NEST.x, z - NEST.z) < 1.2) continue;
     if (!low && hands.some((h) => Math.abs(h.x - x) < 0.3 && Math.abs(h.z - z) < 0.32)) continue;
     found.push({ x, y: hit.y, z });
   }

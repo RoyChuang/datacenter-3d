@@ -6,6 +6,7 @@ import { DEPTH, DESK_H, PITCH } from '../../office/layout.js';
 import placements from '../../office/assets/placements.json';
 import url from '../assets/people.glb?url';
 import { PARTS } from './parts.js';
+import { GRIP, buildTools } from './tools.js';
 import { Rig, atHand, facing, follow, handTurn, measureSole, rotation, spring } from './rig.js';
 
 // Draws one Guard: reads what it does and moves the joints. The guard alone decides where the person is, which way they
@@ -55,7 +56,7 @@ function polish(shader) {
 export async function loadPeople(slipper) {
   const { scene } = await new GLTFLoader().loadAsync(url), material = new THREE.MeshLambertMaterial({ vertexColors: true });
   material.onBeforeCompile = polish;
-  return { models: scene.children.map((root) => ({ root, sole: measureSole(root) })), slipper, material, clothes: new Map(), phone: phone() };
+  return { models: scene.children.map((root) => ({ root, sole: measureSole(root) })), material, clothes: new Map(), phone: phone(), tools: { slipper, ...buildTools() } };
 }
 
 // A coloured geometry per look; the shape is shared by all who have the same model
@@ -114,6 +115,10 @@ const SLOPE = 0.32; // the fingers point down to the slipper by this angle
 const FLAT = handTurn(1, new THREE.Vector3(Math.cos(SLOPE), -Math.sin(SLOPE), 0), new THREE.Vector3(-Math.sin(SLOPE), -Math.cos(SLOPE), 0), new THREE.Quaternion()), HELD = FLAT.clone().invert(); // hand for a slipper that lies flat and points ahead
 const CAN = facing(atHand(1, 0, 1), atHand(1, 0, 0, 1), new THREE.Quaternion()); // y towards the thumb
 
+// How each thing is held: a place on it, and where that is at the hand. What is thrown; which blow looks like which other
+const HOLD = { slipper: [HEEL_END, TIPS], racket: [new THREE.Vector3(GRIP, 0, 0), PALM], sheet: [new THREE.Vector3(-0.1, 0, 0), TIPS], fogger: [new THREE.Vector3(0, 0.037, 0), PALM] };
+const TOSS = { throw: 'slipper', trap: 'sheet', bomb: 'fogger' }, LIKE = { trap: 'throw', bomb: 'throw', zap: 'slap' };
+
 const SWING = { slap: 0.24, cup: 0.32, throw: 0.42 }, RELEASE = 0.3; // s the last movement takes; share of it after which the slipper leaves the hand
 const SOLID = { thigh: 0.072, shin: 0.05, upper: 0.045, fore: 0.038, trunk: 0.125, head: 0.105, shoe: 0.04 };
 
@@ -124,8 +129,8 @@ export class Person {
     model.scale.multiplyScalar(size);
     skin.geometry = clothe(library, look); skin.material = library.material; skin.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.6);
     Object.assign(this, { guard, world, size, skin, rig: new Rig(model, sole.map(({ x, y, ground }) => ({ x: x * size, y: y * size, ground: ground * size }))) });
-    this.body = new THREE.Group().add(model); this.slipper = library.slipper.clone(); this.phone = library.phone.clone();
-    this.object = new THREE.Group().add(this.body, this.slipper, this.phone);
+    this.body = new THREE.Group().add(model); this.library = library; this.things = {}; this.own = 'slipper'; this.phone = library.phone.clone();
+    this.object = new THREE.Group().add(this.body, this.phone);
 
     // What others read
     this.tool = null; this.phase = 0; this.held = new THREE.Vector3(); this.grip = new THREE.Quaternion(); this.feet = [new THREE.Vector3(), new THREE.Vector3()];
@@ -138,7 +143,7 @@ export class Person {
     this.hips = new THREE.Vector3(); this.pelvis = new THREE.Quaternion(); this.chest = new THREE.Quaternion();
     this.hands = [0, 1].map(() => ({ at: new THREE.Vector3(), pole: new THREE.Vector3(), turn: new THREE.Quaternion(), hold: 0 })); // hold 0: the hand just follows the forearm
     this.soles = [0, 1].map(() => ({ at: new THREE.Vector3(), pole: new THREE.Vector3(), yaw: 0, pitch: 0 }));
-    this.blow = { kind: null, of: null, weight: 0, down: 0, bend: 0, yaw: 0, far: 0, drop: 0, swing: 0, at: new THREE.Vector3(), n: new THREE.Vector3(0, 1, 0), dir: new THREE.Vector3(1, 0, 0), lie: new THREE.Quaternion(), goal: new THREE.Vector3(), turn: new THREE.Quaternion(), shift: new THREE.Vector3(), cut: null, from: new THREE.Vector3(), flown: false, slip: 0, last: new THREE.Vector3(), way: new THREE.Quaternion() };
+    this.blow = { kind: null, of: null, thing: null, weight: 0, down: 0, bend: 0, yaw: 0, far: 0, drop: 0, swing: 0, at: new THREE.Vector3(), n: new THREE.Vector3(0, 1, 0), dir: new THREE.Vector3(1, 0, 0), lie: new THREE.Quaternion(), goal: new THREE.Vector3(), turn: new THREE.Quaternion(), shift: new THREE.Vector3(), cut: null, from: new THREE.Vector3(), flown: false, slip: 0, last: new THREE.Vector3(), way: new THREE.Quaternion() };
 
     if (guard.seat) {
       const s = this.seat = { ...guard.seat, ...measure(world, guard.seat) }, knee = s.back + HIP * size + this.rig.legs[0].a, first = Math.random() < 0.5 ? 0 : 1, more = Math.random() * 0.1;
@@ -158,7 +163,7 @@ export class Person {
   // hold: { p, shake } while this person presses the cup down at p. Returns where the right hand holds things
   update(dt, hold = null) {
     this.time += dt;
-    this.move(dt); this.strike(dt, hold); this.walk(dt); this.look(dt); this.shape(dt); this.trunk(); this.legs(); this.arms(dt, hold); this.things(hold);
+    this.move(dt); this.strike(dt, hold); this.walk(dt); this.look(dt); this.shape(dt); this.trunk(); this.legs(); this.arms(dt, hold); this.carry(hold);
     return this.held;
   }
 
@@ -181,17 +186,17 @@ export class Person {
 
   // ---------------- blows ----------------
   strike(dt, hold) {
-    const b = this.blow, a = this.guard.action;
-    if (a && b.of !== a) { if (b.weight > 0 && b.kind !== a.kind) { const { at, turn } = this.hands[1]; b.last.copy(at); b.way.copy(turn); b.slip = 1; } Object.assign(b, { of: a, kind: a.kind, cut: null, flown: false }); if (b.weight < 0.05) { b.at.copy(a.p); b.n.copy(a.n); b.bend = 0; } }
+    const b = this.blow, a = this.guard.action, kind = a && (LIKE[a.kind] ?? a.kind);
+    if (a && b.of !== a) { if (b.weight > 0 && b.kind !== kind) { const { at, turn } = this.hands[1]; b.last.copy(at); b.way.copy(turn); b.slip = 1; } Object.assign(b, { of: a, kind, thing: a.kind, cut: null, flown: false }); if (b.weight < 0.05) { b.at.copy(a.p); b.n.copy(a.n); b.bend = 0; } }
     if (!a && b.of) { if (b.flown) this.armed = 0; b.of = null; b.flown = false; }
     if (a) {
       const e = this.guard.eye, left = a.wind - a.t, up = a.kind === 'spray' ? 0.35 : a.wind * 0.45;
       // What is between the eyes and the place gets hit instead
-      if (a.locked && b.cut === null) b.cut = (a.kind !== 'spray' && this.world.ray(e.x, e.y, e.z, a.p.x + a.n.x * 0.03, a.p.y + a.n.y * 0.03, a.p.z + a.n.z * 0.03)) || false;
+      if (a.locked && b.cut === null) b.cut = (kind !== 'spray' && a.kind !== 'trap' && a.kind !== 'bomb' && this.world.ray(e.x, e.y, e.z, a.p.x + a.n.x * 0.03, a.p.y + a.n.y * 0.03, a.p.z + a.n.z * 0.03)) || false;
       if (b.cut) this.target(b.cut, N.set(b.cut.nx, b.cut.ny, b.cut.nz), dt); else this.target(a.p, a.n, dt);
       b.weight = Math.max(damp(b.weight, 0, 7, dt), ease(clamp(a.t / up, 0, 1)));
-      const s = clamp(1 - left / SWING[a.kind], 0, 1);
-      b.swing = s; b.down = Math.max(damp(b.down, 0, 12, dt), a.kind === 'throw' ? 0 : a.kind === 'spray' ? 1 : s * s);
+      const s = clamp(1 - left / SWING[kind], 0, 1);
+      b.swing = s; b.down = Math.max(damp(b.down, 0, 12, dt), kind === 'throw' ? 0 : kind === 'spray' ? 1 : s * s);
     } else if (hold) { this.target(hold.p, b.n, dt); b.kind = 'cup'; b.down = 1; b.weight = damp(b.weight, 1, 9, dt); } else { b.weight = towards(damp(b.weight, 0, 5, dt), 0, dt * 0.2); b.down = damp(b.down, 0, 3, dt); }
     this.press = damp(this.press, hold ? 1 : 0, 8, dt);
     if (b.weight > 0) this.prepare(dt); else b.shift.set(0, 0, 0);
@@ -206,9 +211,10 @@ export class Person {
     const { dir } = b; dir.set(Math.cos(b.yaw), 0, -Math.sin(b.yaw));
     const along = U.copy(dir).addScaledVector(UP, 0.35); along.addScaledVector(n, -along.dot(n)).normalize(); // on the surface, away from the person
     if (b.kind === 'slap' || b.kind === 'throw') {
+      const wide = b.thing === 'zap', [end, at] = HOLD[wide ? 'racket' : 'slipper'];
       facing(along, n, b.lie);
       b.turn.copy(b.lie).multiply(FLAT);
-      b.goal.copy(p).addScaledVector(along, -0.018).add(V.copy(HEEL_END).applyQuaternion(b.lie)).sub(V.copy(TIPS).applyQuaternion(b.turn));
+      b.goal.copy(p).addScaledVector(n, wide ? 0.012 : 0).addScaledVector(along, wide ? 0 : -0.018).add(V.copy(end).applyQuaternion(b.lie)).sub(V.copy(at).applyQuaternion(b.turn));
     } else {
       // The cup stands beside the fingers; pressed down, the palm is on top of it
       const k = ease(this.press), fingers = V.copy(along).multiplyScalar(0.75).addScaledVector(n, lerp(-0.66, -0.2, k)), palm = W.crossVectors(n, along).multiplyScalar(1 - k).addScaledVector(n, -k);
@@ -480,23 +486,26 @@ export class Person {
   }
 
   // ---------------- what they hold, and the scene ----------------
-  things(hold) {
-    const { rig, blow: b, slipper, object, body, phone } = this, a = this.guard.action, { at, turn } = rig.handR;
+  thing(name) { return (this.things[name] ??= this.object.add(this.library.tools[name].clone()).children.at(-1)); }
+  carry(hold) {
+    const { rig, blow: b, object, body, phone } = this, a = this.guard.action, { at, turn } = rig.handR;
     object.position.copy(this.at); body.quaternion.setFromAxisAngle(UP, this.yaw);
     this.toWorld(V.copy(PALM).applyQuaternion(turn).add(at), this.held); this.grip.copy(body.quaternion).multiply(turn).multiply(CAN);
 
-    const other = a ? a.kind === 'cup' || a.kind === 'spray' : b.weight > 0.25 && (b.kind === 'cup' || b.kind === 'spray'), away = a?.kind === 'throw' && b.swing >= RELEASE;
-    this.tool = hold || a?.kind === 'cup' ? 'cup' : a?.kind === 'spray' ? 'can' : this.armed > 0.35 && !away && !other ? 'slipper' : null;
-    slipper.visible = this.tool === 'slipper' || away;
-    if (slipper.visible) {
+    const other = a ? a.kind === 'cup' || a.kind === 'spray' : b.weight > 0.25 && (b.kind === 'cup' || b.kind === 'spray'), toss = a && TOSS[a.kind], away = !!toss && b.swing >= RELEASE;
+    if (this.guard.gear) this.own = this.guard.gear === 'zap' ? 'racket' : 'slipper';
+    this.tool = hold || a?.kind === 'cup' ? 'cup' : a?.kind === 'spray' ? 'can' : away ? null : toss || (this.armed > 0.35 && !other ? this.own : null);
+    const shown = away ? (a.done && a.kind !== 'throw' ? null : toss) : HOLD[this.tool] ? this.tool : null; // what has landed and stays is drawn by fx.js
+    for (const k in this.things) this.things[k].visible = k === shown;
+    if (shown) {
       // In the hand, in the axes of the person
-      const q = slipper.quaternion.copy(turn).multiply(HELD), p = slipper.position.copy(TIPS).applyQuaternion(turn).add(at).sub(V.copy(HEEL_END).applyQuaternion(q));
+      const thing = this.thing(shown), [end, hand] = HOLD[shown], q = thing.quaternion.copy(turn).multiply(HELD), p = thing.position.copy(hand).applyQuaternion(turn).add(at).sub(V.copy(end).applyQuaternion(q));
       if (b.weight > 0) {
-        A.setFromAxisAngle(UP, -this.yaw); const lie = this.toSelf(b.at, P).addScaledVector(N.copy(b.n).applyQuaternion(A), 0.001).addScaledVector(V.set(1, 0, 0).applyQuaternion(b.lie), -0.018);
+        const wide = shown === 'racket'; A.setFromAxisAngle(UP, -this.yaw); const lie = this.toSelf(b.at, P).addScaledVector(N.copy(b.n).applyQuaternion(A), wide ? 0.012 : 0.001); if (shown === 'slipper') lie.addScaledVector(V.set(1, 0, 0).applyQuaternion(b.lie), -0.018);
         if (away) {
           if (!b.flown) { b.flown = true; b.from.copy(this.toWorld(p, V)); }
           const k = clamp((b.swing - RELEASE) / (1 - RELEASE), 0, 1);
-          p.copy(this.toSelf(b.from, V)).lerp(lie, k).y += 0.14 * Math.sin(Math.PI * k); q.copy(b.lie).multiply(B.setFromAxisAngle(Z, (1 - k) * 9.4));
+          p.copy(this.toSelf(b.from, V)).lerp(lie, k).y += 0.14 * Math.sin(Math.PI * k); if (shown === 'slipper') q.copy(b.lie); else q.setFromAxisAngle(UP, (a.yaw ?? 0) - this.yaw); q.multiply(B.setFromAxisAngle(Z, (1 - k) * (shown === 'sheet' ? 3.1 : 9.4)));
         } else if (b.kind === 'slap') { const k = smoothstep(b.down, 0.5, 1) * b.weight; p.lerp(lie, k); q.slerp(b.lie, k); }
       }
       p.applyQuaternion(body.quaternion); q.premultiply(body.quaternion);

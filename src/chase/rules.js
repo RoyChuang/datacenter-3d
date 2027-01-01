@@ -20,18 +20,21 @@ export const SIGHT = {
 export const NOISE = { dash: 1.5, fly: 2.0, land: 1.4, kick: 2.6, escape: 3.5, swing: 1.2, busy: 0.4 }; // how far it is heard; busy: share of that at a desk
 
 export const STARS = {
-  top: (day) => Math.min(3, day + 1), // the first day is kind
-  hunters: [0, 1, 2, 4], // how many people are after the roach
-  rise: [0, 0.1, 0.07, 0], // heat per second in plain view
-  crime: { eat: 0.35, kick: 1, escape: 0.5, witness: 0.5 },
-  cool: [0, 6, 9, 13], // s out of sight until they give up
+  top: 5, // from the first day on: few play for long, and nobody should miss half of it
+  hunters: [0, 1, 2, 3, 4, 5], // how many people are after the roach; each new star brings one more, with the next of GEAR
+  rise: [0, 0.1, 0.09, 0.08, 0.07, 0], // heat per second in plain view
+  crime: { eat: 0.35, kick: 0.7, escape: 0.5, witness: 0.25 },
+  cool: [0, 6, 8, 10, 12, 14], // s out of sight until they give up
   hidden: 1.7, outside: 1.5, dead: 2.2, // faster under cover, outside the searched area, playing dead
-  area: [0, 1.6, 2.3, 3.1], grow: 0.1, // radius of the searched area
-  bonus: [1, 1.5, 2, 3], // what food is worth
+  area: [0, 1.6, 2, 2.4, 2.8, 3.1], grow: 0.1, // radius of the searched area
+  bonus: [1, 1.5, 2, 2.5, 3, 4], // what food is worth
 };
 
+// What those who take part bring along, in the order in which they join. All have a slipper as well, only the racket takes its place
+export const GEAR = ['slipper', 'spray', 'trap', 'zap', 'bomb'];
+
 export const PEOPLE = {
-  walk: 1.05, search: 1.15, chase: [0, 1.45, 1.75, 1.95], turn: 5.5, look: 7, // m/s, rad/s
+  walk: 1.05, search: 1.15, chase: [0, 1.45, 1.6, 1.75, 1.85, 1.95], turn: 5.5, look: 7, // m/s, rad/s
   eye: { stand: 1.56, sit: 1.16, crouch: 0.5 },
   reach: 0.92, high: 2.15, // what a hand with a slipper gets to
   suspect: 3.2, pause: [1.2, 3],
@@ -40,14 +43,19 @@ export const PEOPLE = {
 
 // An attack shows its shadow first, follows the roach until `lock` before it lands, then stays where it is
 export const STRIKE = {
-  slap: { wind: [0, 1.0, 0.85, 0.75], lock: 0.3, radius: 0.085, rest: 0.85 },
-  throw: { wind: [0, 1.2, 1.05, 0.95], lock: 0.42, radius: 0.075, rest: 2.4, from: 0.9, to: 3.6 },
-  cup: { wind: [0, 1.15, 1.0, 0.85], lock: 0.3, radius: 0.06, rest: 0.9, within: 1.5 },
-  spray: { wind: [0, 0.8, 0.8, 0.8], lock: 0.1, radius: 0.34, rest: 1.2, every: 6, to: 2.4, lasts: 4.5, harm: 1.5 },
-  lead: [0, 0.7, 0.9, 1], // share of the roach's movement that is foreseen: running straight on gets it hit, a turn saves it
+  slap: { wind: [0, 1.0, 0.92, 0.86, 0.8, 0.75], lock: 0.3, radius: 0.085, rest: 0.85, harm: 50 },
+  throw: { wind: [0, 1.2, 1.12, 1.05, 1, 0.95], lock: 0.42, radius: 0.075, rest: 2.4, from: 0.9, to: 3.6, harm: 40 },
+  cup: { wind: [0, 1.15, 1.08, 1, 0.92, 0.85], lock: 0.3, radius: 0.06, rest: 0.9, within: 1.5 },
+  spray: { wind: 0.8, lock: 0.1, radius: 0.34, rest: 1.2, every: 9, to: 2.4, lasts: 4.5, grow: 1.1, drain: 8 }, // a cloud: s it stays, its growth, what it takes per s
+  trap: { wind: 1, lock: 0.45, radius: 0.15, rest: 1.4, every: 7, from: 0.8, to: 3.4, lasts: 24, most: 4, half: [0.13, 0.085], tap: 0.18, drop: 0.25 }, // a sheet of glue that stays on the floor; half its sides; what a tap does to get off, and what is lost per s
+  zap: { wind: [0, 1.05, 1, 0.95, 0.9, 0.85], lock: 0.3, radius: 0.15, rest: 2.8, reach: 1.25, harm: 60 }, // a racket under current: wide, and the only thing that hits in the air
+  bomb: { wind: 1.15, lock: 0.42, radius: 0.9, rest: 2, every: 18, from: 0.9, to: 3.6, lasts: 7.5, grow: 0.25, drain: 8 }, // a can of fog: slow to spread, but far
+  lead: [0, 0.7, 0.78, 0.86, 0.93, 1], // share of the roach's movement that is foreseen: running straight on gets it hit, a turn saves it
 };
 
-export const HERO = { armour: 3, stun: 1.2, safe: 1.6 }; // the cup comes just after the stun: one star leaves time to run, three do not. s without control after a hit, s nothing can hurt it afterwards
+// Blows (`harm` above) go to the armour first, and only what is left of them to the health; fog creeps under the armour.
+// A `meal` gives some health back, never armour
+export const HERO = { health: 100, armour: 100, low: 30, meal: 15, stun: 1.2, safe: 1.6 }; // the cup comes just after the stun: one star leaves time to run, three do not. s without control after a hit, s nothing can hurt it afterwards
 
 // Under the cup: tap to get out, each time there is less time
 export const CUP = { tap: 0.09, drop: 0.2, time: 5.5, less: 0.9, least: 2.8 };

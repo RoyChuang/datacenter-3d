@@ -1,4 +1,4 @@
-import { SIGHT } from '../rules.js';
+import { HERO, SIGHT } from '../rules.js';
 import { NEST } from './place.js';
 
 // What is drawn over the picture: stars, map, arrows, messages, panels
@@ -6,9 +6,10 @@ const $ = (s) => document.querySelector(s);
 const RED = '#ff4b3a', AMBER = '#ffc043', GREEN = '#4de08a', CREAM = '#fff3df';
 
 export function createHud(nav) {
-  const el = { hud: $('#hud'), marks: $('#marks'), stars: [...$('#stars').children], box: $('#stars'), state: $('#state'), cool: $('#cool'), points: $('#points'), food: $('#food'), armour: [...$('#armour').children], armourBox: $('#armour'), keys: $('#keys'), toast: $('#toast'), pads: $('#pads'), stick: $('#stick'), tap: $('#tap'), panel: $('#panel'), tools: $('#tools'), pause: $('#pause'), mute: $('#mute') };
+  const el = { hud: $('#hud'), marks: $('#marks'), stars: [...$('#stars').children], box: $('#stars'), state: $('#state'), cool: $('#cool'), points: $('#points'), food: $('#food'), health: $('#health'), armour: $('#armour'), keys: $('#keys'), toast: $('#toast'), pads: $('#pads'), stick: $('#stick'), tap: $('#tap'), from: $('#tap span'), panel: $('#panel'), tools: $('#tools'), pause: $('#pause'), mute: $('#mute') };
   const map = $('#map').getContext('2d'), SIZE = 232, VIEW = 4.6, scale = SIZE / 2 / VIEW;
   const text = (node, t) => { if (node.textContent !== t) node.textContent = t; };
+  const bar = (node, name, share) => { const v = share.toFixed(3); if (node.was === v) return; node.was = v; node.style.setProperty('--left', v); set(node, 'none', share <= 0); node.setAttribute('aria-label', `${name} ${Math.ceil(share * 100)}%`); };
   const set = (node, name, on) => { if (node.classList.contains(name) !== !!on) node.classList.toggle(name); };
 
   // The floor people can stand on, once
@@ -104,12 +105,12 @@ export function createHud(nav) {
     status(dt, { chase, guards, points, eaten, need, dashing, home }) {
       const w = chase.wanted, n = w.stars, odd = guards.some((g) => g.mark === '?');
       el.stars.forEach((s, i) => { set(s, 'on', i < n); s.hidden = i >= w.top; }); set(el.box, 'lost', w.state === 'lost'); el.box.setAttribute('aria-label', `通緝 ${n} 顆星`);
-      const near = chase.inside ? '殺蟲劑！快離開' : chase.dead ? '裝死中' : w.state === 'hunted' ? '被盯上了，甩掉視線！' : w.state === 'lost' ? (chase.hero?.hidden ? '躲得好，別出去' : '他們在找你，躲起來') : odd ? '有人起疑了' : home ? '回巢穴' : '沒人注意';
-      text(el.state, near); set(el.state, 'bad', w.state === 'hunted' || chase.inside); set(el.state, 'odd', w.state === 'lost' || (w.state === 'calm' && odd));
+      const near = chase.glue ? '被黏住了！' : chase.inside ? '毒霧！快離開' : chase.dead ? '裝死中' : w.state === 'hunted' ? '被盯上了，甩掉視線！' : w.state === 'lost' ? (chase.hero?.hidden ? '躲得好，別出去' : '他們在找你，躲起來') : odd ? '有人起疑了' : home ? '回巢穴' : '沒人注意';
+      text(el.state, near); set(el.state, 'bad', w.state === 'hunted' || chase.inside || !!chase.glue); set(el.state, 'odd', w.state === 'lost' || (w.state === 'calm' && odd));
       el.cool.style.visibility = w.state === 'lost' ? 'visible' : 'hidden'; el.cool.firstElementChild.style.transform = `scaleX(${w.share})`;
-      text(el.points, String(points)); text(el.food, `食物 ${Math.min(eaten, need)}/${need}${eaten > need ? ` +${eaten - need}` : ''}`); el.armour.forEach((a, i) => set(a, 'off', i >= chase.armour)); el.armourBox.setAttribute('aria-label', `護甲剩 ${chase.armour} 片`);
+      text(el.points, String(points)); text(el.food, `食物 ${Math.min(eaten, need)}/${need}${eaten > need ? ` +${eaten - need}` : ''}`); bar(el.health, '血量', chase.health / HERO.health); bar(el.armour, '護甲', chase.armour / HERO.armour); set(el.health, 'low', chase.health <= HERO.low && !chase.over);
       set(el.stick, 'dash', dashing);
-      const cup = chase.over ? null : chase.cup; el.tap.hidden = !cup; el.pads.style.visibility = el.stick.style.visibility = cup ? 'hidden' : ''; if (cup) { el.tap.style.setProperty('--got', cup.got); el.tap.style.setProperty('--left', cup.left / cup.whole); }
+      const cup = chase.over ? null : chase.cup ?? chase.glue; el.tap.hidden = !cup; el.pads.style.visibility = el.stick.style.visibility = cup ? 'hidden' : ''; if (cup) { el.tap.style.setProperty('--got', cup.got); el.tap.style.setProperty('--left', cup.whole ? cup.left / cup.whole : 0); text(el.from, chase.cup ? '掙脫杯子' : '掙脫黏蟑紙'); }
       document.body.style.setProperty('--gas', chase.gas.toFixed(2)); quiet -= dt; if (quiet < 0) set(el.toast, 'on', false); hints -= dt; if (hints < 0) text(el.keys, '');
     },
     say(t, kind = '', secs = 1.8) { el.toast.textContent = t; el.toast.className = `on ${kind}`; el.toast.style.animation = 'none'; void el.toast.offsetWidth; el.toast.style.animation = ''; quiet = secs; due = 0; },

@@ -2,7 +2,7 @@ import { STARS as R } from './rules.js';
 
 // The stars. calm → (somebody is sure) → hunted → (out of sight) → lost → (time runs out) → calm
 export class Wanted {
-  constructor(top = 3) { this.top = top; this.state = 'calm'; this.heat = 0; this.left = 0; this.last = null; this.radius = 0; this.unseen = 0; }
+  constructor(top = R.top) { this.top = top; this.state = 'calm'; this.heat = 0; this.left = 0; this.last = null; this.radius = 0; this.unseen = 0; }
 
   get stars() { return this.state === 'calm' ? 0 : Math.min(this.top, Math.max(1, Math.floor(this.heat + 1e-6))); }
   get bonus() { return R.bonus[this.stars]; }

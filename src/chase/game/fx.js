@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { SIGHT, STRIKE } from '../rules.js';
 import { notice } from '../sight.js';
 import { Cable } from './cable.js';
-import { MOST, NEST } from './place.js';
+import { FRESH, MOST, NEST } from './place.js';
+import { buildTools } from './tools.js';
 
 // Everything that is neither office, people nor hero: shadows, what people see, marks, spray, the cup, food, the nest, the cable
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), FACE = V(0, 0, 1), UP = V(0, 1, 0), { clamp, damp, smoothstep } = THREE.MathUtils;
@@ -68,11 +69,12 @@ export function createFx(scene, world, things, den) {
 
   // ---------------- where it will hit ----------------
   const aims = Array.from({ length: 4 }, () => ({ dark: decal(blob, 0x000000, 0, 2), edge: decal(ring(12), 0xffffff, 0, 3), time: decal(ring(20), 0xffffff, 0, 3) }));
+  const COLOR = { cup: 0x58b7ff, spray: 0xa6e04a, bomb: 0xa6e04a, trap: 0xfff0a0, zap: 0xc79bff };
   function targets(guards) {
     let used = 0;
     for (const { action: a } of guards) {
       if (!a || a.done || used === aims.length) continue;
-      const { dark, edge, time } = aims[used++], r = STRIKE[a.kind].radius + 0.012, k = clamp(a.t / a.wind, 0, 1), c = a.locked ? 0xff3b28 : a.kind === 'cup' ? 0x58b7ff : a.kind === 'spray' ? 0xa6e04a : 0xffc043;
+      const { dark, edge, time } = aims[used++], r = (a.kind === 'bomb' ? 0.2 : STRIKE[a.kind].radius) + 0.012, k = clamp(a.t / a.wind, 0, 1), c = a.locked ? 0xff3b28 : COLOR[a.kind] ?? 0xffc043;
       lay(dark, a.p, a.n, r * 2.5, 0.002); dark.material.opacity = 0.15 + 0.65 * k * k;
       lay(edge, a.p, a.n, r * 2, 0.003); edge.material.opacity = 0.9; edge.material.color.set(c);
       lay(time, a.p, a.n, r * 2 * (1 + 1.6 * (1 - k)), 0.003); time.material.opacity = 0.35 + 0.6 * k; time.material.color.set(c);
@@ -114,15 +116,25 @@ export function createFx(scene, world, things, den) {
   // ---------------- clouds, puffs, words, pieces ----------------
   const puffs = Array.from({ length: 40 }, () => ({ s: sprite(blob), life: 0, v: V() })); let next = 0;
   const puff = (p, v, life, size, hex, opacity = 0.5) => { const o = puffs[next++ % puffs.length]; o.s.position.copy(p); o.v.copy(v); o.life = o.whole = life; o.size = size; o.s.material.color.set(hex); o.opacity = opacity; o.s.visible = true; };
-  const WORD = { slap: word('啪!', '#fff3df', 120), throw: word('咻!', '#fff3df', 120), hit: word('痛!', '#ff4b3a', 130), cup: word('框!', '#8fd0ff', 120), kick: word('踢!', '#ffc043', 130) }, words = Array.from({ length: 4 }, () => ({ s: sprite(WORD.slap, 1, false), life: 0 })); let said = 0;
+  const WORD = { slap: word('啪!', '#fff3df', 120), throw: word('咻!', '#fff3df', 120), hit: word('痛!', '#ff4b3a', 130), cup: word('框!', '#8fd0ff', 120), zap: word('滋!', '#d9bcff', 120), kick: word('踢!', '#ffc043', 130) }, words = Array.from({ length: 4 }, () => ({ s: sprite(WORD.slap, 1, false), life: 0 })); let said = 0;
   const say = (k, p, size = 0.14) => { const o = words[said++ % words.length]; o.s.material.map = WORD[k]; o.s.position.set(p.x, p.y + 0.09, p.z); o.life = 0.7; o.size = size; o.s.visible = true; o.s.material.rotation = (Math.random() - 0.5) * 0.5; };
   const chips = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(0.0055), new THREE.MeshBasicMaterial(), 24), bits = Array.from({ length: 24 }, () => ({ p: V(), v: V(), life: 0, hex: 0 })); chips.frustumCulled = chips.visible = false; scene.add(chips);
   const burst = (p, n, hex, count = 12, power = 0.9) => { for (const b of [...bits].sort((a, c) => a.life - c.life).slice(0, count)) { b.p.set(p.x, p.y, p.z); b.v.set(Math.random() - 0.5, Math.random() * 0.9 + 0.2, Math.random() - 0.5).multiplyScalar(power * 1.3).add(N.set(n.x, n.y, n.z).multiplyScalar(0.4)); b.life = 0.9 + Math.random() * 0.5; b.hex = hex; } };
-  const smoke = []; const FOG = 5;
+  const smoke = [], tools = buildTools(), stands = tools.fogger; stands.visible = false; scene.add(stands);
   function clouds(list, time) {
-    while (smoke.length < list.length * FOG) smoke.push(sprite(blob, 0.4)); for (const s of smoke) s.visible = false;
-    list.forEach((c, i) => { for (let k = 0; k < FOG; k++) { const s = smoke[i * FOG + k], a = k * 2.5 + i, r = c.r * 0.5; s.visible = true; s.position.set(c.x + Math.sin(a + time * 0.3) * r, c.y + 0.05 + (k % 3) * r * 0.5, c.z + Math.cos(a + time * 0.3) * r); s.scale.setScalar(c.r * 1.7); s.material.color.set(0xcfe9a8); s.material.opacity = 0.42 * smoothstep(STRIKE.spray.lasts - c.age, 0, 1); } });
+    for (const s of smoke) s.visible = false; stands.visible = false; let used = 0;
+    list.forEach((c, i) => {
+      const bomb = c.kind === 'bomb', left = smoothstep(STRIKE[c.kind].lasts - c.age, 0, 1);
+      if (bomb) { stands.visible = left > 0; stands.position.set(c.x, 0, c.z); if (left > 0.5 && Math.random() < 0.4) puff(P.set(c.x, 0.09, c.z), D.set(Math.random() - 0.5, 2.2, Math.random() - 0.5), 0.6, 0.16, 0xe6efd8, 0.5); }
+      for (let k = 0; k < (bomb ? 14 : 5); k++) {
+        const s = (smoke[used++] ??= sprite(blob, 0.4)), a = k * 2.4 + i, r = c.r * (bomb ? 0.85 * Math.sqrt((k + 0.5) / 14) : 0.5); s.visible = true;
+        const size = c.r * (bomb ? 0.9 : 1.7); s.position.set(c.x + Math.sin(a + time * 0.3) * r, c.y + size * 0.34 + (k % 3) * c.r * 0.12, c.z + Math.cos(a + time * 0.3) * r); s.scale.setScalar(size); // high enough for the floor not to cut a line through it
+        s.material.color.set(bomb ? 0xdbe8c4 : 0xcfe9a8); s.material.opacity = (bomb ? 0.34 : 0.42) * left;
+      }
+    });
   }
+  const sheets = Array.from({ length: STRIKE.trap.most }, () => { const s = tools.sheet.clone(); s.visible = false; scene.add(s); return s; });
+  const traps = (list) => sheets.forEach((s, i) => { const t = list[i]; s.visible = !!t; if (t) { s.position.set(t.x, t.y, t.z); s.rotation.y = t.yaw; } });
 
   // ---------------- things people use ----------------
   const clear = new THREE.MeshBasicMaterial({ color: 0xbfe2f5, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false }), profile = [[0.033, 0.135], [0.034, 0.13], [0.0445, 0.006], [0.0475, 0.004], [0.0475, 0], [0.0445, 0]].map(([x, y]) => new THREE.Vector2(x, y));
@@ -141,8 +153,15 @@ export function createFx(scene, world, things, den) {
     for (const f of meals) { scene.remove(f.object, f.beam); f.beam.material.dispose(); }
     for (let i = foods.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [foods[i], foods[k]] = [foods[k], foods[i]]; }
     pools.clear();
-    meals = list.map((p, i) => { const object = things[foods[i % foods.length]].clone(), b = beam(0xffc043, 0.75), spread = new THREE.Box3().setFromObject(object).getSize(V()).multiplyScalar(1.55); object.position.set(p.x, p.y, p.z); object.rotation.y = i * 2; b.position.set(p.x, p.y + 0.02, p.z); b.scale.set(0.03, 0.42, 1); scene.add(object); return { ...p, object, beam: b, spread, left: 1 }; });
+    meals = list.map((p, i) => offer(p, { kind: i, beam: beam(0xffc043, 0.75) }, 1));
     return meals;
+  }
+  // Puts a piece of food (again) somewhere; age: 0 lets it pop up
+  function offer(p, f, age = 0) {
+    if (f.object) scene.remove(f.object);
+    const object = things[foods[f.kind % foods.length]].clone(), spread = new THREE.Box3().setFromObject(object).getSize(V()).multiplyScalar(1.55), turned = Math.random() * 6.28;
+    object.position.set(p.x, p.y, p.z); object.rotation.y = turned; f.beam.position.set(p.x, p.y + 0.02, p.z); f.beam.scale.set(0.03, 0.42, 1); scene.add(object);
+    return Object.assign(f, p, { object, spread, age, left: 1, life: Infinity, kind: f.kind + 1 });
   }
   // At home (see den.js): the glow of its lamp inside and on the floor before the door, and a notice on the wall
   const halo = sprite(blob, 0.5); halo.material.color.set(0xffb45a); halo.material.blending = THREE.AdditiveBlending; halo.position.copy(den.lamp); halo.scale.setScalar(0.075); halo.visible = true;
@@ -163,13 +182,13 @@ export function createFx(scene, world, things, den) {
     if (chips.visible) { bits.forEach((b, i) => { b.life -= dt; if (b.life <= 0) { chips.setMatrixAt(i, AWAY); return; } b.v.y -= 4 * dt; b.p.addScaledVector(b.v, dt); if (b.p.y < 0.003) { b.p.y = 0.003; b.v.set(0, 0, 0); } q.setFromEuler(turn.set(b.life * 9 + i, b.life * 7, 0)); chips.setMatrixAt(i, m.compose(b.p, q, S.setScalar(Math.min(1, b.life * 2)))); chips.setColorAt(i, color.set(b.hex)); }); chips.instanceMatrix.needsUpdate = true; if (chips.instanceColor) chips.instanceColor.needsUpdate = true; }
     if (flying) { const f = flying; f.life -= dt; f.v.y -= 5 * dt; f.p.addScaledVector(f.v, dt); f.r += dt * 9; cup.visible = f.life > 0; cup.position.copy(f.p); cup.rotation.set(f.r, 0, f.r * 0.6); if (f.p.y < 0.03) { f.p.y = 0.03; f.v.y *= -0.4; f.v.x *= 0.6; f.v.z *= 0.6; } if (f.life <= 0) flying = null; }
     meals.forEach((f, i) => {
-      const there = f.left > 0, size = 0.35 + 0.65 * f.left; f.object.visible = f.beam.visible = there; f.object.scale.setScalar(size);
-      f.beam.rotation.y = Math.atan2(camera.position.x - f.x, camera.position.z - f.z); f.beam.material.opacity = 0.55 + 0.2 * Math.sin(time * 3 + f.x); pools.set(CROWD * 3 + i, f.x, f.y + 0.0008, f.z, f.object.rotation.y, f.spread.x * size, f.spread.z * size, there ? 0.8 : 0);
+      f.age += dt; const there = f.left > 0, up = clamp(f.age / 0.4, 0, 1), pop = up * (1 + 1.8 * (1 - up) * Math.sin(up * 3.14)) * clamp(f.life / 0.5, 0.01, 1), size = (0.35 + 0.65 * f.left) * pop, blink = f.life < FRESH.last ? 0.5 + 0.5 * Math.sin(time * 11) : 1; f.object.visible = f.beam.visible = there; f.object.scale.setScalar(size);
+      f.beam.rotation.y = Math.atan2(camera.position.x - f.x, camera.position.z - f.z); f.beam.material.opacity = (0.55 + 0.2 * Math.sin(time * 3 + f.x)) * blink; f.beam.scale.y = 0.42 * Math.min(1, pop) * (1 + 1.2 * clamp(1 - f.age / 1.2, 0, 1)); pools.set(CROWD * 3 + i, f.x, f.y + 0.0008, f.z, f.object.rotation.y, f.spread.x * size, f.spread.z * size, there ? 0.8 : 0);
     });
     sign.rotation.y = Math.atan2(camera.position.x - sign.position.x, camera.position.z - sign.position.z); glow.material.opacity = 0.45 + 0.2 * Math.sin(time * 3); halo.material.opacity = 0.5 + 0.05 * Math.sin(time * 2.3) + 0.03 * Math.sin(time * 7.1);
     follow(dt, camera);
   }
-  return { shadows, gaze, targets, area, mark, aim, puff, say, burst, clouds, cup, can, flip, get cupFlying() { return !!flying; }, serve, home, line, step };
+  return { shadows, gaze, targets, area, mark, aim, puff, say, burst, clouds, traps, cup, can, flip, get cupFlying() { return !!flying; }, serve, offer, home, line, step };
 }
 
 // Soft dark spots on level ground, all in one mesh
@@ -195,5 +214,5 @@ function drawNotice(g, w, h) { // the roach itself, wanted
   g.fillStyle = '#efe2c4'; g.fillRect(0, 0, w, h); g.strokeStyle = '#5b3a22'; g.lineWidth = 5; g.strokeRect(8, 8, w - 16, h - 16); g.textAlign = 'center'; g.fillStyle = '#a32a1c'; g.font = `900 46px ${FONT}`; g.fillText('通緝', w / 2, 58);
   g.fillStyle = g.strokeStyle = '#3a2013'; g.lineWidth = 4; g.beginPath(); g.ellipse(w / 2, 122, 21, 34, 0, 0, 7); g.ellipse(w / 2, 86, 11, 9, 0, 0, 7); g.fill();
   for (const s of [-1, 1]) { g.beginPath(); g.moveTo(w / 2 + s * 5, 80); g.quadraticCurveTo(w / 2 + s * 22, 62, w / 2 + s * 44, 74); for (const [y, k] of [[104, -12], [122, 2], [140, 16]]) { g.moveTo(w / 2 + s * 18, y); g.lineTo(w / 2 + s * 36, y + k); g.lineTo(w / 2 + s * 42, y + k + 12); } g.stroke(); }
-  g.fillStyle = '#a32a1c'; g.font = `700 24px ${FONT}`; g.fillText('★★★', w / 2, 188);
+  g.fillStyle = '#a32a1c'; g.font = `700 24px ${FONT}`; g.fillText('★★★★★', w / 2, 188);
 }

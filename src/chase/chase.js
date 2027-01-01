@@ -1,26 +1,27 @@
-import { CUP, HERO, NOISE, SIGHT, STARS, STRIKE } from './rules.js';
+import { CUP, GEAR, HERO, NOISE, SIGHT, STARS, STRIKE } from './rules.js';
 import { Wanted } from './wanted.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
 /* The whole hunt, without anything to see. The game moves the roach and draws the people; this decides what they do.
 
-   const chase = new Chase({ world, nav, guards, day });
+   const chase = new Chase({ world, nav, guards });
    const events = chase.step(dt, {
      x, y, z, n: {x, y, z}, v: {x, y, z},  // where it stands, away from the surface, velocity
      speed, light, hidden,                 // m/s; 0 dark .. 1 bright; something close above it
      air, fly, dash, swing, kick,          // what it is doing
-     lie, gone,                            // plays dead; is in its hole
+     lie, gone, home,                      // plays dead; is not there at all; is in its room, where nothing is aimed at it unseen
    });
    world.blocked(ax, ay, az, bx, by, bz)   // true if something stands between two points
-   chase.stun, chase.cup                   // the roach cannot be steered
-   chase.tap()                             // out from under the cup */
+   world.ray(ax, ay, az, bx, by, bz)       // the first thing between them: { y, ny }, or null
+   chase.stun, chase.cup, chase.glue       // the roach cannot be steered
+   chase.tap()                             // out from under the cup, off the glue */
 export class Chase {
-  constructor({ world, nav, guards, day = 1, random = Math.random }) {
+  constructor({ world, nav, guards, random = Math.random }) {
     Object.assign(this, { world, nav, guards, random });
-    this.wanted = new Wanted(STARS.top(day));
-    this.armour = HERO.armour; this.stun = 0; this.safe = 0; this.prey = false; this.cup = null; this.escapes = 0; this.over = null; this.dead = false;
-    this.clouds = []; this.gas = 0; this.time = 0; this.events = []; this.sound = 0; this.again = 0; this.kicked = false; this.was = {}; this.saw = new Set();
+    this.wanted = new Wanted();
+    this.health = HERO.health; this.armour = HERO.armour; this.stun = 0; this.safe = 0; this.prey = false; this.cup = null; this.escapes = 0; this.over = null; this.dead = false;
+    this.clouds = []; this.gas = 0; this.choke = 'spray'; this.cough = 0; this.traps = []; this.glue = null; this.time = 0; this.events = []; this.sound = 0; this.again = 0; this.kicked = false; this.was = {}; this.saw = new Set();
   }
 
   emit(type, data = {}) { this.events.push({ type, ...data }); }
@@ -37,11 +38,11 @@ export class Chase {
     const lie = h.lie && !h.air && !this.stun && !this.cup;
     if (lie && !this.was.lie) { this.dead = w.state !== 'hunted'; this.emit(this.dead ? 'dead' : 'bluff'); }
     if (!lie) this.dead = false;
-    const hero = { ...h, dead: this.dead, stun: this.stun, safe: this.safe, cup: this.cup };
+    const hero = { ...h, dead: this.dead, stun: this.stun, safe: this.safe, cup: this.cup, glue: !!this.glue };
     this.hero = hero;
     this.listen(dt, h, hero);
 
-    const c = { hero, world: this.world, nav: this.nav, wanted: w, stars: Math.max(1, w.stars), time: this.time, cups: this.cups, emit: (t, d) => this.emit(t, d), mayStrike: (g) => this.mayStrike(g), impact: (g, a) => this.impact(g, a) };
+    const c = { hero, world: this.world, nav: this.nav, wanted: w, stars: Math.max(1, w.stars), time: this.time, cups: this.cups, free: (kind, x, z) => this.room(kind, x, z), emit: (t, d) => this.emit(t, d), mayStrike: (g) => this.mayStrike(g), impact: (g, a) => this.impact(g, a) };
     for (const g of this.guards) g.step(dt, c);
     this.apart(dt);
     if (h.kick && !this.kicked) this.kick(h);
@@ -52,7 +53,7 @@ export class Chase {
     const news = this.cup ? null : w.step(dt, seen, h, { hidden: h.hidden, dead: this.dead });
     if (news) this.emit(news, { stars: w.stars });
     this.orders(dt, news);
-    this.smoke(dt, h);
+    this.smoke(dt, h); this.stick(dt, h);
     if (this.cup) this.struggle(dt);
     this.was.lie = lie; this.was.air = h.air;
   }
@@ -61,11 +62,12 @@ export class Chase {
   orders(dt, news) {
     const w = this.wanted;
     this.again -= dt;
-    if (w.state === 'calm') { if (news === 'free') for (const g of this.guards) { if (g.hunting) { g.state = 'back'; g.path = []; } g.hunting = false; g.know = null; g.gauge = 0; g.crouch = 0; g.action = null; g.wait = 0; } return; }
+    if (w.state === 'calm') { if (news === 'free') for (const g of this.guards) { if (g.hunting) { g.state = 'back'; g.path = []; } g.hunting = false; g.know = null; g.gauge = 0; g.crouch = 0; g.action = null; g.wait = 0; g.gear = null; } return; }
     if (this.again > 0 && !news) return;
     this.again = 1.5;
     const far = (g) => Math.hypot(g.at.x - w.last.x, g.at.z - w.last.z) - (g.sure ? 100 : 0) - (g.hunting ? 1.5 : 0) - (g.action ? 200 : 0), list = [...this.guards].sort((a, b) => far(a) - far(b));
-    list.forEach((g, i) => { const on = i < STARS.hunters[w.stars]; if (on && !g.hunting) { g.plan = 0; g.path = []; g.wait = 0; g.know = null; this.emit('joins', { by: g.id }); } if (!on && g.hunting) { g.state = 'back'; g.path = []; g.crouch = 0; } g.hunting = on; if (on) g.rank = i; });
+    list.forEach((g, i) => { const on = i < STARS.hunters[w.stars]; if (on && !g.hunting) { g.plan = 0; g.path = []; g.wait = 0; g.know = null; this.emit('joins', { by: g.id }); } if (!on && g.hunting) { g.state = 'back'; g.path = []; g.crouch = 0; } g.hunting = on; if (on) g.rank = i; else g.gear = null; });
+    for (const g of list) if (g.hunting && !g.gear) { g.gear = GEAR.find((kind) => !list.some((o) => o.gear === kind)) ?? GEAR[0]; g.ready = 1; } // whoever comes instead of another one brings what is missing
   }
 
   listen(dt, h, hero) {
@@ -80,13 +82,14 @@ export class Chase {
 
   // Not all at once: the shadows come one after the other
   mayStrike(g) {
-    const busy = this.guards.filter((o) => o !== g && o.action && !o.action.done), most = this.wanted.stars >= 3 ? 2 : 1;
+    const busy = this.guards.filter((o) => o !== g && o.action && !o.action.done), most = this.wanted.stars >= 5 ? 2 : 1;
     return !this.cup && busy.length < most && busy.every((o) => o.action.t > 0.45);
   }
 
   impact(g, a) {
     const h = this.hero, r = STRIKE[a.kind].radius, hit = !this.cup && !a.stopped && (this.safe <= 0 || (a.kind === 'cup' && this.prey)) && !h.gone && dist(h, a.p) < r + 0.018;
-    if (a.kind === 'spray') { this.clouds.push({ ...a.p, age: 0, r: 0.1 }); this.emit('spray', { by: g.id, p: a.p }); return; }
+    if (a.kind === 'spray' || a.kind === 'bomb') { this.clouds.push({ ...a.p, kind: a.kind, age: 0, r: 0.1 }); this.emit(a.kind, { by: g.id, p: a.p }); return; }
+    if (a.kind === 'trap') { this.traps.push({ x: a.p.x, y: a.p.y, z: a.p.z, yaw: a.yaw, age: 0 }); this.emit('trap', { by: g.id, p: a.p }); return; }
     this.emit('impact', { by: g.id, kind: a.kind, p: { ...a.p }, n: a.n, hit });
     a.hit = hit;
     if (!hit) return;
@@ -95,12 +98,41 @@ export class Chase {
   }
 
   hurt(by) {
-    if (this.armour <= 0) { this.over = by; this.emit('over', { by }); return; }
-    this.armour--; this.stun = HERO.stun; this.safe = HERO.stun + HERO.safe * 0.5; this.prey = by !== 'spray'; this.gas = 0; // nobody hits it again while it is down, but the cup may come
-    this.emit('hurt', { armour: this.armour, by });
+    const before = { armour: this.armour, health: this.health }, left = STRIKE[by].harm - this.armour;
+    this.armour = Math.max(0, -left); this.health = Math.max(0, this.health - Math.max(0, left));
+    if (this.health <= 0) { this.over = by; this.emit('over', { by }); return; }
+    this.stun = HERO.stun; this.safe = HERO.stun + HERO.safe * 0.5; this.prey = true;
+    if (this.glue) { const { trap } = this.glue; this.traps = this.traps.filter((t) => t !== trap); this.glue = null; } // knocked off the glue as well
+    // nobody hits it again while it is down, but the cup may come
+    this.emit('hurt', { armour: this.armour, health: this.health, before, by });
   }
 
-  tap() { if (this.cup) { this.cup.got += CUP.tap; this.cup.shake = 1; this.emit('tap'); } }
+  tap() {
+    if (this.cup) { this.cup.got += CUP.tap; this.cup.shake = 1; this.emit('tap'); } else if (this.glue && !this.stun) { this.glue.got += STRIKE.trap.tap; this.glue.shake = 1; this.emit('tap'); }
+  }
+
+  // A sheet of glue needs bare floor; only one can of fog at a time
+  room(kind, x, z) {
+    if (kind === 'bomb') return !this.clouds.some((c) => c.kind === 'bomb');
+    const [a, b] = STRIKE.trap.half, r = Math.max(a, b);
+    return this.traps.length < STRIKE.trap.most && !this.traps.some((t) => Math.hypot(t.x - x, t.z - z) < 0.4) && [[0, 0], [r, r], [-r, r], [r, -r], [-r, -r]].every(([dx, dz]) => { const hit = this.world.ray(x + dx, 0.06, z + dz, x + dx, -0.05, z + dz); return hit && Math.abs(hit.y) < 0.004; });
+  }
+
+  // Whoever walks onto the glue is stuck until it has torn itself off; that sheet is used up then
+  stick(dt, h) {
+    const T = STRIKE.trap;
+    for (const t of this.traps) t.age += dt;
+    this.traps = this.traps.filter((t) => t.age < T.lasts || this.glue?.trap === t);
+    if (this.cup) this.glue = null;
+    if (this.glue) {
+      const g = this.glue; g.got = Math.max(0, g.got - T.drop * dt); g.shake = Math.max(0, g.shake - dt * 5);
+      if (g.got >= 1) { this.traps = this.traps.filter((t) => t !== g.trap); this.glue = null; this.emit('loose', { p: g.p }); }
+    } else if (!h.air && !this.stun && !this.cup) for (const t of this.traps) {
+      const dx = h.x - t.x, dz = h.z - t.z, c = Math.cos(t.yaw), s = Math.sin(t.yaw);
+      if (Math.abs(h.y - t.y) > 0.02 || Math.abs(dx * c - dz * s) > T.half[0] || Math.abs(dx * s + dz * c) > T.half[1]) continue;
+      this.glue = { trap: t, got: 0, shake: 0, p: { x: h.x, y: h.y, z: h.z } }; this.emit('glued', { p: this.glue.p }); break;
+    }
+  }
   struggle(dt) {
     const c = this.cup;
     c.left -= dt; c.got = Math.max(0, c.got - CUP.drop * dt); c.shake = Math.max(0, (c.shake ?? 0) - dt * 5);
@@ -114,7 +146,8 @@ export class Chase {
     } else if (c.left <= 0) { this.over = 'cup'; this.emit('over', { by: 'cup' }); }
   }
 
-  eat() { const w = this.wanted, up = w.state !== 'calm' ? w.add(STARS.crime.eat) : null; if (up) this.emit(up, { stars: w.stars }); return w.bonus; }
+  // Returns what the food is worth, and how much health it gave back
+  eat() { const w = this.wanted, healed = Math.min(HERO.meal, HERO.health - this.health); this.health += healed; const up = w.state !== 'calm' ? w.add(STARS.crime.eat) : null; if (up) this.emit(up, { stars: w.stars }); return { bonus: w.bonus, healed }; }
 
   kick(h) {
     for (const g of this.guards) {
@@ -128,12 +161,18 @@ export class Chase {
   }
 
   smoke(dt, h) {
-    let inside = false; const S = STRIKE.spray;
-    for (const c of this.clouds) { c.age += dt; c.r = S.radius * Math.min(1, 0.35 + c.age * 1.1); if (c.age < S.lasts - 0.6 && dist(h, c) < c.r) inside = true; }
-    this.clouds = this.clouds.filter((c) => c.age < S.lasts);
+    let inside = false;
+    for (const c of this.clouds) {
+      const S = STRIKE[c.kind]; c.age += dt; c.r = S.radius * Math.min(1, (c.kind === 'bomb' ? 0.2 : 0.35) + c.age * S.grow);
+      // A wall keeps it out, a table top does not
+      if (c.age < S.lasts - 0.6 && dist(h, c) < c.r && !(h.home && this.world.blocked(c.x, c.y + 0.03, c.z, h.x, h.y + 0.03, h.z))) { inside = true; this.choke = c.kind; }
+    }
+    this.clouds = this.clouds.filter((c) => c.age < STRIKE[c.kind].lasts);
     this.inside = inside && !this.cup && this.safe <= 0;
-    this.gas = Math.max(0, this.gas + (this.inside ? dt / S.harm : -dt * 0.5));
-    if (this.gas >= 1) this.hurt('spray');
+    this.gas = Math.min(1, Math.max(0, this.gas + (this.inside ? dt * 1.6 : -dt))); // how green the picture is
+    if (!this.inside) { this.cough = 0.25; return; }
+    this.health = Math.max(0, this.health - STRIKE[this.choke].drain * dt); this.cough -= dt;
+    if (this.health <= 0) { this.over = this.choke; this.emit('over', { by: this.choke }); } else if (this.cough <= 0) { this.cough = 0.6; this.emit('cough', { health: this.health, by: this.choke }); }
   }
 
   // People do not walk through each other

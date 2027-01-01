@@ -16,7 +16,8 @@ export class Guard {
     this.state = seat ? 'work' : 'patrol'; this.time = 0; this.wait = 1 + random() * 2; this.path = []; this.leg = Math.floor(random() * Math.max(1, route.length)); this.plan = 0;
     this.gauge = 0; this.rate = 0; this.know = null; this.check = id * 0.02; this.unsure = 0;
     this.gaze = { yaw: this.yaw, pitch: -0.15 }; this.aim = { yaw: this.yaw, pitch: -0.15 }; this.glance = P.work[0] + random() * (P.work[1] - P.work[0]);
-    this.action = null; this.rest = 0; this.spray = 2; this.stagger = 0; this.hunting = false; this.rank = 0;
+    this.action = null; this.rest = 0; this.gear = null; this.ready = 1; // gear: see GEAR; ready: s until it can be used again
+    this.stagger = 0; this.hunting = false; this.rank = 0;
     this.base = this.yaw; this.since = 0; // what they look round from while they stand
     this.scan = random() * 6; this.eye = { x: 0, y: 0, z: 0 }; this.face();
   }
@@ -32,7 +33,7 @@ export class Guard {
 
   // c: { hero, world, nav, wanted, stars, emit, mayStrike }
   step(dt, c) {
-    this.time += dt; this.scan += dt * (this.rate > 0.08 ? 0.12 : 1); this.rest -= dt; this.spray -= dt; // the eyes stay where something moved
+    this.time += dt; this.scan += dt * (this.rate > 0.08 ? 0.12 : 1); this.rest -= dt; this.ready -= dt; // the eyes stay where something moved
     this.perceive(dt, c);
     let go = null, pace = 0;
     if (this.stagger > 0) { this.stagger -= dt; this.action = null; this.aim.pitch = 0.3; } else if (this.action) this.act(dt, c);
@@ -98,10 +99,10 @@ export class Guard {
       if (this.rate <= 0 && last) this.know = { ...last, time: c.time };
       this.state = 'chase'; this.crouch = towards(this.crouch, 0, dt * 2.5); this.watch(this.know ?? k); this.plan = 0;
       const d = flat(this.at, h);
-      if (this.rest <= 0 && this.sit === 0 && !h.air && c.mayStrike(this)) {
-        const away = flat(c.nav.stand(h.x, h.z), h), far = h.y > P.high || away > P.reach, kind = h.stun > 0.1 && d < STRIKE.cup.within && h.y < P.high && !c.cups && this.rate > 0 ? 'cup' : h.safe > 0 || h.stun > 0 ? null : d < P.reach && h.y < P.high && this.rate > 0 ? 'slap'
-          : this.rank === 1 && c.stars >= 3 && this.spray <= 0 && d < STRIKE.spray.to ? 'spray' : this.rate > 0 && d < STRIKE.throw.to && (far || d > 1.6) && d > STRIKE.throw.from ? 'throw' : null;
-        if (kind) { this.action = { kind, t: 0, wind: STRIKE[kind].wind?.[c.stars] ?? 1, p: { x: h.x, y: h.y, z: h.z }, n: h.n, locked: false }; if (kind === 'spray') this.spray = STRIKE.spray.every; c.emit('wind', { by: this.id, kind }); return [null, 0]; }
+      if (this.rest <= 0 && this.sit === 0 && (!h.air || this.gear === 'zap') && c.mayStrike(this)) {
+        const away = flat(c.nav.stand(h.x, h.z), h), far = h.y > P.high || away > P.reach, kind = h.stun > 0.1 && d < STRIKE.cup.within && h.y < P.high && !c.cups && this.rate > 0 ? 'cup' : h.safe > 0 || h.stun > 0 ? null : this.special(c, d) ?? (h.air || this.gear === 'zap' ? null : d < P.reach && h.y < P.high && this.rate > 0 ? 'slap'
+          : this.rate > 0 && d < STRIKE.throw.to && (far || d > 1.6) && d > STRIKE.throw.from ? 'throw' : null);
+        if (kind) { const S = STRIKE[kind]; this.action = { kind, t: 0, wind: S.wind[c.stars] ?? S.wind, p: { x: h.x, y: h.y, z: h.z }, n: h.n, locked: false, ...(kind === 'trap' ? this.spot : null) }; if (S.every) this.ready = S.every; c.emit('wind', { by: this.id, kind }); return [null, 0]; }
       }
       // A little apart from each other instead of all in one place
       const turn = this.rank * 2.4, goal = { x: k.x + Math.sin(turn) * 0.35 * Math.min(1, this.rank), z: k.z + Math.cos(turn) * 0.35 * Math.min(1, this.rank) };
@@ -124,6 +125,20 @@ export class Guard {
     return [there, P.search];
   }
 
+  // What is done with the thing this person has brought along; null: nothing just now
+  special(c, d) {
+    const h = c.hero, kind = this.gear, S = STRIKE[kind], sees = this.rate > 0;
+    if (kind === 'zap') return sees && d < S.reach && h.y < P.high ? 'zap' : null;
+    if (h.air || this.ready > 0 || !S?.every || d > S.to || d < (S.from ?? 0)) return null;
+    if (kind === 'spray') return sees || !h.home ? 'spray' : null;
+    if (!sees || h.y > 0.05) return null;
+    if (kind === 'bomb') return c.free('bomb') ? 'bomb' : null;
+    // Where it is heading, so that it runs onto the glue, across its way
+    const fast = Math.hypot(h.v.x, h.v.z), a = fast > 0.1 ? Math.atan2(h.v.x, h.v.z) : this.random() * 6.283, ahead = clamp(fast * 1.5, 0.3, 0.8), x = h.x + Math.sin(a) * ahead, z = h.z + Math.cos(a) * ahead;
+    if (!c.free('trap', x, z)) return null;
+    this.spot = { p: { x, y: 0, z }, n: { x: 0, y: 1, z: 0 }, yaw: a + (this.random() - 0.5) * 0.6 }; return 'trap';
+  }
+
   somewhere(c) { const w = c.wanted, a = this.random() * 6.283, r = w.radius * Math.sqrt(this.random()); return { x: w.last.x + Math.sin(a) * r, z: w.last.z + Math.cos(a) * r }; }
 
   act(dt, c) {
@@ -131,10 +146,10 @@ export class Guard {
     a.t += dt;
     a.locked = a.t >= a.wind - S.lock;
     // Aims at what is in view: gone under a desk, the blow goes to where it was
-    if (!a.locked && !h.air && (this.rate > 0 || a.kind === 'spray')) { const left = a.wind - a.t; for (const k of 'xyz') a.p[k] = h[k] + (h.stun > 0 ? 0 : h.v[k] * STRIKE.lead[c.stars] * left); a.n = h.n; }
-    if (a.kind === 'slap' || a.kind === 'cup') { const d = flat(a.p, this.at), far = a.kind === 'cup' ? 1.05 : P.reach + 0.12; if (d > far) { a.p.x = this.at.x + ((a.p.x - this.at.x) * far) / d; a.p.z = this.at.z + ((a.p.z - this.at.z) * far) / d; } }
+    if (!a.locked && a.kind !== 'trap' && (!h.air || a.kind === 'zap') && (this.rate > 0 || (a.kind === 'spray' && !h.home))) { const left = a.wind - a.t; for (const k of 'xyz') a.p[k] = h[k] + (h.stun > 0 || h.glue ? 0 : clamp(h.v[k] * STRIKE.lead[c.stars] * left, -0.8, 0.8)); a.n = h.air ? { x: 0, y: 1, z: 0 } : h.n; if (a.p.y < 0) a.p.y = 0; }
+    if (a.kind === 'slap' || a.kind === 'cup' || a.kind === 'zap') { const d = flat(a.p, this.at), far = a.kind === 'cup' ? 1.05 : a.kind === 'zap' ? S.reach + 0.1 : P.reach + 0.12; if (d > far) { a.p.x = this.at.x + ((a.p.x - this.at.x) * far) / d; a.p.z = this.at.z + ((a.p.z - this.at.z) * far) / d; } }
     this.watch(a.p);
-    if (a.t >= a.wind && !a.done) { a.done = true; const e = this.eye; a.stopped = a.kind !== 'spray' && c.world.blocked(e.x, e.y, e.z, a.p.x + a.n.x * 0.03, a.p.y + a.n.y * 0.03, a.p.z + a.n.z * 0.03); c.impact(this, a); }
+    if (a.t >= a.wind && !a.done) { a.done = true; const e = this.eye; a.stopped = a.kind !== 'spray' && a.kind !== 'bomb' && a.kind !== 'trap' && c.world.blocked(e.x, e.y, e.z, a.p.x + a.n.x * 0.03, a.p.y + a.n.y * 0.03, a.p.z + a.n.z * 0.03); c.impact(this, a); }
     if (a.t >= a.wind + 0.3) { this.action = null; this.rest = a.hit ? 0.05 : S.rest; } // after a hit there is the cup
   }
 

@@ -23,8 +23,8 @@ body.hurt::after { animation: hurt 0.6s ease-out; }
 #hud { position: fixed; z-index: 2; left: var(--l); right: var(--r); top: var(--t); bottom: var(--b); pointer-events: none; display: grid; grid-template-columns: 104px 1fr minmax(104px, auto); column-gap: 6px; align-items: start; text-shadow: 0 0 2px rgb(27 19 13 / 0.9), 0 1px 6px rgb(27 19 13 / 0.9); }
 #map { width: 104px; height: 104px; border-radius: 50%; border: 3px solid var(--ink); background: var(--ink); }
 #wanted { justify-self: center; text-align: center; }
-#stars { display: flex; justify-content: center; gap: 4px; height: 32px; filter: drop-shadow(0 0 1px rgb(255 243 223 / 0.7)); }
-#stars i { width: 32px; height: 32px; background: rgb(27 19 13 / 0.55); clip-path: polygon(50% 3%, 62% 36%, 97% 37%, 69% 58%, 79% 92%, 50% 72%, 21% 92%, 31% 58%, 3% 37%, 38% 36%); }
+#stars { display: flex; justify-content: center; gap: 2px; height: 28px; filter: drop-shadow(0 0 1px rgb(255 243 223 / 0.7)); }
+#stars i { width: 28px; height: 28px; background: rgb(27 19 13 / 0.55); clip-path: polygon(50% 3%, 62% 36%, 97% 37%, 69% 58%, 79% 92%, 50% 72%, 21% 92%, 31% 58%, 3% 37%, 38% 36%); }
 #stars i.on { background: var(--red); animation: pop 0.35s; }
 #stars.lost i.on { background: var(--amber); animation: blink 0.5s steps(2, jump-none) infinite; }
 @keyframes pop { from { transform: scale(2.2); } }
@@ -35,9 +35,14 @@ body.hurt::after { animation: hurt 0.6s ease-out; }
 #cool i { display: block; height: 100%; background: var(--amber); transform-origin: left; }
 #score { justify-self: end; display: grid; justify-items: end; font-weight: 700; font-variant-numeric: tabular-nums; font-size: 0.875rem; }
 #points { font-size: min(1.75rem, 11vw); font-weight: 900; line-height: 1.1; }
-#armour { display: flex; gap: 4px; margin-top: 4px; }
-#armour i { width: 18px; height: 20px; background: #c8472f; clip-path: polygon(50% 0, 100% 18%, 92% 66%, 50% 100%, 8% 66%, 0 18%); }
-#armour i.off { background: rgb(27 19 13 / 0.55); }
+/* How much is left, and for a moment behind it what has just been lost */
+.bar { --left: 1; display: flex; align-items: center; gap: 4px; margin-top: 5px; }
+.bar svg { width: 18px; height: 18px; fill: var(--hue); stroke: var(--ink); stroke-width: 1.5; paint-order: stroke; }
+#health { --hue: #ff5d4d; } #armour { --hue: #5aa9ff; }
+.bar i { position: relative; width: 84px; height: 12px; border: 2px solid var(--ink); border-radius: 6px; background: rgb(27 19 13 / 0.7); overflow: hidden; }
+.bar i::before, .bar i::after { content: ''; position: absolute; inset: 0; transform: scaleX(var(--left)); transform-origin: left; }
+.bar i::before { background: var(--cream); transition: transform 0.5s 0.35s; } .bar i::after { background: var(--hue); }
+.bar.low { animation: blink 0.4s steps(2, jump-none) infinite; } .bar.none svg { opacity: 0.45; }
 #keys { display: none; }
 
 #toast { position: fixed; z-index: 2; left: 16px; right: 16px; top: calc(var(--t) + 122px); width: fit-content; margin: 0 auto; text-align: center; font-size: 1.1875rem; font-weight: 900; line-height: 1.35; text-wrap: balance; opacity: 0; pointer-events: none; text-shadow: 0 0 3px var(--ink), 0 1px 8px var(--ink), 0 0 2px var(--ink); transition: opacity 0.25s; }
@@ -89,7 +94,9 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
   #keys:not(:empty) { display: block; position: fixed; left: 50%; bottom: 14px; width: max-content; max-width: calc(100vw - 32px); margin: 0; padding: 2px 14px; border-radius: 1rem; transform: translateX(-50%); background: rgb(27 19 13 / 0.72); font-size: 0.8125rem; text-align: center; text-shadow: none; }
 }
 @media (max-width: 560px) { #tools { left: calc(var(--l) + 4px); top: calc(var(--t) + 112px); } #toast { top: calc(var(--t) + 168px); } }
+@media (min-width: 900px) and (min-height: 600px) { #hud { grid-template-columns: 172px 1fr 172px; } .bar i { width: 150px; height: 16px; border-radius: 8px; } }
+@media (max-height: 640px) and (orientation: landscape) { #tap { left: auto; right: calc(var(--r) + 28px); margin: 0; } } /* beside the roach, not over it */
 @media (max-height: 480px) { #pads { grid-template-columns: repeat(4, 62px); gap: 10px; } #pads button { width: 62px; height: 62px; } #toast { top: calc(var(--t) + 52px + 1.625rem); } #tap { left: auto; right: calc(var(--r) + 28px); width: 140px; height: 140px; margin: 0; bottom: calc(var(--b) + 24px); } #panel { place-items: center; } .card { width: min(100%, 560px); padding: 14px 20px 16px; } .card h1 { font-size: 1.625rem; } .card dl { grid-template-columns: auto 1fr auto 1fr; font-size: 0.875rem; } }
-@media (prefers-reduced-motion: reduce) { #tap, #stars i.on, #stars.lost i.on, #toast.on { animation: none; } #toast { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #tap, #stars i.on, #stars.lost i.on, #toast.on, .bar.low { animation: none; } #toast { transition: none; } }
 @media (orientation: landscape) { #panel:has(.intro) { place-items: center start; padding-left: max(var(--l), 7vw); background: linear-gradient(90deg, rgb(27 19 13 / 0.45), transparent 70%); } .card.intro { width: min(62vw, 420px); } }
 @media (orientation: landscape) and (max-height: 480px) { .card.intro { width: 62vw; } }
