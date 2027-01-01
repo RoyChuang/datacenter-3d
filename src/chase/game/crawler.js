@@ -5,68 +5,55 @@ import { GRAVITY, Line, beat, findAnchor, tire } from './aerial.js';
 import { MOST } from './bodies.js';
 import { PLAY } from './place.js';
 
-// The roach is a ball of 7.5 mm that always touches the surface. After every short step it is pushed out of whatever it
-// sank into and pulled back to what it left, so it can neither tunnel nor lose its hold, it rolls around edges by
-// itself and it stays out of gaps that are too low for the body. Running into something steep means climbing it, and it
-// keeps to the upright plane in which it came (`right`), so it crosses things instead of circling them. What is shown
-// (normal, position) is a second, smoothed frame that also looks half a body ahead and behind; `look` and `forward`
-// live in that frame and turn with it.
-// In the air the same ball is swept along its velocity; a line, the wings (aerial.js) or a kick change that velocity.
+// The roach walks upright like a person. It steps over what is lower than its knees, it climbs what is higher once it is
+// pushed against it, it stands up again at the top, and where the ground ends it falls. Nothing holds it from below.
+// Its feet are a ball of 7.5 mm, and two more above it are its body. They are only ever moved as far as they are free to go
+// (cast), so it cannot get through anything. `centre` is the ball of the feet, `hold` the direction in which the surface faces, `position` and `normal` are what is
+// shown. Directions are those of the view (`look`), which is always level: towards a wall is up, away from it down.
+// In the air the ball is swept along its velocity; a line, the wings (aerial.js) or a kick change that velocity.
 export const PACE = { walk: 0.26, run: 0.52, dash: 1.15 }; // m/s
+const SKIN = 1e-4; // m kept free around the balls
+const BODY = [0.018, 0.036]; // m from the feet, above them,
+const HEAD = 0.024;
+const BACK = 0.012; // and off the wall when it climbs, the head further up
+const STEP = [0.03, 0.015]; // m that it gets over without climbing: on the ground, on a wall
+const CARRIES = 0.35; // ground has to face up at least this much,
+const WALL = 0.5; // and a wall at most
+const STAND = 0.7; // from here on a wall is ground
+const HIGH = [0.035, 0.05]; // m above its feet, where there is a wall or not: some begin above the floor
+const WIDE = 0.025; // m to at least one side that a wall goes on
+const DEEP = 0.014; // m: less is not a place to stand on
+const LIP = 0.08; // m: as far as it reaches round an edge above
+const AGAINST = 0.1; // s it pushes against a wall before it climbs
+const GRAB = 0.35; // m/s with which it has to hit a wall in the air to hold on to it, unless it is steered there
+const LOOSE = 0.25; // s after a jump off a wall in which it does not
+const AIR_PACE = 0.75, AIR_GRIP = 1.8; // m/s and 1/s: steering in a jump
 const PICK_UP = 0.05; // s to reach the wanted speed
-const HOP = 1.83; // m/s along the normal: 17 cm high
+const HOP = 1.83; // m/s: 17 cm high
+const WALL_HOP = [0.9, 1.5]; // m/s away from the wall and up
 const KICK = { rise: 0.12, aim: 0.34, last: 1.4, speed: 2.4 }; // s after the hop, s in which it turns to what it goes for, s in all, m/s
 const RECOIL = [0.8, 1.5]; // m/s back and up
-const DROP = 0.06; // m: a lower edge this close above a floor is left for the floor instead of being rounded
-const SETTLE = 0.05; // s in which the posture follows the surface,
-const SETTLE_WAY = 0.04; // or m of way, whichever comes first
-const MAX_TURN = [14, 12]; // rad/s, at rest and added per m/s
+const SETTLE = 0.06; // s in which the posture follows from the ground to a wall and back,
+const SMOOTH = 0.045; // and the height a step
+const MAX_TURN = 16; // rad/s
 const BODY_TURN = 0.06; // s in which the body turns to the way it goes
-const MAX_PITCH = 0.9;
-const SLIDE = Math.cos(0.5); // steep obstacles met at a flatter angle are passed along, not climbed
-const MEMORY = 0.25; // m of way over which it forgets the direction in which it set out
-const LOOK_TURN = 5; // rad/s, at most
-const TURN_BACK = 7; // rad/s, out of a dead end
-const LOOK_BACK = 0.15; // s in which the view turns to the remembered direction
-const UNWIND = 0.35; // m of way over which it forgets how far it has wound around something
-const FULL = 4.5; // rad wound after which it starts to turn off along the thing
-const LOST = 0.6; // m of way in that state after which it lets go: it only runs around something small
 const PUSH_OFF = 0.6; // m/s away from the surface when a line pulls it off
 const GRAZE = Math.sin(0.436); // on the line, flatter hits than this are slid along
-const WEDGED = 0.25; // s in which it lies still on somebody, who gives no hold, before it slips through
+const WEDGED = 0.25; // s in which it lies still on somebody, who gives no hold, before it slips through,
+const PERCH = 0.08; // before it makes itself thin, and before it stands on what is too steep to stand on
 const SLIP = 0.12; // s in which a new line gets it off the surface it stood on
 const UNFOLD = 0.16; // s after a hop before the wings open, so that a tap is just a hop
 const UPSWING = 0.12; // s in which it weighs half as much after letting go of the line in the forward upswing
 const HANG = 0.87; // rad: how far it leans towards the line
 const AIR_TURN = 0.1; // s in which the posture changes in the air
-const TOUCHING = 1.04; // radii from the centre within which a surface counts as touched
-const TALL = 0.056; // m: less room above and it goes on all fours
 const SKY = [[0, 1, 0], [0.5, 0.87, 0], [-0.5, 0.87, 0], [0, 0.87, 0.5], [0, 0.87, -0.5]]; // where it looks for cover,
 const COVER = 0.9; // m high
 const UP = new Vector3(0, 1, 0), DOWN = new Vector3(0, -1, 0);
 
-const a = new Vector3(), b = new Vector3(), course = new Vector3(), ahead = new Vector3(), next = new Vector3(), axis = new Vector3(), aim = new Vector3(), side = new Vector3(), from = new Vector3(), heading = new Vector3(), spare = new Vector3(), was = new Vector3();
+const a = new Vector3(), b = new Vector3(), q = new Vector3(), d = new Vector3(), next = new Vector3(), met = new Vector3(), axis = new Vector3(), aim = new Vector3(), side = new Vector3(), rise = new Vector3(), from = new Vector3(), spare = new Vector3(), was = new Vector3(), part = new Vector3();
 const clamp = (v, low, high) => Math.min(Math.max(v, low), high);
-
-// Turns v by the shortest rotation that takes the unit vector `from` to `to`
-function carry(v, from, to) {
-  const c = 1 + from.dot(to);
-  if (c < 1e-4) return v.negate();
-  const k = (from.dot(v) + to.dot(v)) / c, l = 2 * from.dot(v);
-  return v.set(v.x + l * to.x - k * (from.x + to.x), v.y + l * to.y - k * (from.y + to.y), v.z + l * to.z - k * (from.z + to.z));
-}
-
-// The horizontal direction in which a tangent of the surface with this normal leads; straight up or down a wall it is the
-// way off the wall
-function level(v, normal, out) {
-  const steep = Math.max(0, 0.6 - Math.hypot(v.x, v.z));
-  out.set(v.x + normal.x * steep, 0, v.z + normal.z * steep);
-  return out.lengthSq() > 1e-6 ? out.normalize() : out.set(1, 0, 0);
-}
-// The other way round: the tangent that leads in this horizontal direction, on a surface that is not too steep
-const rise = (v, normal) => v.setY(-(v.x * normal.x + v.z * normal.z) / normal.y).normalize();
-
 const flatten = (v, normal) => v.addScaledVector(normal, -v.dot(normal)).normalize();
+const level = (v, out) => out.set(v.x, 0, v.z).normalize();
 // Angle from one tangent to another, positive to the left
 const between = (v, w, normal) => Math.atan2(spare.crossVectors(v, w).dot(normal), v.dot(w));
 
@@ -75,33 +62,37 @@ export class Crawler {
     this.world = world;
     this.bodies = null; // people and food, see bodies.js
     this.radius = length * 0.15;
-    this.reach = length * 0.44; // from the middle to either end
     this.position = new Vector3();
     this.normal = new Vector3(0, 1, 0);
     this.forward = new Vector3(1, 0, 0);
-    this.look = new Vector3(1, 0, 0);
+    this.look = new Vector3(1, 0, 0); // of the view, horizontal
     this.speed = 0;
     this.grounded = false;
+    this.climbing = false; // on a wall
+    this.thin = false; // it squeezes through somewhere: only the feet count
 
     this.centre = new Vector3(); // of the ball
-    this.hold = new Vector3(0, 1, 0); // unsmoothed normal at the surface it holds on to
-    this.lean = new Vector3(0, 1, 0); // the same, but between both surfaces when it follows a corner
+    this.hold = new Vector3(0, 1, 0);
     this.velocity = new Vector3(); // in the air
     this.pace = 0;
     this.heading = 0; // of the last walk, from `look` to the left
     this.walking = false;
-    this.right = new Vector3(1, 0, 0); // right-hand side of the way it goes
-    this.lift = 0;
-    this.dodge = 1; // the side to which it turns when both are as good
-    this.flow = new Vector3(); // mean velocity of the last moments
-    this.effort = 0; // and the speed it should have had
-    this.wound = 0; // rad it has lately turned over along its way, round a leg for example
-    this.contacts = new Float64Array((MAX_CONTACTS + 6 + MOST) * 7); // as world.touch() gives them, then the fences
-    this.solid = 0;
+    this.steer = new Vector3(); // horizontal, length 0..1
+    this.way = new Vector3(1, 0, 0); // the way it goes, along the surface
+    this.slack = new Vector3(); // by which the picture lags behind a step
+    this.against = 0; // s pushed against a wall
+    this.blocked = false; // by a wall, in this step,
+    this.barrier = new Vector3(); // which faces there
+    this.perched = false; // it stands where nobody could, because it cannot fall either
+    this.contacts = new Float64Array((MAX_CONTACTS * 3 + 6 + MOST) * 7); // as world.touch() gives them: of the feet, of the body, then the fences
+    this.more = new Float64Array(MAX_CONTACTS * 7);
+    this.solid = 0; // how many of them are those of the feet,
+    this.upper = 0; // and with those of the body
     this.all = 0;
-    this.ways = new Float64Array(4 * 8);
     this.hit = {};
-    this.end = [0, 0];
+    this.met = false; // what cast() ran into: whether, which way it faces, whether one can stand on it
+    this.facing = new Vector3();
+    this.firm = false;
 
     this.line = null;
     this.target = null; // where a line would stick, after seek()
@@ -110,12 +101,9 @@ export class Crawler {
     this.pulling = false; // the button is held
     this.wings = 1;
     this.flying = false;
-    this.aloft = false; // in the air by more than a hop
     this.folded = 0; // s until the wings may open
+    this.loose = 0; // s until it holds on to a wall again
     this.buoyant = 0; // s of the upswing left
-    this.bearing = new Vector3(1, 0, 0); // horizontal direction of the view in the air
-    this.steer = new Vector3(); // horizontal, length 0..1
-    this.roll = false; // it landed upside down and still has to turn over
     this.wedged = 0; // s
     this.sunk = false; // nobody stops it until it has landed
     this.kicking = -1; // s since the kick began
@@ -123,7 +111,6 @@ export class Crawler {
     this.spent = 0; // s until it bounces off what it has kicked
     this.aim = null; // Vector3 the kick goes for
     this.turning = 0; // rad/s, to the left
-    this.low = false;
     this.light = 1; // 0 under something .. 1 in the open
     this.hidden = false;
     this.sky = [0, 0, 0, 0, 0];
@@ -131,89 +118,61 @@ export class Crawler {
   }
 
   // How it moves, in the words of the rider
-  get on() { return this.grounded ? (this.hold.y > 0.72 && !this.low ? 'floor' : 'wall') : this.line ? 'line' : 'air'; }
+  get on() { return this.grounded ? (this.climbing ? 'wall' : 'floor') : this.line ? 'line' : 'air'; }
 
   place(position, normal, forward) {
-    this.normal.copy(normal).normalize();
-    this.look.copy(flatten(a.copy(forward), this.normal));
-    this.forward.copy(this.look);
-    this.centre.copy(position).addScaledVector(this.normal, this.radius);
+    this.climbing = normal.y < STAND;
+    this.hold.copy(this.climbing ? normal : UP).normalize();
+    this.normal.copy(this.hold);
+    flatten(this.forward.copy(forward), this.normal);
+    if (Math.hypot(forward.x, forward.z) > 0.1) level(forward, this.look);
+    this.way.copy(this.forward);
+    this.centre.copy(position).addScaledVector(this.hold, this.radius + SKIN);
     this.velocity.set(0, 0, 0);
+    this.slack.set(0, 0, 0);
     this.line = null;
-    this.flying = this.aloft = this.roll = this.sunk = false;
-    this.wedged = this.delay = this.spent = this.turning = 0;
+    this.flying = this.sunk = this.perched = this.walking = this.thin = false;
+    this.wedged = this.delay = this.spent = this.turning = this.against = this.loose = 0;
     this.kicking = -1;
     this.wings = 1;
-    this.pace = this.speed = this.lift = this.heading = this.wound = this.lost = this.effort = 0;
-    this.flow.set(0, 0, 0);
-    this.grounded = this.settle(this.centre, this.radius, this.normal);
-    this.hold.copy(this.normal);
-    if (this.grounded) this.grip(this.normal);
-    this.lean.copy(this.hold);
-    this.right.crossVectors(this.look, this.normal);
+    this.pace = this.speed = this.heading = 0;
+    this.unstick();
+    const way = this.cast(this.centre, a.copy(this.hold).negate(), STEP[0]);
+    this.grounded = this.met && this.firm;
+    if (this.grounded) this.centre.addScaledVector(a, way);
     this.show();
   }
 
-  turn(angle) {
-    flatten(this.look.applyAxisAngle(this.normal, angle), this.normal);
-    this.right.applyAxisAngle(this.normal, angle);
-    this.bearing.applyAxisAngle(UP, angle);
-  }
+  turn(angle) { this.look.applyAxisAngle(UP, angle); }
 
   // pace: m/s at full deflection; aim: Vector3 a kick goes for, or null
   step(dt, { ahead: along = 0, side: across = 0, pace = PACE.run, jump = false, fly = false, line = false, kick = false, aim: goal = null, tilt } = {}) {
     was.copy(this.forward);
     this.aim = goal;
     const wish = Math.min(Math.hypot(along, across), 1);
-    if (wish > 0) {
-      const heading = Math.atan2(-across, along);
-      if (!this.walking) this.right.copy(this.look).applyAxisAngle(this.normal, heading).cross(this.normal);
-      else if (heading !== this.heading) this.right.applyAxisAngle(this.normal, heading - this.heading);
-      this.heading = heading;
-    }
     this.walking = wish > 0;
-    (this.aloft ? this.steer.copy(this.bearing) : level(this.look, this.normal, this.steer)).applyAxisAngle(UP, this.heading).multiplyScalar(wish);
+    if (wish > 0) this.heading = Math.atan2(-across, along);
+    this.steer.copy(this.look).applyAxisAngle(UP, this.heading).multiplyScalar(wish);
     let path = 0;
     this.missed = line && !this.pulling && !this.shoot(tilt);
     if (!line && this.line) this.letGo();
     this.pulling = line;
     if (this.grounded && jump) this.leap();
     if (kick) this.kick();
-    if (this.grounded) this.makeWay();
     const time = Math.min(dt, 0.1);
+    if (this.thin) this.thin = !this.roomy();
     for (let left = time; left > 1e-6;) {
-      let h;
+      const h = Math.min(left, 1 / 120);
       if (this.grounded) {
-        // At an edge the posture has to come round before the roach runs on
-        const slow = clamp((this.normal.dot(this.hold) + 0.5) / 1.2, 0, 1);
-        const target = wish * pace;
-        const v = this.pace * slow;
-        h = Math.min(left, 1 / 120, v > 0 ? 0.4 * this.radius / v : 1);
-        this.pace += (target - this.pace) * (1 - Math.exp(-h / PICK_UP));
+        this.pace += (wish * pace - this.pace) * (1 - Math.exp(-h / PICK_UP));
         if (this.pace < 1e-3) this.pace = 0;
         this.wings = tire(this.wings, h, 'rest');
-        if (this.roll) this.right.copy(flatten(a.copy(this.look), this.hold)).applyAxisAngle(this.hold, this.heading).cross(this.hold);
         from.copy(this.centre);
-        const beside = this.hold.y > -0.5;
-        const moved = this.crawl(this.pace * slow * h);
-        path += moved;
-        this.stand(h, moved);
-        // Running on the spot? Then this is a dead end
-        const k = 1 - Math.exp(-h / 0.1);
-        this.flow.lerp(a.subVectors(this.centre, from).divideScalar(h), k);
-        this.effort += (this.pace * slow - this.effort) * k;
-        if (wish > 0 && this.flow.length() < 0.2 * this.effort) this.turnBack(h);
-        if (this.lost > LOST) {
-          this.lost = this.wound = 0;
-          level(this.look, this.normal, this.bearing);
-          this.wayOn(this.hold, this.velocity).multiplyScalar(this.pace).addScaledVector(this.hold, PUSH_OFF);
-          this.grounded = false;
-        } else if (beside && this.hold.y <= -0.5 && this.forward.y < -0.5 && this.ray(this.centre, DOWN, DROP) && this.hit.ny > 0.7) { // most partitions end 3 cm above the floor
-          this.velocity.set(0, -this.pace, 0);
-          this.grounded = false;
-        }
+        this.unstick();
+        if (this.climbing) this.climb(h); else this.walk(h);
+        path += from.distanceTo(this.centre);
+        this.stand(h);
       } else {
-        h = Math.min(left, 1 / 120);
         path += this.velocity.length() * h;
         this.fly(h, fly);
       }
@@ -221,44 +180,32 @@ export class Crawler {
     }
     this.speed = time > 0 ? path / time : 0;
     this.turning = time > 0 ? between(flatten(was, this.normal), this.forward, this.normal) / time : 0;
-    this.low = this.grounded && this.ray(this.centre, this.hold, TALL);
     this.shade(time);
     this.show();
   }
 
-  // The way to go on a surface that faces `n`, into `out`. The roach keeps to the upright plane in which it came, as far as
-  // that cuts the surface: a caster or a cup hit off-centre would otherwise send it round and round.
-  wayOn(n, out) {
-    out.crossVectors(n, this.right);
-    const slack = 0.5 - out.length();
-    if (slack > 0) out.addScaledVector(carry(spare.copy(this.look).applyAxisAngle(this.normal, this.heading), this.normal, n), slack * 2);
-    return flatten(out, n);
+  show() { this.position.copy(this.centre).addScaledVector(this.normal, -this.radius).add(this.slack); }
+
+  // ---------------- collision ----------------
+
+  ray(from, direction, length) {
+    return this.world.raycast(from.x, from.y, from.z, direction.x, direction.y, direction.z, length, this.hit);
   }
 
-  // Nothing goes on here (a crevice, the open door): turn away from what stands in the way
-  turnBack(h) {
-    const { contacts, normal } = this;
-    this.sense(this.centre, this.radius * 1.45);
-    this.wayOn(normal, course);
-    a.copy(course).multiplyScalar(-0.1);
-    for (let o = 0; o < this.all * 7; o += 7) a.add(b.fromArray(contacts, o + 1));
-    flatten(a, normal);
-    let angle = between(course, a, normal);
-    if (Math.abs(angle) > 2.5 || Math.abs(angle) < 0.3) angle = this.dodge * Math.PI;
-    this.turn(clamp(angle, -TURN_BACK * h, TURN_BACK * h));
-  }
-
-  show() {
-    this.position.copy(this.centre).addScaledVector(this.normal, this.lift - this.radius);
-  }
-
-  // ---------------- surface ----------------
-
-  // All contacts within `radius`: first the solid ones, then the fences around the building (an open door, say) and the
+  // All contacts within `radius`: of the feet, of the body, then the fences around the building (an open door, say) and the
   // people, which stop the roach but give no hold
   sense(p, radius) {
-    const out = this.contacts;
-    let n = this.solid = this.world.touch(p.x, p.y, p.z, radius, out);
+    const { contacts: out, more, hold, world } = this;
+    let n = this.solid = world.touch(p.x, p.y, p.z, radius, out);
+    if (!this.thin) for (const far of BODY) {
+      if (!this.climbing) part.set(0, far, 0);
+      else if (far === BODY[0]) part.copy(hold).multiplyScalar(BACK);
+      else part.addScaledVector(flatten(spare.copy(UP), hold), HEAD);
+      const found = world.touch(p.x + part.x, p.y + part.y, p.z + part.z, radius, more);
+      for (let o = 0; o < found * 7; o++) out[n * 7 + o] = more[o];
+      n += found;
+    }
+    this.upper = n;
     const fence = (gap, x, y, z) => {
       const d = gap + this.radius;
       if (d >= radius) return;
@@ -274,275 +221,335 @@ export class Crawler {
     this.all = this.bodies && !this.sunk ? this.bodies.touch(p, radius, out, n, this.grounded) : n;
   }
 
-  // A foot comes down where it stands, or it has landed on its dinner
-  makeWay() {
-    const { centre, hold, radius } = this;
-    if (!this.bodies?.touch(centre, radius * 0.9, this.contacts, 0, true)) return;
-    if (!this.settle(next.copy(centre), radius, hold)) return;
-    const moved = a.subVectors(next, centre).length();
-    if (moved < 1e-5 || this.ray(centre, a.divideScalar(moved), moved)) return;
-    centre.copy(next);
-    this.grip(hold);
+  // Whether one can stand on contact i, or hold on to it
+  bears(i) { return i < this.solid || (i < this.upper && Math.abs(this.contacts[i * 7 + 2]) < WALL); }
+
+  // Is there room for the body again?
+  roomy() {
+    const need = this.radius + (this.grounded ? -1e-3 : 4e-3);
+    this.thin = false;
+    this.sense(this.centre, need);
+    for (let i = this.solid; i < this.upper; i++) if (this.contacts[i * 7] < need) return false;
+    return !this.ray(this.centre, this.climbing ? this.hold : UP, this.climbing ? BACK : BODY[1]);
   }
 
-  // Moves p to where the ball touches the surface without sinking in; false when there is no room for it. It stays on the
-  // surface that faces like `follow` if it can. `fit`: how close surfaces may come, in radii
-  settle(p, pull, follow, fit = 0.98) {
-    const r = this.radius, { contacts } = this;
-    for (let round = 0; round < 6; round++) {
-      this.sense(p, r + pull);
-      if (!this.solid) return false;
-      let nearest = 0, held = 0, best = Infinity, least = Infinity;
+  // How far the ball can go from p in this direction; what stops it is left in `met`, `facing` and `firm`
+  cast(p, way, length) {
+    const { contacts, radius } = this;
+    this.met = false;
+    q.copy(p);
+    let t = 0;
+    for (let round = 0; round < 24; round++) {
+      const room = Math.min(length - t, 0.012);
+      this.sense(q, radius + room + SKIN);
+      // Each thing lies behind the plane through its nearest point, so this far the way is free for certain
+      let free = room, by = -1;
       for (let i = 0; i < this.all; i++) {
-        const d = contacts[i * 7];
-        least = Math.min(least, d);
-        if (i >= this.solid) continue;
-        if (d < contacts[nearest * 7]) nearest = i;
-        const cost = d - r * 0.5 * follow.dot(a.fromArray(contacts, i * 7 + 1));
-        if (cost < best) { best = cost; held = i; }
+        const o = i * 7, closing = -(way.x * contacts[o + 1] + way.y * contacts[o + 2] + way.z * contacts[o + 3]), gap = contacts[o] - radius;
+        if (closing < 0.01 || (i >= this.upper && gap < -1e-3)) continue;
+        // What it only just passes may come closer than the skin
+        const passes = contacts[o] * Math.sqrt(1 - Math.min(closing * closing, 1)) > radius;
+        const until = Math.max(0, (gap - (passes ? 0 : SKIN)) / closing);
+        if (until < free) { free = until; by = i; }
       }
-      if (least > r * fit) {
-        if (!this.reachable(held, fit)) held = nearest;
-        p.addScaledVector(a.fromArray(contacts, held * 7 + 1), Math.min(r - contacts[held * 7], 0));
-        return true;
+      t += free;
+      q.addScaledVector(way, free);
+      if (by >= 0 && free < 5e-5) {
+        this.met = true;
+        this.facing.fromArray(contacts, by * 7 + 1);
+        this.firm = this.bears(by);
+        return t;
       }
-      // Out of all of them in turn
-      b.copy(p);
-      for (let turn = 0; turn < 10; turn++) {
-        let worst = 0;
-        for (let o = 0; o < this.all * 7; o += 7) {
-          if (contacts[o] > r * 1.5) continue;
-          a.fromArray(contacts, o + 1);
-          const sunk = r - contacts[o] - (p.x - b.x) * a.x - (p.y - b.y) * a.y - (p.z - b.z) * a.z;
-          if (sunk <= 0) continue;
-          p.addScaledVector(a, sunk);
-          worst = Math.max(worst, sunk);
-        }
-        if (worst < r * 0.005) break;
+      if (t >= length - 1e-7) return length;
+    }
+    return t;
+  }
+
+  // Out of whatever it touches: a foot that comes down on it, or the last rounding error
+  unstick() {
+    const { centre, contacts, radius } = this;
+    for (let round = 0; round < 6; round++) {
+      this.sense(centre, radius + SKIN);
+      let worst = 2e-6, by = -1;
+      for (let i = 0; i < this.all; i++) {
+        const sunk = radius + SKIN * 0.5 - contacts[i * 7];
+        if (sunk <= worst || (i >= this.upper && this.ray(centre, a.fromArray(contacts, i * 7 + 1), sunk + radius))) continue;
+        worst = sunk; by = i;
       }
+      if (by < 0) return;
+      a.fromArray(contacts, by * 7 + 1);
+      centre.addScaledVector(a, this.cast(centre, a, worst));
+    }
+  }
+
+  // Moves the ball along a surface that faces `up`: over what is lower than `height`, and along what is not
+  go(way, up, length, height) {
+    const { centre } = this;
+    this.blocked = false;
+    d.copy(way);
+    for (let round = 0, left = length; round < 4 && left > 1e-6; round++) {
+      const t = this.cast(centre, d, left);
+      centre.addScaledVector(d, t);
+      left -= t;
+      if (!this.met) return;
+      const firm = this.firm, slope = met.copy(this.facing).dot(up);
+      if (firm && slope < STAND && this.over(up, left, height)) return;
+      if (slope < WALL) {
+        if ((firm || met.y > STAND) && met.dot(way) < -0.5) { this.blocked = true; this.barrier.copy(met); }
+        if (Math.abs(slope) > 0.98) return;
+        met.addScaledVector(up, -slope).normalize(); // too steep to get up on it
+      }
+      d.addScaledVector(met, -d.dot(met));
+      const rest = d.length();
+      if (rest < 0.02) return;
+      d.divideScalar(rest);
+      left *= rest;
+    }
+  }
+
+  // One step up, on and down again
+  over(up, length, height) {
+    const { centre } = this, lift = this.cast(centre, up, height), far = Math.max(length, 2e-3);
+    if (lift < 2e-3) return false;
+    next.copy(centre).addScaledVector(up, lift);
+    const t = this.cast(next, d, far);
+    if (t < far * 0.6) return false;
+    next.addScaledVector(d, t);
+    const down = this.cast(next, b.copy(up).negate(), lift);
+    next.addScaledVector(up, -down);
+    this.slack.addScaledVector(up, down - lift);
+    centre.copy(next);
+    return true;
+  }
+
+  // Whether what faces this way is a wall, and not just a thing in the way: a cup, a cable, the leg of a chair
+  climbable(n) {
+    if (n.y > WALL || n.y < -0.25) return false;
+    level(n, a).negate();
+    for (const high of HIGH) {
+      if (this.ray(this.centre, UP, high)) return false;
+      if (!this.ray(q.copy(this.centre).addScaledVector(UP, high), a, this.radius + 0.02)) continue;
+      for (const s of [-WIDE, WIDE]) {
+        spare.set(q.x + a.z * s, q.y, q.z - a.x * s);
+        if (this.ray(spare, a, this.radius + 0.03) && this.hit.nx * a.x + this.hit.nz * a.z < -0.85) return true;
+      }
+      return false;
     }
     return false;
   }
 
-  // Whether the ball can move up to contact `i` without running into another one
-  reachable(i, fit) {
-    const { contacts, radius } = this, gap = contacts[i * 7] - radius;
-    a.fromArray(contacts, i * 7 + 1);
-    for (let o = 0; o < this.all * 7; o += 7) if (contacts[o] - gap * a.dot(b.fromArray(contacts, o + 1)) < radius * fit) return false;
-    return true;
+  // ---------------- ground and walls ----------------
+
+  walk(h) {
+    const { centre, way, slack } = this, length = this.pace * h;
+    if (this.walking) way.copy(this.steer).normalize();
+    this.blocked = false;
+    if (length > 1e-6) this.go(way, UP, length, STEP[0]);
+    if (this.walking && this.blocked && this.climbable(this.barrier)) {
+      if ((this.against += h) > AGAINST && this.hang(this.barrier)) return;
+    } else this.against = 0;
+    const drop = this.cast(centre, DOWN, STEP[0]), steep = this.facing.y < CARRIES;
+    if (this.met && this.firm && (!steep || (this.perched && drop < 1e-3))) {
+      centre.y -= drop;
+      this.perched = steep;
+      if (drop > length * 1.2 + 1e-4) slack.y += drop;
+      return;
+    }
+    // Here the ground ends
+    this.leave(this.velocity.copy(way).multiplyScalar(this.pace));
   }
 
-  // Takes hold of the touched surface that faces most like `normal`
-  grip(normal) {
-    const { contacts, radius } = this;
-    this.sense(this.centre, radius * 1.45);
-    let best = -2, from = -1;
-    for (let o = 0; o < this.solid * 7; o += 7) {
-      if (contacts[o] > radius * TOUCHING) continue;
-      const dot = normal.x * contacts[o + 1] + normal.y * contacts[o + 2] + normal.z * contacts[o + 3];
-      if (dot > best) { best = dot; from = o; }
+  // On to a wall that faces this way, with the feet at the height at which it begins (partitions end above the floor)
+  hang(n) {
+    const { centre, hold, slack, way } = this;
+    level(n, b).negate();
+    for (let up = 0; up < 0.065; up += 0.01) {
+      if (up && this.cast(centre, UP, up) < up - 1e-6) return false;
+      const gap = this.cast(next.copy(centre).addScaledVector(UP, up), b, 0.02);
+      if (!this.met || !this.firm || Math.abs(this.facing.y) > WALL) continue;
+      const feet = this.ray(next, b, gap + this.radius * 1.6);
+      if (!feet) continue;
+      next.addScaledVector(b, gap);
+      slack.add(centre).sub(next);
+      centre.copy(next);
+      level(n, hold);
+      this.lean();
+      this.grounded = this.climbing = true;
+      this.against = 0;
+      this.perched = false;
+      flatten(way.copy(UP), hold);
+      return true;
     }
-    if (from >= 0) this.hold.fromArray(contacts, from + 1);
+    return false;
   }
 
-  // One step of less than half a radius; returns how far it came
-  crawl(length) {
-    if (!length) return 0;
-    const { centre, contacts, radius, ways } = this;
-    this.sense(centre, radius * 1.45);
-    // A tight spot may not get much tighter
-    let room = radius;
-    for (let o = 0; o < this.all * 7; o += 7) room = Math.min(room, contacts[o]);
-    room /= radius;
-    const fit = room < 0.9 ? room * 0.9999 : clamp(room - 0.002, 0.9, 0.98);
-
-    const found = this.findWays();
-    for (let o = 0; o < found * 8; o += 8) {
-      const moved = this.go(ahead.fromArray(ways, o + 1), axis.fromArray(ways, o + 4), ways[o + 7], length, fit);
-      if (moved) return moved;
-    }
-    return 0;
+  // Its feet are flat on the face in front of them, whatever edge they touch. It does not turn with a trim or a rounded joint
+  lean() {
+    const { centre, hold, hit } = this;
+    if (this.ray(centre, a.copy(hold).negate(), this.radius * 2.5) && Math.abs(hit.ny) < WALL && hit.nx * hold.x + hit.ny * hold.y + hit.nz * hold.z > 0.8) hold.set(hit.nx, hit.ny, hit.nz).normalize();
   }
 
-  go(way, follow, corner, length, fit) {
-    const { centre, contacts, hold, lean, radius } = this;
-    next.copy(centre).addScaledVector(way, length);
-    if (!this.settle(next, length * 2, follow, fit)) return 0;
-    const moved = next.distanceTo(centre);
-    if (moved < Math.min(length * 0.25, 1e-4)) return 0;
-    // The space within one radius of the centre is known to be empty; only a longer correction could cross a sheet
-    if (moved > radius * 0.85 && this.ray(centre, a.subVectors(next, centre).divideScalar(moved), moved)) return 0;
-    centre.copy(next);
-    this.grip(follow);
-    lean.copy(hold);
-    if (corner) {
-      // In a corner the back points away from both surfaces
-      for (let o = 0; o < this.solid * 7; o += 7) if (contacts[o] < radius * TOUCHING) lean.add(a.fromArray(contacts, o + 1));
-      if (lean.lengthSq() > 0.3) lean.normalize(); else lean.copy(hold);
-    }
-    return moved;
+  rise() {
+    this.hold.copy(UP);
+    this.climbing = false;
+    this.against = 0;
+    if (Math.hypot(this.way.x, this.way.z) > 0.1) level(this.way, this.way); else level(a.copy(this.normal).multiplyScalar(-Math.sign(this.way.y) || 1), this.way);
   }
 
-  // Fills `ways` with up to four directions worth trying, the best first: [score, direction, normal of the surface, corner]
-  findWays() {
-    const { contacts, hold, radius, solid } = this;
-    const touching = radius * TOUCHING;
-    let found = 0, current = -1, best = -2;
-    for (let i = 0; i < solid; i++) {
-      const o = i * 7, dot = hold.x * contacts[o + 1] + hold.y * contacts[o + 2] + hold.z * contacts[o + 3];
-      if (contacts[o] < touching && dot > best) { best = dot; current = i; }
-    }
-    if (current < 0) return 0;
-    const onward = this.wayOn(a.fromArray(contacts, current * 7 + 1), b);
+  leave(velocity) {
+    this.velocity.copy(velocity);
+    this.grounded = this.climbing = this.perched = false;
+    this.against = 0;
+  }
 
-    const add = (score, v, from, corner) => {
-      for (let o = 0; o < this.all * 7; o += 7) {
-        const into = v.x * contacts[o + 1] + v.y * contacts[o + 2] + v.z * contacts[o + 3];
-        if (into < -0.04 && contacts[o] < touching) return;
-      }
-      const { ways } = this;
-      let at = Math.min(found, 3);
-      if (found === 4 && ways[24] >= score) return;
-      for (; at > 0 && ways[(at - 1) * 8] < score; at--) ways.copyWithin(at * 8, (at - 1) * 8, at * 8);
-      const o = at * 8;
-      ways[o] = score; ways[o + 1] = v.x; ways[o + 2] = v.y; ways[o + 3] = v.z;
-      for (let k = 0; k < 3; k++) ways[o + 4 + k] = contacts[from * 7 + 1 + k];
-      ways[o + 7] = corner;
-      found = Math.min(found + 1, 4);
-    };
-
-    for (let i = 0; i < solid; i++) {
-      if (contacts[i * 7] > touching) continue;
-      this.wayOn(axis.fromArray(contacts, i * 7 + 1), ahead);
-      add(i === current ? 4 : 2 + ahead.dot(onward), ahead, i, 0);
+  climb(h) {
+    const { centre, hold, steer, way } = this;
+    let length = this.pace * h;
+    if (length < 1e-6) return;
+    flatten(rise.copy(UP), hold);
+    side.crossVectors(rise, hold); // to the right, for who faces the wall
+    if (this.walking) {
+      level(hold, a);
+      const wish = steer.length(), into = -steer.dot(a) / wish;
+      let along = steer.dot(side) / wish;
+      // It does not go round the edge of a wall
+      if (Math.abs(along) > 0.05 && !this.goesOn(Math.sign(along))) along = 0;
+      way.copy(rise).multiplyScalar(into).addScaledVector(side, along);
+      const share = way.length();
+      if (share < 0.1) return;
+      way.divideScalar(share);
+      length *= Math.min(1, share);
+    } else flatten(way, hold);
+    const goal = way.y;
+    this.go(way, hold, length, STEP[1]);
+    if (this.blocked && this.barrier.y > STAND) { this.rise(); return; } // the ground below
+    if (this.blocked && this.walking && this.climbable(this.barrier)) { // another wall in the corner
+      if ((this.against += h) > AGAINST && this.hang(this.barrier)) return;
+    } else this.against = 0;
+    if (this.blocked && this.barrier.y < -WALL && way.y > 0.5 && this.lip()) return;
+    const gap = this.cast(centre, b.copy(hold).negate(), STEP[1] + 0.005);
+    if (this.met && this.firm) {
+      centre.addScaledVector(b, gap);
+      if (this.facing.y > STAND && this.ledge()) this.rise(); else this.lean();
+      return;
     }
-    if (found && this.ways[0] === 4) return found;
-    // Along the corner between two surfaces, unless that hardly leads the right way
-    for (let i = 0; i < solid; i++) {
-      if (contacts[i * 7] > touching) continue;
-      for (let j = i + 1; j < this.all; j++) {
-        if (contacts[j * 7] > touching) continue;
-        const n = axis.fromArray(contacts, i * 7 + 1), m = a.fromArray(contacts, j * 7 + 1), steep = n.dot(m) < 0.5;
-        ahead.crossVectors(n, m);
-        if (ahead.lengthSq() < 0.01) continue;
-        ahead.normalize();
-        const along = ahead.dot(onward);
-        if (steep && Math.abs(along) > SLIDE && (i === current || j === current) && Math.abs(this.wound) < FULL) {
-          if (along < 0) ahead.negate();
-          add(5, ahead, current, 0);
-          continue;
+    if (goal > 0.3 && this.mount()) return;
+    if (goal < -0.3) this.leave(a.set(0, 0, 0)); // most partitions end 3 cm above the floor
+    else centre.copy(from);
+  }
+
+  // Out from under an edge above, a table top, say, and up on to it
+  lip() {
+    const { centre, hold, slack } = this;
+    level(hold, side);
+    from.copy(centre);
+    let out = 0;
+    centre.y -= this.cast(centre, DOWN, 1e-3);
+    while (out < LIP) {
+      const far = this.cast(centre, side, 0.006);
+      centre.addScaledVector(side, far);
+      out += far;
+      if (far < 0.006 - 1e-6) break;
+      const up = this.cast(centre, UP, LIP);
+      if (up < 0.012) continue;
+      // Either it comes out above the edge, or there is something to hold on to
+      next.copy(centre);
+      for (let high = 0.006; high <= up; high += 0.006) {
+        centre.copy(next).addScaledVector(UP, high);
+        const back = this.cast(centre, b.copy(side).negate(), 0.012);
+        if (this.met && this.firm && Math.abs(this.facing.y) < WALL) {
+          centre.addScaledVector(b, back);
+          hold.copy(side);
+          this.lean();
+          slack.add(from).sub(centre);
+          return true;
         }
-        let gain = this.wayOn(n, side).dot(ahead);
-        if (j < solid) gain = (gain + this.wayOn(m, side).dot(ahead)) / 2;
-        if (gain < 0) ahead.negate();
-        if (Math.abs(gain) > 0.15) add(Math.abs(gain), ahead, j === current ? j : i, 1);
+        if (!this.met && this.mount()) { slack.add(from).sub(next); return true; }
       }
+      centre.copy(next);
     }
-    return found;
+    centre.copy(from);
+    return false;
+  }
+
+  // Is there more of the wall on this side? Gaps between two panels do not count
+  goesOn(sign) {
+    const { centre, hold } = this;
+    b.copy(side).multiplyScalar(sign);
+    if (this.ray(centre, b, 0.018)) return true;
+    for (const far of [0.008, 0.017]) if (this.ray(q.copy(centre).addScaledVector(b, far), a.copy(hold).negate(), 0.03)) return true;
+    return false;
+  }
+
+  // Is what it touches deep enough to stand on, and not just a groove or a rim?
+  ledge() {
+    return this.cast(met.copy(this.centre).addScaledVector(UP, 1e-3), level(this.hold, side).negate(), DEEP) > DEEP - 1e-6;
+  }
+
+  // The wall has ended: on to what is behind its edge, if there is room to stand
+  mount() {
+    const { centre, hold, slack } = this;
+    level(hold, b).negate();
+    this.climbing = false;
+    const room = this.cast(centre, b, 3 * this.radius);
+    if (room > DEEP) for (const far of [1, 2, 3]) {
+      if (room < far * this.radius - 1e-6) break;
+      next.copy(centre).addScaledVector(b, far * this.radius);
+      const drop = this.cast(next, DOWN, STEP[0]);
+      if (!this.met || !this.firm || this.facing.y < WALL) continue;
+      next.y -= drop;
+      slack.add(centre).sub(next);
+      centre.copy(next);
+      this.rise();
+      return true;
+    }
+    this.climbing = true;
+    return false;
   }
 
   // ---------------- posture ----------------
 
-  stand(h, moved) {
-    const { forward, lean, look, normal, right } = this;
-    // Where the two ends of the body would be if it lay along the surface
-    const nose = flatten(carry(ahead.copy(forward), normal, lean), lean);
-    this.probe(nose, 1);
-    const [x1, y1] = this.end;
-    this.probe(nose, -1);
-    const [x0, y0] = this.end;
-    const span = Math.max(x1 - x0, this.reach * 0.2);
-    const pitch = clamp(Math.atan2(y1 - y0, span), -MAX_PITCH, MAX_PITCH);
-    aim.copy(lean).multiplyScalar(Math.cos(pitch)).addScaledVector(nose, -Math.sin(pitch));
-    // In an inner corner the body bridges the corner instead of lying in it
-    let lift = clamp((y0 - (y1 - y0) * x0 / span) * Math.cos(pitch), 0, this.reach * 0.4);
-    if (lift > 0 && this.ray(this.centre, lean, this.radius + lift)) lift = Math.max(0, this.hit.t - this.radius);
-    this.lift += (lift - this.lift) * (1 - Math.exp(-h / SETTLE));
-
-    this.wayOn(normal, course);
-    if (this.roll) this.roll = this.overhead(aim);
-    this.turnTo(aim, h, h / SETTLE + moved / SETTLE_WAY, this.roll ? this.look : a.crossVectors(course, normal), this.roll);
-    if (!this.walking || this.roll) return;
-    // `normal` now leans towards the old way by the angle it has tipped over
-    const tipped = Math.asin(clamp(normal.dot(course), -1, 1));
-    this.wound = this.wound * Math.exp(-moved / UNWIND) + tipped;
-    // Once around a chair leg (or inside a cup) is enough: turn off along it, rather up than down
-    const excess = Math.min(Math.abs(this.wound) - FULL, 2.5);
-    this.lost = excess > 0 ? this.lost + moved : 0;
-    if (excess > 0) {
-      if (Math.abs(right.y) > 0.2) this.dodge = -Math.sign(right.y);
-      right.applyAxisAngle(normal, this.dodge * excess * Math.abs(tipped) * 0.7);
-    }
-    this.wayOn(normal, course);
-    right.lerp(a.crossVectors(course, normal), excess > 0 ? 1 : 1 - Math.exp(-moved / MEMORY)).normalize();
-    // The view and the body turn to the way
-    const view = between(a.copy(look).applyAxisAngle(normal, this.heading), course, normal) * (1 - Math.exp(-h / LOOK_BACK));
-    flatten(look.applyAxisAngle(normal, clamp(view, -LOOK_TURN * h, LOOK_TURN * h)), normal);
-    flatten(forward.applyAxisAngle(normal, between(forward, course, normal) * (1 - Math.exp(-h / BODY_TURN))), normal);
+  stand(h) {
+    const { forward, normal, way, slack } = this;
+    slack.multiplyScalar(Math.exp(-h / SMOOTH));
+    this.turnTo(this.hold, h, h / SETTLE);
+    if (this.pace > 0.02) this.face(way, h, h / BODY_TURN);
+    else flatten(forward, normal);
   }
 
-  ray(from, direction, length) {
-    return this.world.raycast(from.x, from.y, from.z, direction.x, direction.y, direction.z, length, this.hit);
-  }
-
-  // Where one end of the body (sign 1 = front) gets when it follows the surface: distance along `nose` and height, in `end`
-  probe(nose, sign) {
-    const { centre, lean, reach, radius, hit, end } = this;
-    const way = next.copy(nose).multiplyScalar(sign);
-    let x = reach, y;
-    if (this.ray(centre, way, reach + radius)) {
-      const wall = b.set(hit.nx, hit.ny, hit.nz);
-      const free = clamp(hit.t - radius / Math.max(-wall.dot(way), 0.3), 0, reach);
-      carry(axis.copy(way), lean, wall);
-      x = free + (reach - free) * axis.dot(way);
-      y = (reach - free) * axis.dot(lean);
-    } else {
-      b.copy(centre).addScaledVector(way, reach);
-      axis.copy(lean).negate();
-      if (this.ray(b, axis, reach + radius)) y = radius - hit.t;
-      else {
-        // Past an edge: feel back under it
-        x = this.ray(b.addScaledVector(axis, radius * 1.6), way.negate(), reach) ? reach - hit.t : reach / 2;
-        y = x - reach;
-      }
-    }
-    end[0] = x * sign;
-    end[1] = y;
-  }
-
-  // Turns the whole visible frame so that the normal approaches `target`. `ease`: 1 = two thirds of the way; `over`: axis
-  // for a complete turn-over, or with `roll` for the whole turn
-  turnTo(target, h, ease, over, roll = false) {
-    const { normal, look, forward } = this;
+  // Turns what is shown so that the normal approaches `target`. `ease`: 1 = two thirds of the way
+  turnTo(target, h, ease) {
+    const { normal, forward } = this;
     const dot = clamp(normal.dot(target), -1, 1);
     if (dot > 0.9999999) return;
-    axis.crossVectors(normal, target);
-    if (roll) axis.copy(over).multiplyScalar(axis.dot(over) < 0 ? -1 : 1);
-    else if (dot < -0.98) axis.copy(over);
+    if (dot < -0.98) axis.crossVectors(normal, forward); else axis.crossVectors(normal, target);
     axis.normalize();
-    const angle = Math.acos(dot);
-    const part = Math.min(angle * (1 - Math.exp(-ease)), (MAX_TURN[0] + MAX_TURN[1] * this.pace) * h);
+    const angle = Math.acos(dot), part = Math.min(angle * (1 - Math.exp(-ease)), MAX_TURN * h);
     normal.applyAxisAngle(axis, part).normalize();
-    flatten(look.applyAxisAngle(axis, part), normal);
     flatten(forward.applyAxisAngle(axis, part), normal);
   }
 
-  // Turns to something near it while it stands
-  attend(point, h) {
-    flatten(a.subVectors(point, this.centre), this.normal);
-    flatten(this.forward.applyAxisAngle(this.normal, between(this.forward, a, this.normal) * (1 - Math.exp(-h * 8))), this.normal);
+  // Turns the body to this direction
+  face(direction, h, ease) {
+    const { forward, normal } = this;
+    b.copy(direction).addScaledVector(normal, -direction.dot(normal));
+    if (b.lengthSq() < 0.05) return;
+    const angle = between(forward, b.normalize(), normal) * (1 - Math.exp(-ease)), most = MAX_TURN * 1.5 * h;
+    flatten(forward.applyAxisAngle(normal, clamp(angle, -most, most)), normal);
   }
+
+  // Turns to something near it while it stands
+  attend(point, h) { this.face(a.subVectors(point, this.centre), h, h * 8); }
 
   // ---------------- air ----------------
 
   leap() {
-    const { velocity, normal, hold } = this;
-    this.wayOn(normal, course);
-    // From a ceiling it just lets go
-    velocity.copy(normal).multiplyScalar(normal.y < -0.3 ? HOP * 0.3 : HOP).addScaledVector(course, this.pace);
-    velocity.addScaledVector(hold, Math.max(0, 0.5 - velocity.dot(hold)));
-    level(this.look, normal, this.bearing);
-    this.grounded = false;
+    const { hold, way, pace } = this;
+    if (this.climbing) {
+      level(hold, a).multiplyScalar(WALL_HOP[0]).addScaledVector(UP, WALL_HOP[1]);
+      this.loose = LOOSE;
+    } else a.copy(way).multiplyScalar(pace).addScaledVector(UP, HOP);
+    this.leave(a);
     this.folded = UNFOLD;
   }
 
@@ -553,7 +560,6 @@ export class Crawler {
       this.delay = KICK.rise;
     } else this.kicking = 0;
     if (this.line) this.letGo();
-    this.aloft = true;
   }
 
   // First it winds up, then it flies straight at what it goes for
@@ -586,39 +592,31 @@ export class Crawler {
 
   // Looks for the best place for a line, into `target`
   seek(tilt) {
-    const hanging = this.grounded && this.hold.y < -0.5;
-    this.target = findAnchor(this.world, this.centre, this.aloft ? this.bearing : level(this.look, this.normal, heading), tilt, hanging, this.aimed) ? this.aimed : null;
+    this.target = findAnchor(this.world, this.centre, this.look, tilt, this.aimed) ? this.aimed : null;
     return this.target;
   }
 
   shoot(tilt) {
     if (!this.seek(tilt)) return false;
-    const { velocity, hold } = this;
-    if (!this.aloft) level(this.look, this.normal, this.bearing);
-    if (this.grounded) {
-      this.wayOn(hold, velocity).multiplyScalar(this.pace).addScaledVector(hold, PUSH_OFF);
-      this.grounded = false;
-    }
-    this.line = new Line(this.world, this.target, this.centre, velocity, this.bearing);
+    if (this.grounded) this.leave(a.copy(this.way).multiplyScalar(this.pace).addScaledVector(this.hold, PUSH_OFF));
+    this.line = new Line(this.world, this.target, this.centre, this.velocity, this.look);
     this.kicking = -1;
     this.delay = this.spent = 0;
-    this.aloft = true;
     return true;
   }
 
   letGo() {
-    const { velocity, steer, bearing } = this;
-    const onward = velocity.dot(bearing) > 0 || velocity.dot(steer) > 0;
-    if (velocity.y > 0 && onward) this.buoyant = UPSWING;
+    const { velocity, steer, look } = this;
+    if (velocity.y > 0 && (velocity.dot(look) > 0 || velocity.dot(steer) > 0)) this.buoyant = UPSWING;
     this.line = null;
   }
 
   fly(h, flap) {
     const { velocity, centre, line, steer } = this;
     this.folded -= h;
+    this.loose -= h;
     this.buoyant -= h;
     const gravity = this.buoyant > 0 ? GRAVITY / 2 : GRAVITY;
-    this.roll = false;
     if (this.delay > 0 && (this.delay -= h) <= 0) this.kicking = 0;
     if (this.spent > 0 && (this.spent -= h) <= 0) this.recoil();
     this.flying = flap && !line && this.folded <= 0 && this.kicking < 0;
@@ -629,13 +627,34 @@ export class Crawler {
     else if (this.flying) {
       beat(velocity, steer, this.wings, h);
       this.wings = tire(this.wings, h, 'fly');
-      this.aloft = true;
-    } else velocity.y -= gravity * h / 2;
+    } else {
+      velocity.y -= gravity * h / 2;
+      const fast = Math.hypot(velocity.x, velocity.z);
+      if (this.walking && (fast < AIR_PACE || velocity.x * steer.x + velocity.z * steer.z < 0)) {
+        const k = 1 - Math.exp(-AIR_GRIP * h);
+        velocity.x += (steer.x * AIR_PACE - velocity.x) * k;
+        velocity.z += (steer.z * AIR_PACE - velocity.z) * k;
+      }
+    }
 
     from.copy(centre);
     const free = this.sweep(h);
     if (this.grounded) return;
-    this.wedged = free || line || this.flying || from.distanceTo(centre) > 0.2 * h ? 0 : this.wedged + h;
+    const still = !free && !line && !this.flying && from.distanceTo(centre) < 0.2 * h;
+    this.wedged = still ? this.wedged + h : 0;
+    if (this.wedged > PERCH && this.kicking < 0) {
+      if (!this.thin) {
+        this.thin = true;
+        this.wedged = 0;
+        return;
+      }
+      this.cast(centre, DOWN, 1e-3);
+      if (this.met && this.firm) {
+        this.land(UP);
+        this.perched = true;
+        return;
+      }
+    }
     if (this.wedged > WEDGED) {
       this.sunk = true;
       velocity.set(0, 0, 0);
@@ -643,7 +662,6 @@ export class Crawler {
     if (line) {
       if (!line.follow(h, centre, velocity, !free)) this.letGo();
     } else if (!this.flying && this.kicking < 0) velocity.y -= gravity * h / 2;
-    this.lift *= Math.exp(-h / SETTLE);
     this.poise(h);
   }
 
@@ -658,17 +676,18 @@ export class Crawler {
       let free = room;
       for (let i = 0; i < this.all; i++) {
         const gap = contacts[i * 7] - radius;
-        const n = a.fromArray(contacts, i * 7 + 1), closing = -n.dot(way);
+        const n = met.fromArray(contacts, i * 7 + 1), closing = -n.dot(way);
         if (gap < 1e-4 && closing > (gap < -1e-4 ? 0 : 0.05)) {
-          if (i < this.solid && !(line && (closing < GRAZE || line.age < SLIP))) {
+          const speed = velocity.length();
+          if (this.bears(i) && !(line && (closing < GRAZE || line.age < SLIP)) && this.holds(n, closing * speed)) {
             this.land(n);
             return false;
           }
+          way.copy(velocity).normalize(); // `next` has been used
           if (this.kicking > KICK.aim) {
             this.recoil();
             return false;
           }
-          const speed = velocity.length();
           velocity.addScaledVector(n, -velocity.dot(n));
           if (++bumps > 8) return false;
           left *= velocity.length() / speed;
@@ -683,63 +702,40 @@ export class Crawler {
     return !bumps;
   }
 
-  // Upright in the air, or leaning towards the line, or turned to what it is going to land on
+  // Ground always; a wall when it is steered there or flies against it
+  holds(n, impact) {
+    if (n.y > WALL) return true;
+    if (n.y < -WALL || this.loose > 0) return false;
+    return (impact > GRAB || this.steer.dot(level(n, a)) < -0.3) && this.climbable(n) && this.hang(n);
+  }
+
+  // Upright in the air, or leaning towards the line
   poise(h) {
-    const { velocity, centre, line, normal, look, forward, hit } = this;
-    aim.copy(UP);
-    b.copy(centre);
-    next.copy(velocity);
-    let landing = false;
-    for (let i = 0; i < (line ? 1 : 3) && !landing; i++) {
-      const length = next.length() * 0.1;
-      landing = length > 1e-4 && this.ray(b, a.copy(next).normalize(), length) && !(line && -(a.x * hit.nx + a.y * hit.ny + a.z * hit.nz) < GRAZE);
-      if (landing) aim.set(hit.nx, hit.ny, hit.nz);
-      b.addScaledVector(next, 0.1);
-      if (!this.flying) next.y -= GRAVITY * 0.1;
-    }
-    if (line && !landing) line.lean(centre, HANG, aim);
-    this.turnTo(aim, h, h / AIR_TURN, a.copy(look), this.aloft && this.overhead(aim));
-    if (!this.aloft || normal.y < 0.3) return;
-    // The view keeps its compass direction, whichever way the body leans; the body turns to where it is going
-    if (!landing) this.face(look, b.copy(this.bearing), h, h / 0.04);
-    if (Math.hypot(velocity.x, velocity.z) > 0.4) this.face(forward, b.set(velocity.x, 0, velocity.z), h, h / AIR_TURN);
+    const { velocity, steer, slack } = this;
+    slack.multiplyScalar(Math.exp(-h / SMOOTH));
+    if (this.line) this.line.lean(this.centre, HANG, aim); else aim.copy(UP);
+    this.turnTo(aim, h, h / AIR_TURN);
+    if (Math.hypot(velocity.x, velocity.z) > 0.4) this.face(a.set(velocity.x, 0, velocity.z).normalize(), h, h / AIR_TURN);
+    else if (this.walking) this.face(a.copy(steer).normalize(), h, h / AIR_TURN);
   }
 
-  face(v, course, h, ease) {
-    const angle = between(v, rise(course.normalize(), this.normal), this.normal) * (1 - Math.exp(-ease)), most = MAX_TURN[0] * h;
-    flatten(v.applyAxisAngle(this.normal, clamp(angle, -most, most)), this.normal);
-  }
-
-  // Whether it turns over to this underside: by a roll about the line of sight, which keeps the heading, not by a somersault
-  overhead(target) { return target.y < -0.5 && this.normal.dot(target) < -0.2; }
-
-  land(normal) {
-    const { velocity, hold, right } = this;
-    hold.copy(normal);
-    velocity.addScaledVector(hold, -velocity.dot(hold));
-    this.pace = Math.min(velocity.length(), PACE.dash);
-    if (this.aloft) {
-      // On with the heading it had, or where it slides if nobody steers
-      this.roll = this.overhead(hold);
-      if (this.walking) {
-        a.copy(this.look);
-        flatten(this.roll ? a : carry(a, this.normal, hold), hold).applyAxisAngle(hold, this.heading);
-        this.pace = clamp(velocity.dot(a), 0, PACE.dash);
-        right.crossVectors(a, hold);
-      } else if (this.pace > 0.05) right.crossVectors(velocity, hold).normalize();
-      this.flow.set(0, 0, 0);
-      this.effort = this.wound = 0;
-    }
+  land(n) {
+    const { velocity, way, steer } = this;
+    if (n.y > WALL) {
+      this.hold.copy(UP);
+      this.climbing = false;
+      const fast = Math.hypot(velocity.x, velocity.z);
+      if (this.walking) this.pace = clamp((velocity.x * steer.x + velocity.z * steer.z) / steer.length(), 0, PACE.dash);
+      else {
+        this.pace = Math.min(fast, PACE.dash);
+        if (fast > 0.05) way.set(velocity.x / fast, 0, velocity.z / fast);
+      }
+    } else this.pace = clamp(velocity.y, 0, PACE.run);
     velocity.set(0, 0, 0);
     this.line = null;
-    this.flying = this.aloft = false;
+    this.flying = this.sunk = this.perched = false;
     this.kicking = -1;
-    this.delay = this.spent = 0;
-    this.settle(this.centre, this.radius, hold);
-    this.grip(aim.copy(hold));
-    this.lean.copy(hold);
+    this.delay = this.spent = this.wedged = this.against = 0;
     this.grounded = true;
-    this.sunk = false;
-    this.wedged = 0;
   }
 }

@@ -25,7 +25,15 @@ const LOOKS = [
   { model: 2, shirt: '#a9b7a4', pants: '#6e6250', hair: '#0f0f11', skin: '#d9a27c', shoes: '#5a3d2a', sole: '#2a211c', mouth: '#b5685c' },
   { model: 1, shirt: '#e9e6df', pants: '#222a38', hair: '#3a281d', skin: '#e2b08c', shoes: '#3b3f47', sole: '#d9d6d0', mouth: '#b87866' },
   { model: 3, shirt: '#4d6480', pants: '#2b3a55', hair: '#16120f', skin: '#d9a27c', shoes: '#8c4a45', sole: '#efede8', mouth: '#b5685c' },
+  { model: 0, shirt: '#b88a8a', pants: '#3a3430', hair: '#2a1e18', skin: '#edc2a0', shoes: '#1a1918', sole: '#1d1512', mouth: '#c9736a' },
+  { model: 2, shirt: '#3f4a63', pants: '#8a8478', hair: '#4a3526', skin: '#e6b898', shoes: '#ece9e4', sole: '#f4f2ee', mouth: '#c27568' },
+  { model: 1, shirt: '#7c4a3a', pants: '#4b5160', hair: '#16120f', skin: '#d9a27c', shoes: '#2b211b', sole: '#1d1512', mouth: '#b5685c' },
+  { model: 3, shirt: '#b9667a', pants: '#39424f', hair: '#0f0f11', skin: '#edc2a0', shoes: '#d9d6d0', sole: '#efede8', mouth: '#c9736a' },
+  { model: 0, shirt: '#5c7a63', pants: '#2b2f38', hair: '#8b8680', skin: '#e2b08c', shoes: '#3b3f47', sole: '#d9d6d0', mouth: '#b87866' },
 ];
+// The rest of a full office, put together from these
+const CLOTHES = ['#6f86a6', '#9c6b4f', '#4a6b5d', '#c7b7c9', '#a33f3f', '#e3d3b0', '#54506b', '#7fa0a8', '#c98f5a', '#2f4858', '#a8a39a', '#8d5a7a', '#6b7a45', '#dfe3e6', '#b56a52', '#3c3f45', '#93a8c9', '#c4a24e', '#58705a', '#d6a5a0'], TROUSERS = ['#23262d', '#3a3430', '#2b3a55', '#6e6250', '#4a4f58', '#5a6e8a', '#39424f'], HAIR = ['#16120f', '#2a1e18', '#0f0f11', '#3a281d', '#4a3526'], SKIN = [['#e2b08c', '#b87866'], ['#edc2a0', '#c9736a'], ['#cb9069', '#a9695a'], ['#e6b898', '#c27568'], ['#d9a27c', '#b5685c']], SHOES = [['#2b211b', '#1d1512'], ['#d9d6d0', '#efede8'], ['#3b3f47', '#d9d6d0'], ['#5a3d2a', '#2a211c']];
+CLOTHES.forEach((shirt, i) => { const [skin, mouth] = SKIN[(i * 2) % 5], [shoes, sole] = SHOES[(i * 3 + 1) % 4]; LOOKS.push({ model: (i * 3 + 1) % 4, shirt, pants: TROUSERS[(i * 4) % 7], hair: HAIR[(i * 3 + 2) % 5], skin, shoes, sole, mouth }); });
 const PLAIN = { detail: '#ffffff', eye: '#f4f1ec', iris: '#4a2c18' };
 const GLOSS = { eye: 0.85, iris: 1, mouth: 0.3, shoes: 0.2, detail: 0.2, hair: 0.025, skin: 0.05 };
 

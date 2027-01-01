@@ -15,7 +15,7 @@ import { createInput } from './input.js';
 import { loadOffice } from './office.js';
 import { load } from './pack.js';
 import { loadPeople, Person } from './person.js';
-import { crowd, larder, NEST, PLAY } from './place.js';
+import { crowd, larder, NEST, plan, PLAY } from './place.js';
 import { createSound } from './sound.js';
 import { loadThings } from './things.js';
 import { buildWorld } from './world.js';
@@ -46,15 +46,15 @@ addEventListener('pointerdown', () => sound.wake()); addEventListener('keydown',
 // ---------------- rounds ----------------
 const game = { mode: 'title', day: 1, points: 0, eaten: 0, need: 4, time: 0, told: new Set() };
 let chase, guards = [], actors = [], meals = [], state = {}, aloft = { time: 0, line: null };
-const NEEDS = [0, 4, 5, 6], view = { yaw: 0, hero: 0 }; // compass directions for the map: from the roach to the camera, and of the roach
+const view = { yaw: 0, hero: 0 }; // compass directions for the map: from the roach to the camera, and of the roach
 
 function setup(day) {
   for (const a of actors) { scene.remove(a.object); a.dispose(); }
-  game.day = day; game.eaten = game.full = 0; game.need = NEEDS[Math.min(3, day)];
+  const { need, food } = plan(day); game.day = day; game.eaten = game.full = 0;
   guards = crowd(day, nav).map((g) => new Guard(g)); chase = new Chase({ world, nav, guards, day });
   actors = guards.map((g) => { const a = new Person(people, g, world); scene.add(a.object); return a; });
   const away = (f) => Math.hypot(f.x - NEST.x, f.z - NEST.z);
-  meals = fx.serve(larder(world, Math.random, 12).sort((a, b) => away(a) - away(b)).slice(0, game.need)); game.need = meals.length;
+  meals = fx.serve(larder(world, Math.random, food + 4, guards).sort((a, b) => away(a) - away(b)).slice(0, food)); game.need = Math.min(need, meals.length);
   const first = meals.reduce((a, b) => (away(b) < away(a) ? b : a)); // along the aisle, to the side of the nearest food
   put(NEST.x, NEST.z - 0.3, first.x < NEST.x ? -Math.PI / 2 : Math.PI / 2); rider.armour = 3;
 }
@@ -62,7 +62,7 @@ function put(x, z, yaw) { hero.place(V(x, 0, z), UP, V(Math.sin(yaw), 0, Math.co
 function start(day) {
   if (day === 1) { if (game.points > best()) keep(game.points); game.points = 0; }
   setup(day); game.time = 0; hud.say('', '', 0); resume(); hud.keys(touch ? '' : KEYS);
-  tell('food', `找到 ${game.need} 份食物，吃完回巢`, '', 3);
+  tell('food', `吃滿 ${game.need} 份食物就能回巢，多吃多分`, '', 3.4);
 }
 function resume() { game.mode = 'play'; hud.panel(''); hud.show(true); sound.pause(false); input.setActive(true); if (!touch) input.lock(); }
 function pause() {
@@ -160,7 +160,7 @@ function play(dt, c) {
     const was = meal.left; meal.left -= dt / 1.5; if (Math.floor(was * 6) !== Math.floor(meal.left * 6)) { sound.bite(); fx.burst(V(meal.x, meal.y + 0.01, meal.z), hero.normal, 0xd9964a, 3, 0.35); }
     if (meal.left <= 0) { const k = chase.eat(), n = Math.round(100 * k); game.points += n; game.eaten++; sound.done(); hud.say(k > 1 ? `+${n}（通緝中 ×${k}）` : `+${n}`, 'good', 1.5); if (game.eaten === game.need) game.full = 1.4; }
   } else if (hero.grounded && meals.some((f) => f.left > 0 && p.y > f.y - 0.015 && p.distanceTo(f) < 0.1)) tell('eat', touch ? '放開搖桿就會開始吃' : '停下來就會開始吃', '', 2.4);
-  if (hero.grounded && meals.some((f) => f.left > 0 && f.y > p.y + 0.3 && Math.hypot(f.x - p.x, f.z - p.z) < 0.9)) tell('above', touch ? '食物在桌上：到走道按住「跳」飛上去，或用「線」盪上去' : '食物在桌上：到走道按住空白鍵飛上去，或按左鍵盪上去', '', 4);
+  if (hero.grounded && meals.some((f) => f.left > 0 && f.y > p.y + 0.3 && Math.hypot(f.x - p.x, f.z - p.z) < 0.9)) tell('above', touch ? '食物在桌上：頂著隔板往前走會爬上去，或按住「跳」飛上去' : '食物在桌上：頂著隔板往前走會爬上去，或按住空白鍵飛上去', '', 4);
   if (p.x < PLAY.x[0] + 0.04) tell('edge', '那邊沒有零食，往回走', '', 2);
   for (const e of chase.step(dt, info(lie))) react(e);
   if (game.mode === 'play' && open() && Math.hypot(p.x - NEST.x, p.z - NEST.z) < 0.09 && p.y < 0.05) home();

@@ -69,7 +69,7 @@ export class Chase {
   }
 
   listen(dt, h, hero) {
-    const loud = (r, p = h) => { for (const g of this.guards) if (Math.hypot(g.at.x - p.x, (g.eye.y - p.y) * 0.5, g.at.z - p.z) < r) g.hear(p, { wanted: this.wanted, time: this.time }); };
+    const loud = (r, p = h) => { for (const g of this.guards) if (Math.hypot(g.at.x - p.x, (g.eye.y - p.y) * 0.5, g.at.z - p.z) < (g.busy ? r * NOISE.busy : r)) g.hear(p, { wanted: this.wanted, time: this.time }); };
     this.loud = loud;
     if (this.was.air && !h.air) loud(NOISE.land * 0.6);
     this.sound -= dt;

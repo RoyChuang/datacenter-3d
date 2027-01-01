@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { SIGHT, STRIKE } from '../rules.js';
 import { notice } from '../sight.js';
 import { Cable } from './cable.js';
-import { NEST } from './place.js';
+import { MOST, NEST } from './place.js';
 
 // Everything that is neither office, people nor hero: shadows, what people see, marks, spray, the cup, food, the nest, the cable
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), FACE = V(0, 0, 1), UP = V(0, 1, 0), { clamp, damp, smoothstep } = THREE.MathUtils;
@@ -11,7 +11,7 @@ const soft = (inner = 0) => draw(128, 128, (g) => { const r = g.createRadialGrad
 const ring = (w) => draw(256, 256, (g) => { g.strokeStyle = '#fff'; g.lineWidth = w; g.beginPath(); g.arc(128, 128, 126 - w / 2, 0, 7); g.stroke(); });
 const FONT = "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', 'WenQuanYi Zen Hei', sans-serif";
 const word = (text, color, size = 150) => draw(256, 256, (g) => { g.font = `900 ${size}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 26; g.strokeStyle = '#1b130d'; g.strokeText(text, 128, 138); g.fillStyle = color; g.fillText(text, 128, 138); });
-const CROWD = 8, MEALS = 12, AWAY = new THREE.Matrix4().makeScale(0, 0, 0); // most people and food at a time; out of the way
+const CROWD = MOST.people, MEALS = MOST.food, AWAY = new THREE.Matrix4().makeScale(0, 0, 0); // out of the way
 const [P, N, D, S] = [V(), V(), V(), V()], m = new THREE.Matrix4(), q = new THREE.Quaternion(), turn = new THREE.Euler(), color = new THREE.Color(), hit = {};
 
 export function createFx(scene, world, things) {
@@ -55,8 +55,8 @@ export function createFx(scene, world, things) {
         ages[i] = 0.16 + Math.random() * 0.2; let rate = 0;
         if (!blind) {
           let reach = SIGHT.reach;
-          if (i % 3 === 0) { const a = g.gaze.yaw + (Math.random() * 2 - 1) * SIGHT.wide, d = SIGHT.close * Math.sqrt(0.06 + 0.94 * Math.random()); D.set(Math.sin(a) * d, -0.2 - e.y, Math.cos(a) * d); reach = D.length(); D.divideScalar(reach); } else { const a = g.gaze.yaw + (Math.random() + Math.random() - 1) * SIGHT.aside, p = g.gaze.pitch + 0.16 - Math.pow(Math.random(), 1.4) * 0.85; D.set(Math.sin(a) * Math.cos(p), Math.sin(p), Math.cos(a) * Math.cos(p)); }
-          if (look(e, D, reach)) rate = notice(e, g.gaze.yaw, g.gaze.pitch, hit, WALKS);
+          if (i % 3 === 0) { const a = g.gaze.yaw + (Math.random() * 2 - 1) * SIGHT.wide, d = g.close * Math.sqrt(0.06 + 0.94 * Math.random()); D.set(Math.sin(a) * d, -0.2 - e.y, Math.cos(a) * d); reach = D.length(); D.divideScalar(reach); } else { const a = g.gaze.yaw + (Math.random() + Math.random() - 1) * SIGHT.aside, p = g.gaze.pitch + 0.16 - Math.pow(Math.random(), 1.4) * 0.85; D.set(Math.sin(a) * Math.cos(p), Math.sin(p), Math.cos(a) * Math.cos(p)); }
+          if (look(e, D, reach)) rate = notice(e, g.gaze.yaw, g.gaze.pitch, hit, WALKS, g.close);
         }
         if (rate < 0.06) { if (lit[i]) { lit[i] = 0; changed = true; dots.setMatrixAt(i, AWAY); } continue; }
         N.set(hit.nx, hit.ny, hit.nz); m.compose(P.set(hit.x, hit.y, hit.z).addScaledVector(N, 0.002), q.setFromUnitVectors(FACE, N), S.setScalar(0.0035 + 0.0075 * clamp(rate, 0, 1)));

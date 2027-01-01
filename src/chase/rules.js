@@ -9,14 +9,15 @@ export const SIGHT = {
   reach: 5.5, fade: 0.8,
   time: 0.75, near: 1.8, falloff: 1.04, closest: 0.6, quickest: 0.55, // s to be discovered at `near`, walking, in full light
   border: 0.7, margin: [0.3, 0.1], low: 0.5, // shares at `aside`, in the corner of the eye, and at `down`
-  close: 1.2, wide: deg(80), closeTime: 1, // this near and in front of them, they notice in any case
+  close: 1.2, wide: deg(80), closeTime: 1, // this near and in front of them, they notice in any case,
+  desk: 0.7, // or only this near while they are busy at their desk
   walk: 0.3, moving: 0.05, still: 0.4, run: 1.7, // motion: a roach that keeps still is found later, not never
   dark: 0.35, dead: 0.05,
   forget: 0.2, curious: 0.22, alert: 1.7, // the gauge: lost per second; turns the head; filled faster while hunting
   check: 0.07,
 };
 
-export const NOISE = { dash: 1.5, fly: 2.0, land: 1.4, kick: 2.6, escape: 3.5, swing: 1.2 }; // how far it is heard
+export const NOISE = { dash: 1.5, fly: 2.0, land: 1.4, kick: 2.6, escape: 3.5, swing: 1.2, busy: 0.4 }; // how far it is heard; busy: share of that at a desk
 
 export const STARS = {
   top: (day) => Math.min(3, day + 1), // the first day is kind
@@ -34,6 +35,7 @@ export const PEOPLE = {
   eye: { stand: 1.56, sit: 1.16, crouch: 0.5 },
   reach: 0.92, high: 2.15, // what a hand with a slipper gets to
   suspect: 3.2, pause: [1.2, 3],
+  work: [6, 16], raise: [1, 2.2], // s that seated people look at their work, and round
 };
 
 // An attack shows its shadow first, follows the roach until `lock` before it lands, then stays where it is

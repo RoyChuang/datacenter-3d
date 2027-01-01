@@ -107,7 +107,7 @@ export function createHud(nav) {
       const near = chase.inside ? '殺蟲劑！快離開' : chase.dead ? '裝死中' : w.state === 'hunted' ? '被盯上了，甩掉視線！' : w.state === 'lost' ? (chase.hero?.hidden ? '躲得好，別出去' : '他們在找你，躲起來') : odd ? '有人起疑了' : home ? '回巢穴' : '沒人注意';
       text(el.state, near); set(el.state, 'bad', w.state === 'hunted' || chase.inside); set(el.state, 'odd', w.state === 'lost' || (w.state === 'calm' && odd));
       el.cool.style.visibility = w.state === 'lost' ? 'visible' : 'hidden'; el.cool.firstElementChild.style.transform = `scaleX(${w.share})`;
-      text(el.points, String(points)); text(el.food, `食物 ${eaten}/${need}`); el.armour.forEach((a, i) => set(a, 'off', i >= chase.armour)); el.armourBox.setAttribute('aria-label', `護甲剩 ${chase.armour} 片`);
+      text(el.points, String(points)); text(el.food, `食物 ${Math.min(eaten, need)}/${need}${eaten > need ? ` +${eaten - need}` : ''}`); el.armour.forEach((a, i) => set(a, 'off', i >= chase.armour)); el.armourBox.setAttribute('aria-label', `護甲剩 ${chase.armour} 片`);
       set(el.stick, 'dash', dashing);
       const cup = chase.over ? null : chase.cup; el.tap.hidden = !cup; el.pads.style.visibility = el.stick.style.visibility = cup ? 'hidden' : ''; if (cup) { el.tap.style.setProperty('--got', cup.got); el.tap.style.setProperty('--left', cup.left / cup.whole); }
       document.body.style.setProperty('--gas', chase.gas.toFixed(2)); quiet -= dt; if (quiet < 0) set(el.toast, 'on', false); hints -= dt; if (hints < 0) text(el.keys, '');

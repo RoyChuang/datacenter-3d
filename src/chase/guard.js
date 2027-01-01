@@ -15,13 +15,15 @@ export class Guard {
     this.sit = seat ? 1 : 0; this.crouch = 0; this.speed = 0;
     this.state = seat ? 'work' : 'patrol'; this.time = 0; this.wait = 1 + random() * 2; this.path = []; this.leg = Math.floor(random() * Math.max(1, route.length)); this.plan = 0;
     this.gauge = 0; this.rate = 0; this.know = null; this.check = id * 0.02; this.unsure = 0;
-    this.gaze = { yaw: this.yaw, pitch: -0.15 }; this.aim = { yaw: this.yaw, pitch: -0.15 }; this.glance = 3 + random() * 6;
+    this.gaze = { yaw: this.yaw, pitch: -0.15 }; this.aim = { yaw: this.yaw, pitch: -0.15 }; this.glance = P.work[0] + random() * (P.work[1] - P.work[0]);
     this.action = null; this.rest = 0; this.spray = 2; this.stagger = 0; this.hunting = false; this.rank = 0;
     this.base = this.yaw; this.since = 0; // what they look round from while they stand
     this.scan = random() * 6; this.eye = { x: 0, y: 0, z: 0 }; this.face();
   }
 
   get mark() { return this.stagger > 0 ? '' : this.hunting ? '!' : this.state === 'suspect' || this.gauge >= S.curious ? '?' : ''; }
+  get busy() { return !!this.seat && this.state === 'work'; } // sits at the desk and works
+  get close() { return this.busy ? S.desk : S.close; } // m, see sight.js
   get sure() { return this.rate > 0.1 && this.gauge >= 1; } // has the roach in view and knows what it is
   face() {
     const e = P.eye, y = e.stand + (e.sit - e.stand) * this.sit, s = this.sit ? 0.02 : 0.08 + 0.35 * this.crouch;
@@ -45,7 +47,7 @@ export class Guard {
     if (this.check > 0) return;
     this.check += S.check;
     const h = c.hero, alert = c.wanted.state !== 'calm';
-    let r = h.gone ? 0 : notice(this.eye, this.gaze.yaw, this.gaze.pitch, h, h);
+    let r = h.gone ? 0 : notice(this.eye, this.gaze.yaw, this.gaze.pitch, h, h, this.close);
     if (r > 0 && c.world.blocked(this.eye.x, this.eye.y, this.eye.z, h.x + h.n.x * 0.025, h.y + h.n.y * 0.025, h.z + h.n.z * 0.025)) r = 0;
     this.rate = r * (alert && !h.dead ? S.alert : 1);
     const before = this.gauge;
@@ -69,7 +71,7 @@ export class Guard {
     if (this.seat) {
       if (this.state !== 'work') { if (flat(this.at, this.seat.out) > 0.15 && this.sit === 0) { this.ahead(-0.2); return [this.seat.out, P.walk]; } this.state = 'work'; }
       this.glance -= dt;
-      if (this.glance < 0) { const r = this.random; this.glance = this.looking ? 4 + r() * 8 : 1 + r() * 1.2; this.looking = !this.looking; this.side = (r() - 0.5) * 2.2; this.low = -0.75 * r(); }
+      if (this.glance < 0) { const r = this.random; const [a, b] = this.looking ? P.work : P.raise; this.glance = a + r() * (b - a); this.looking = !this.looking; this.side = (r() - 0.5) * 2.2; this.low = -0.75 * r(); }
       this.aim.yaw = this.seat.yaw + (this.looking ? this.side : 0); this.aim.pitch = this.looking ? this.low : -0.12;
       return [this.seat, 0];
     }

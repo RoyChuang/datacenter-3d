@@ -15,7 +15,6 @@ const LEVEL = 0.36; // view pitch for which that holds; every radian the view lo
 const LIFTS = [0.1, 1.35];
 const FAN_UP = [0, 0.24, -0.24];
 const FAN_SIDE = [0, 0.26, -0.26, 0.52, -0.52];
-const BELOW_CEILING = [0.005, 0.003, 0.01]; // rad: from the ceiling the ceiling itself, 0.7-2.5 m ahead
 const HIGHER = 0.2; // m
 const STICKY = [0.25, 0.2]; // m from the last target, and what that is worth, so that the aim does not flicker
 
@@ -60,17 +59,17 @@ const inside = ({ x, z }) => x > PLAY.x[0] && x < ROOM.far + 0.1 && z < ROOM.doo
 
 // Where a line shot now would stick, into `target` (which holds the last one); false when there is nothing.
 // `heading`: horizontal unit vector
-export function findAnchor(world, from, heading, tilt, hanging, target) {
+export function findAnchor(world, from, heading, tilt, target) {
   aside.crossVectors(heading, UP);
   const lift = clamp(Math.min(LIFT, Math.asin(clamp((CEILING - from.y) / SPAN, 0, 1))) + LEVEL - tilt, ...LIFTS);
   let best = -Infinity;
   for (const turn of FAN_SIDE) for (let i = 0; i < 3; i++) {
-    const raise = hanging ? BELOW_CEILING[i] : lift + FAN_UP[i];
+    const raise = lift + FAN_UP[i];
     beam.copy(heading).multiplyScalar(Math.cos(turn)).addScaledVector(aside, Math.sin(turn)).multiplyScalar(Math.cos(raise)).addScaledVector(UP, Math.sin(raise));
     if (!world.raycast(from.x, from.y, from.z, beam.x, beam.y, beam.z, RANGE, hit) || hit.t < 0.15 || !inside(hit)) continue;
     const rise = hit.y - from.y;
     if (rise < 0) continue;
-    let score = -Math.abs(turn) - i * 0.1 - Math.max(0, 0.4 - hit.t) * 5 - Math.max(0, hit.t - 3) * 0.5 - (hanging ? 0 : Math.max(0, HIGHER - rise) * 8);
+    let score = -Math.abs(turn) - i * 0.1 - Math.max(0, 0.4 - hit.t) * 5 - Math.max(0, hit.t - 3) * 0.5 - Math.max(0, HIGHER - rise) * 8;
     if (Math.hypot(hit.x - target.x, hit.y - target.y, hit.z - target.z) < STICKY[0]) score += STICKY[1];
     if (score <= best) continue;
     best = score;
