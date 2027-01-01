@@ -60,6 +60,8 @@ export class Guard {
   learn(p, c, error = 0) { const r = this.random; this.know = { x: p.x + (r() - 0.5) * error, y: p.y, z: p.z + (r() - 0.5) * error, n: p.n, time: c.time }; if (!this.hunting && this.state !== 'suspect') { this.state = 'suspect'; this.time = 0; this.path = []; } }
   hear(p, c) { if (this.rate <= 0 && this.stagger <= 0) { if (this.hunting && c.wanted.state === 'lost') { this.learn(p, c, 0.5); this.plan = 0; this.wait = 0; } else if (!this.hunting) this.learn(p, c, 0.6); } }
 
+  called(p, c) { if (this.hunting || this.rate > 0 || this.stagger > 0) return false; this.learn(p, c, 0.4); this.time = 0; return true; } // somebody near cried out; whether that is news
+
   // ---------------- not after anybody ----------------
   live(dt, c) {
     if (this.state === 'suspect') {

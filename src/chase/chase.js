@@ -1,4 +1,4 @@
-import { CUP, GEAR, HERO, NOISE, SIGHT, STARS, STRIKE } from './rules.js';
+import { CUP, GEAR, HERO, NOISE, SHOUT, SIGHT, STARS, STRIKE } from './rules.js';
 import { Wanted } from './wanted.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -21,7 +21,7 @@ export class Chase {
     Object.assign(this, { world, nav, guards, random });
     this.wanted = new Wanted();
     this.health = HERO.health; this.armour = HERO.armour; this.stun = 0; this.safe = 0; this.prey = false; this.cup = null; this.escapes = 0; this.over = null; this.dead = false;
-    this.clouds = []; this.gas = 0; this.choke = 'spray'; this.cough = 0; this.traps = []; this.glue = null; this.time = 0; this.events = []; this.sound = 0; this.again = 0; this.kicked = false; this.was = {}; this.saw = new Set();
+    this.clouds = []; this.gas = 0; this.choke = 'spray'; this.cough = 0; this.traps = []; this.glue = null; this.time = 0; this.events = []; this.sound = 0; this.again = 0; this.kicked = false; this.was = {}; this.saw = new Set(); this.calls = []; this.hoarse = 0;
   }
 
   emit(type, data = {}) { this.events.push({ type, ...data }); }
@@ -53,6 +53,7 @@ export class Chase {
     const news = this.cup ? null : w.step(dt, seen, h, { hidden: h.hidden, dead: this.dead });
     if (news) this.emit(news, { stars: w.stars });
     this.orders(dt, news);
+    this.shout(dt, news, h);
     this.smoke(dt, h); this.stick(dt, h);
     if (this.cup) this.struggle(dt);
     this.was.lie = lie; this.was.air = h.air;
@@ -78,6 +79,18 @@ export class Chase {
     if (this.sound > 0) return;
     this.sound = 0.3;
     if (hero.fly) loud(NOISE.fly); else if (hero.swing) loud(NOISE.swing); else if (hero.dash) loud(NOISE.dash);
+  }
+
+  // Who spots the roach cries out. Those around look where it was just then: they are not after it, but may see it themselves
+  shout(dt, news, h) {
+    const [soon, late] = SHOUT.delay;
+    this.hoarse -= dt;
+    if ((news === 'start' || news === 'found') && this.hoarse <= 0) {
+      const by = this.guards.filter((g) => g.sure).sort((a, b) => dist(a.eye, h) - dist(b.eye, h))[0];
+      if (by) { this.hoarse = SHOUT.every; for (const g of this.guards) if (g !== by && Math.hypot(g.at.x - by.at.x, g.at.z - by.at.z) < SHOUT.reach) this.calls.push({ g, p: { x: h.x, y: h.y, z: h.z, n: h.n }, left: soon + this.random() * (late - soon) }); }
+    }
+    for (const c of this.calls) if ((c.left -= dt) <= 0 && c.g.called(c.p, { time: this.time })) this.emit('alarmed', { by: c.g.id });
+    this.calls = this.calls.filter((c) => c.left > 0);
   }
 
   // Not all at once: the shadows come one after the other

@@ -18,12 +18,13 @@ export const SIGHT = {
 };
 
 export const NOISE = { dash: 1.5, fly: 2.0, land: 1.4, kick: 2.6, escape: 3.5, swing: 1.2, busy: 0.4 }; // how far it is heard; busy: share of that at a desk
+export const SHOUT = { reach: 3, every: 4, delay: [0.25, 0.8] }; // whoever spots the roach cries out: m around them others look up, also from their work; s until it has that effect again; s until they react
 
 export const STARS = {
   top: 5, // from the first day on: few play for long, and nobody should miss half of it
   hunters: [0, 1, 2, 3, 4, 5], // how many people are after the roach; each new star brings one more, with the next of GEAR
   rise: [0, 0.1, 0.09, 0.08, 0.07, 0], // heat per second in plain view
-  crime: { eat: 0.35, kick: 0.7, escape: 0.5, witness: 0.25 },
+  crime: { eat: 0.35, kick: 0.7, escape: 0.5, witness: 0.12 },
   cool: [0, 6, 8, 10, 12, 14], // s out of sight until they give up
   hidden: 1.7, outside: 1.5, dead: 2.2, // faster under cover, outside the searched area, playing dead
   area: [0, 1.6, 2, 2.4, 2.8, 3.1], grow: 0.1, // radius of the searched area

@@ -1,4 +1,4 @@
-import { PITCH, ROOM } from '../../office/layout.js';
+import { DESK_H, PITCH, ROOM } from '../../office/layout.js';
 
 // The part of the office the chase takes place in: all of it. nav.bin is made for this area, see scripts/chase/build.mjs
 export const PLAY = { x: [ROOM.annexFar, ROOM.far], z: [ROOM.annexWindow - 0.02, ROOM.door] };
@@ -12,6 +12,23 @@ const BACK = { x: -0.43, z: 4.06 }, FULL = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((k) 
 const ACROSS = { x: -2.95, blocks: [{ z: 0.07, sides: [1, -1], places: 4 }, { z: -3.8, sides: [1], places: 4 }, { x: -3.63, z: 4.06, sides: [1, -1], places: 2 }] };
 const over = (k, side, { x = ACROSS.x, z }) => ({ x: x - k * PITCH - 1.0, z: z + side * 0.93, yaw: Math.PI / 2, gap: { x: x - k * PITCH - 1.17, z: z + side * 1.6 }, away: side > 0 ? 0 : Math.PI });
 const [MIDDLE, WINDOW, DOOR] = ACROSS.blocks, FAR = [over(1, 1, MIDDLE), over(0, -1, DOOR), over(2, -1, MIDDLE), over(1, 1, WINDOW)];
+
+// Desks that stand empty in the office, but where somebody works in the game: each gets one of these sets. [model, from the
+// partition towards the chair, from the middle of the block towards the aisle, turned towards the aisle, { size, color }]
+const SETS = [
+  [['monitor', 0.24, 0.9, 0], ['keyboard', 0.55, 0.9, 0], ['mouse', 0.57, 1.18, 0], ['mug', 0.5, 0.54, 0, { color: 0xf0eee6 }]],
+  [['laptop', 0.5, 0.93, 0], ['mouse', 0.55, 1.2, 0], ['tumbler', 0.36, 0.56, 0, { color: 0x3d5a80 }]],
+  [['monitor', 0.25, 0.52, 0.25, { size: 0.92 }], ['monitor', 0.25, 1.1, -0.2, { size: 0.92 }], ['keyboard', 0.56, 0.86, 0, { color: 0xe8e8e6 }], ['mouse', 0.58, 1.14, 0]],
+  [['laptop', 0.5, 0.98, -0.05], ['monitor', 0.24, 0.5, 0.3, { size: 0.96 }], ['mouse', 0.56, 1.25, 0], ['mug', 0.66, 0.5, 0, { color: 0x9ccf4a }]],
+];
+const SHOWN = ['code', 'browser', 'desktop', 'code2', 'wallpaper'], COLOR = { monitor: 0x18191b, laptop: 0xb9bdc2, keyboard: 0x1d1e21, mouse: 0x1c1d20 };
+const BARE = [...[0, 1, 2, 3, 4].map((k) => seat(k, -1, BACK)), ...[1, 2, 3].map((k) => seat(k, 1, BACK)), ...FAR.slice(1)];
+// [model, x, y, z, yaw, size, colour, picture on the screen], as in placements.json
+let shown = 0;
+export const DESKS = BARE.flatMap((s, i) => SETS[i % SETS.length].map(([model, u, v, turn, { size = 1, color = COLOR[model] } = {}]) => {
+  const way = -Math.sin(s.yaw), side = s.away ? -1 : 1; // along the row, and which side of the block
+  return [model, s.x + way * (u - 1), DESK_H, s.z + side * (v - 0.93), way > 0 ? -turn * side : Math.PI + turn * side, size, color, /^(monitor|laptop)$/.test(model) ? SHOWN[shown++ % SHOWN.length] : null];
+}));
 const ROUTES = [
   [[-1.6, 2.0], [4.5, 2.1], [10.5, 1.9], [15.6, 1.0], [15.2, -1.8], [9, -1.8], [3, -1.8], [-1.2, -1.6]],
   [[11.3, 5.9], [5.5, 5.9], [-1.7, 5.8], [-1.8, 2.1], [6.5, 1.9], [11.4, 2.1]],

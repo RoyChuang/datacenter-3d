@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createMaterial, loadScreens } from '../../office/materials.js';
 import placements from '../../office/assets/placements.json';
 import archUrl from '../../office/assets/light_arch.webp?url';
@@ -7,17 +8,24 @@ import modelsUrl from '../../office/assets/light_models.webp?url';
 import outsideUrl from '../../office/assets/outside.webp?url';
 import officeUrl from '../assets/office.bin?url';
 import { load } from './pack.js';
+import { DESKS } from './place.js';
 import { unpackOffice } from './world.js';
 
 // The light version of the office: all light is baked, so everything is drawn without lamps, and all furniture that
 // stands in one slice of the room is one mesh. `parts` is the same once more for buildWorld(): one crawls on exactly what
 // one sees
 const EXPOSURE = 1.4, SLICE = 4.6, LO = -10.8;
+const upright = (g) => { const { uv } = g.attributes; for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i)); return g; }; // the pictures start at the top, as in a glb
+const PICTURE = { // on a screen: as in scripts/office/props.js
+  monitor: upright(new THREE.PlaneGeometry(0.606, 0.341)).rotateY(Math.PI / 2).translate(0.0072, 0.2925, 0),
+  laptop: upright(new THREE.PlaneGeometry(0.304, 0.19)).rotateX(-0.3).rotateY(Math.PI / 2).translate(-0.1404, 0.1212, 0),
+};
 const SPECIAL = /^(m_pic|m_snack|m_pouch|m_weave|m_film)$/;
 
 export async function loadOffice(progress) {
   const textures = new THREE.TextureLoader(), light = async (url, channel = 1) => { const t = await textures.loadAsync(url); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.channel = channel; t.anisotropy = 4; return t; };
   const [{ meta, arrays }, arch, props, models, outside] = await Promise.all([load(officeUrl, progress), light(archUrl), light(propsUrl), light(modelsUrl), light(outsideUrl), loadScreens(textures)]);
+  for (const m of meta.meshes) if (m.places) for (const [model, ...place] of DESKS) if (model === m.layer) m.places.push(place.slice(0, 6));
   const maps = { arch, props, outside }, intensity = placements.lightScale * Math.PI * EXPOSURE, office = new THREE.Group(), parts = unpackOffice({ meta, arrays }), cache = new Map(), heaps = new Map();
 
   // The look of a material of the office page, without its reflections: those need more than a phone has to spare
@@ -60,6 +68,10 @@ export async function loadOffice(progress) {
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(at, 3)); g.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2, true)); g.setAttribute('color', new THREE.BufferAttribute(colors, 3, true)); if (uv) g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(new THREE.BufferAttribute(index, 1)); g.computeBoundingSphere();
     const mat = plain(h.name, 'models', [1, 1, 1]); mat.vertexColors = true; office.add(new THREE.Mesh(g, mat));
+  }
+  for (const [name, list] of Map.groupBy(DESKS.filter((d) => d[7]), (d) => d[7])) {
+    const pictures = list.map(([model, x, y, z, yaw, size]) => PICTURE[model].clone().scale(size, size, size).rotateY(yaw).translate(x, y, z));
+    office.add(new THREE.Mesh(mergeGeometries(pictures), plain(`screen_${name}`, 'unlit', [1, 1, 1])));
   }
   for (const o of office.children) { o.matrixAutoUpdate = false; if (o.material.transparent) o.renderOrder = 2; }
   return { office, parts };

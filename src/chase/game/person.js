@@ -6,6 +6,7 @@ import { DEPTH, DESK_H, PITCH } from '../../office/layout.js';
 import placements from '../../office/assets/placements.json';
 import url from '../assets/people.glb?url';
 import { PARTS } from './parts.js';
+import { DESKS } from './place.js';
 import { GRIP, buildTools } from './tools.js';
 import { Rig, atHand, facing, follow, handTurn, measureSole, rotation, spring } from './rig.js';
 
@@ -90,7 +91,7 @@ function measure(world, { x, z, yaw }) {
   const height = down(0, 0, DESK_H - 0.03, 0.5), back = -Math.min(...[0.1, 0.2].map((up) => ahead(0, height + up, 0, -1, 0.35)));
   const room = [-1, 1].map((side) => 0.15 + Math.min(...[[0.06, 0.06], [0.06, 0.11], [0.06, 0.17], [0.1, 0.24], [0.3, 0.11], [0.3, 0.17], [0.52, 0.11]].map(([y, out]) => ahead(0.15, y, side * out, 1, 1))));
   const edge = 0.15 + ahead(0.15, DESK_H - 0.015, 0, 1, 0.6), top = (px, pz) => new THREE.Vector3(px, down(px, pz, DESK_H + 0.1, 0.2), pz);
-  const keys = placements.models.filter(([name, , y]) => /^(keyboard|laptop)$/.test(name) && Math.abs(y - DESK_H) < 0.02).map(([, px, , pz]) => [(px - x) * c - (pz - z) * s, (px - x) * s + (pz - z) * c])
+  const keys = [...placements.models, ...DESKS].filter(([name, , y]) => /^(keyboard|laptop)$/.test(name) && Math.abs(y - DESK_H) < 0.02).map(([, px, , pz]) => [(px - x) * c - (pz - z) * s, (px - x) * s + (pz - z) * c])
     .filter(([px, pz]) => px > 0.2 && px < 0.62 && Math.abs(pz) < 0.3).sort((p, q) => Math.hypot(...p) - Math.hypot(...q))[0];
   return { height, back, room, desk: [-1, 1].map((side) => top(edge + 0.1, side * 0.17)), keys: keys && [-1, 1].map((side) => top(keys[0], keys[1] + side * 0.075)) };
 }

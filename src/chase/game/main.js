@@ -129,6 +129,7 @@ function react(e) {
     case 'curious': sound.curious(); says(g, 'curious', 0.6); tell('curious', '有人起疑了，離開他的視線', 'odd', 2.4); break;
     case 'start': sound.start(); says(nearest((o) => o.sure), 'found'); hud.say('被發現了！', 'bad'); tell('last', '他們只知道最後看到你的地方', '', 3); break;
     case 'up': sound.star(); hud.say(`${'★'.repeat(e.stars)} ${RISE[e.stars]}`, 'bad', 2.2); break;
+    case 'alarmed': says(g, 'alarmed', 0.5); break;
     case 'joins': if (chase.wanted.stars > 1) says(g, 'joins', 0.6, 0.9); break;
     case 'found': sound.start(); says(nearest((o) => o.sure), 'again'); hud.say('又被看到了！', 'bad', 1.2); break;
     case 'lost': sound.lost(); says(nearest((o) => o.hunting), 'lost', 1, 0.5); hud.say('甩掉了，躲好別動', 'odd'); break;
