@@ -7,7 +7,7 @@
 - `wanted.js`：星級。沒人注意 → 被盯上 → 躲藏中 → 解除
 - `guard.js`：一位同事。工作／巡邏 → 起疑「？」→ 追「！」→ 搜索 → 回去。只依「最後看到的位置」行動
 - `nav.js`：走道地圖上的尋路
-- `chase.js`：把上面組起來，加上攻擊、暈眩、杯子、毒霧、黏蟑紙、裝死、踢
+- `chase.js`：把上面組起來，加上攻擊、暈眩、杯子、毒霧、黏蟑紙、裝死、踢、爬到人身上
 - `assets/`：由腳本產生，不要手改
   - `node scripts/chase/build.mjs`（約 4 秒）：辦公室的手機版模型、走道地圖。`src/office/` 的模型改了要重跑
   - `node scripts/chase/models.mjs`（約 2 分鐘，需要 Blender）：同事（`people.py`）、拖鞋、食物和網路線插頭（`things.py`）
@@ -19,6 +19,7 @@
 - `crawler.js`：主角的移動：平常站直著走，鍵盤、橡皮筋這種矮的東西直接跨過去；隔板底下這種矮縫會自動趴低鑽過去，出來再站起來；跳向隔板、抬頭看著它往前走，或頂著底下沒有縫的牆，才會往上爬，到頂就站起來，不會黏在桌子底下或天花板；還有跳、踢、遮蔽物判斷。走路和衝刺的速度是 `PACE`
 - `aerial.js`：網路線（擺盪、收線、繞過桌角）和翅膀。手感的數值都在檔案最上面
 - `bodies.js`：同事和食物的碰撞；`camera.js`：鏡頭；`input.js`：鍵盤滑鼠與觸控
+- `skin.js`：量出同事每段身體的表面，小強爬在人身上時靠它貼著皮膚，人怎麼動都跟著
 - `person.js`、`rig.js`：把一位 `guard` 畫成人，走路、坐下、彎腰、拍拖鞋都依規則給的狀態算出來
 - `tools.js`：電蚊拍、黏蟑紙、水煙罐的模型
 - `fx.js`、`cable.js`、`hud.js`、`sound.js`：光點、影子、網路線、介面、聲音
@@ -43,6 +44,16 @@
 - 甩掉視線後要躲 6、8、10、12、14 秒。在桌底、離開搜索圈、沒人看著時裝死會更快
 - 血量和護甲各 100（`HERO`）。拖鞋拍 50、丟 40、電蚊拍 60（`STRIKE` 的 `harm`），先扣護甲，不夠的才扣血；毒霧每秒直接扣 8 血（`drain`），護甲擋不住。吃完一份食物補 15 血（`meal`），護甲隔天才補滿。血扣完就出局，杯子沒在時間內掙脫也出局
 
+### 爬到同事身上
+
+跳向同事就會抓住，往上爬、搭便車都可以，再跳一下就離開。數字看 `rules.js` 的 `RIDE`。
+
+- 被爬的人看不到小強，也不會出手；站在另一側的人被他的身體擋住，一樣看不到
+- 大約 3 秒後他會癢：在膝蓋以上就伸手拍（扣 20），圈收完前離開原位就拍不到；在小腿和鞋子上就甩腳，會被甩下來但不扣血。脖子、胸前和手臂癢得比較快，而且一次比一次快
+- 旁邊的人看到會喊「在你身上！」，他也會更快覺得癢。他們打過來時會連同事一起打到，同事暈 1.7 秒，出手的人停 2 秒
+- 在頭上待約半秒，他會尖叫亂跑 3.6 秒，附近的人看過來，通緝也會升；同一個人 14 秒內只嚇一次
+- 在人身上不會被杯子蓋住，也不會被黏蟑紙黏住；走快一點的衝刺不能用
+
 ## 用在別的地方
 
 ```js
@@ -54,11 +65,13 @@ const guards = people.map((p, id) => new Guard({ id, route: p.route, at: p.at, y
 const chase = new Chase({ world, nav, guards }); // world.blocked(ax, ay, az, bx, by, bz)：兩點之間有沒有東西擋住；world.ray(同樣的參數)：碰到的第一個東西
 
 // 每一幀
-for (const e of chase.step(dt, { x, y, z, n, v, speed, light, hidden, air, fly, dash, swing, kick, lie, home })) { /* 聲音、訊息、特效 */ }
+for (const e of chase.step(dt, { x, y, z, n, v, speed, light, hidden, air, fly, dash, swing, kick, lie, home, host })) { /* 聲音、訊息、特效 */ }
 if (chase.stun > 0 || chase.cup || chase.glue) { /* 不能操作；在杯子裡或被黏住時，每按一下呼叫 chase.tap() */ }
 ```
 
 - 單位是公尺、秒、弧度；yaw 0 朝 +z
 - 畫同事只需要讀 `guard` 的 `at`、`yaw`、`speed`、`sit`、`crouch`、`gaze`、`mark`、`action`、`stagger`
+- `host`：小強在誰身上，`{ id, limb, side }`；沒有就是 `null`。`guard.swat` 是他要怎麼弄掉牠（`pat` 拍、`shake` 甩腳），`guard.itch` 有多癢，`guard.panic` 還要亂跑幾秒
 - 吃完一份呼叫 `chase.eat()`，會補血，回傳 `{ bonus: 分數倍率, healed: 補了多少血 }`
+- 爬到人身上的事件：`aboard`（抓住了）、`itch`（要拍或要甩了）、`swat`、`shaken`（被甩下來）、`onyou`（旁邊的人在提醒他）、`oops`（打到同事）、`scream`
 - 事件：`curious`、`start`、`up`、`found`、`lost`、`free`、`joins`、`wind`（要出手了）、`impact`、`spray`、`bomb`、`trap`（落地）、`glued`、`loose`、`hurt`、`cough`（毒霧正在扣血）、`caught`、`tap`、`escape`、`kicked`、`dead`、`bluff`、`over`

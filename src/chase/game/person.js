@@ -8,6 +8,7 @@ import url from '../assets/people.glb?url';
 import { PARTS } from './parts.js';
 import { DESKS } from './place.js';
 import { GRIP, buildTools } from './tools.js';
+import { Skin, measureSkin } from './skin.js';
 import { Rig, atHand, facing, follow, handTurn, measureSole, rotation, spring } from './rig.js';
 
 // Draws one Guard: reads what it does and moves the joints. The guard alone decides where the person is, which way they
@@ -57,7 +58,7 @@ function polish(shader) {
 export async function loadPeople(slipper) {
   const { scene } = await new GLTFLoader().loadAsync(url), material = new THREE.MeshLambertMaterial({ vertexColors: true });
   material.onBeforeCompile = polish;
-  return { models: scene.children.map((root) => ({ root, sole: measureSole(root) })), material, clothes: new Map(), phone: phone(), tools: { slipper, ...buildTools() } };
+  return { models: scene.children.map((root) => ({ root, sole: measureSole(root), limbs: measureSkin(root) })), material, clothes: new Map(), phone: phone(), tools: { slipper, ...buildTools() } };
 }
 
 // A coloured geometry per look; the shape is shared by all who have the same model
@@ -126,10 +127,11 @@ const SOLID = { thigh: 0.072, shin: 0.05, upper: 0.045, fore: 0.038, trunk: 0.12
 export class Person {
   // world: what buildWorld() gives, to find the seat, room for a step and what is in the way of a blow
   constructor(library, guard, world) {
-    const look = LOOKS[guard.id % LOOKS.length], { root, sole } = library.models[look.model], size = 0.975 + 0.05 * ((guard.id * 0.618) % 1), model = clone(root), skin = model.getObjectByProperty('isSkinnedMesh', true);
+    const look = LOOKS[guard.id % LOOKS.length], { root, sole, limbs } = library.models[look.model], size = 0.975 + 0.05 * ((guard.id * 0.618) % 1), model = clone(root), skin = model.getObjectByProperty('isSkinnedMesh', true);
     model.scale.multiplyScalar(size);
     skin.geometry = clothe(library, look); skin.material = library.material; skin.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.6);
     Object.assign(this, { guard, world, size, skin, rig: new Rig(model, sole.map(({ x, y, ground }) => ({ x: x * size, y: y * size, ground: ground * size }))) });
+    this.surface = new Skin(this, limbs); // for who crawls on them
     this.body = new THREE.Group().add(model); this.library = library; this.things = {}; this.own = 'slipper'; this.phone = library.phone.clone();
     this.object = new THREE.Group().add(this.body, this.phone);
 
@@ -140,7 +142,7 @@ export class Person {
     this.at = new THREE.Vector3(guard.at.x, 0, guard.at.z); this.yaw = guard.yaw - QUARTER; this.eye = new THREE.Vector3(guard.at.x, 1.5, guard.at.z);
     this.track = { x: still(guard.at.x), z: still(guard.at.z), yaw: still(this.yaw) };
     this.sat = guard.sit; this.crouch = guard.crouch; this.down = guard.sit > 0; this.fall = new THREE.Vector3();
-    Object.assign(this, { effort: 0, run: 0, armed: 0, up: 0, anger: 0, press: 0, shock: 0, glare: 0, kicked: false, aim: still(0), nod: still(0), twist: still(0), eyes: { yaw: 0, pitch: 0 } });
+    Object.assign(this, { effort: 0, run: 0, armed: 0, up: 0, anger: 0, press: 0, shock: 0, glare: 0, pat: 0, shake: 0, panic: 0, itch: 0, patting: 1, slapped: 0, kicked: false, aim: still(0), nod: still(0), twist: still(0), eyes: { yaw: 0, pitch: 0 } });
     this.hips = new THREE.Vector3(); this.pelvis = new THREE.Quaternion(); this.chest = new THREE.Quaternion();
     this.hands = [0, 1].map(() => ({ at: new THREE.Vector3(), pole: new THREE.Vector3(), turn: new THREE.Quaternion(), hold: 0 })); // hold 0: the hand just follows the forearm
     this.soles = [0, 1].map(() => ({ at: new THREE.Vector3(), pole: new THREE.Vector3(), yaw: 0, pitch: 0 }));
@@ -179,7 +181,10 @@ export class Person {
     if (kicked && !this.kicked) { const x = -Math.cos(this.yaw), z = Math.sin(this.yaw), free = g.sit ? 0 : Math.min(...[0.4, 0.73].map((y) => (this.world.raycast(at.x, y, at.z, x, 0, z, 0.7, HIT) ? HIT.t : 0.7))); fall.set(x, 0, z).multiplyScalar(clamp(free - 0.3, 0, 0.32)); }
     this.kicked = kicked; this.shock = kicked ? smoothstep(t, 0, 0.18) * smoothstep(g.stagger, 0, 0.5) : 0;
     if (kicked) at.addScaledVector(fall, smoothstep(t, 0, 0.35) * smoothstep(g.stagger, 0, 0.7));
-    const up = g.hunting && g.blind <= 0; this.glare = damp(this.glare, g.blind > 0.3 ? 1 : 0, g.blind > 0 ? 13 : 6, dt); // both hands are needed
+    const up = g.hunting && g.blind <= 0 && !g.swat && g.panic <= 0; this.glare = damp(this.glare, g.blind > 0.3 ? 1 : 0, g.blind > 0 ? 13 : 6, dt); // both hands are needed
+    // Something crawls on them: a hand goes there, or the leg is shaken; or they run about, arms in the air
+    const a = g.swat, rid = a && !a.done ? 1 : 0; if (a && this.of !== a) this.patting = a.limb === 'arm' ? 1 - a.side : this.toSelf(a.p, V).z > 0 ? 1 : 0; this.of = a; if (a) this.shaking = a.side; this.slapped = a?.kind === 'pat' ? smoothstep(a.t, a.wind - 0.14, a.wind) : 0;
+    this.pat = damp(this.pat, a?.kind === 'pat' ? 1 : 0, a ? 11 : 6, dt); this.shake = damp(this.shake, a?.kind === 'shake' ? rid : 0, 10, dt); this.panic = damp(this.panic, g.panic > 0 ? 1 : 0, 8, dt); this.itch = damp(this.itch, a || g.panic > 0 ? 0 : smoothstep(g.itch, 0.45, 1), 6, dt);
     if (!up || this.armed < 1) this.armed = clamp(this.armed + (up ? dt : -dt) / 0.45, 0, 1);
     this.crouch = towards(this.crouch, g.crouch, 2.6 * dt);
     this.up = damp(this.up, g.phone && g.wait > 0 && g.state === 'patrol' ? 1 : 0, 6, dt);
@@ -329,7 +334,9 @@ export class Person {
       const pitch = lerp(foot.pitch, -1.05, kneel) - side * bounce, [forward, height] = rig.roll(pitch), c = Math.cos(foot.yaw), s = Math.sin(foot.yaw);
       this.toSelf(V.set(foot.x + c * forward, height + foot.height, foot.z - s * forward), sole.at);
       sole.yaw = wrap(foot.yaw - this.yaw); sole.pitch = pitch; sole.pole.set(Math.cos(sole.yaw), 0, -Math.sin(sole.yaw));
-      this.feet[side].set(foot.x + c * 0.06, foot.height, foot.z - s * 0.06);
+      const wild = this.shake > 0.01 && side === this.shaking ? this.shake : 0, t = this.time; // the leg that is shaken, off the floor
+      if (wild) { sole.at.x += wild * (0.05 + 0.032 * Math.sin(t * 27)); sole.at.y += wild * (0.1 + 0.02 * Math.sin(t * 19)); sole.at.z += wild * ((side ? 1 : -1) * 0.04 + 0.025 * Math.sin(t * 23)); sole.pitch += wild * 0.25 * Math.sin(t * 21); }
+      this.feet[side].set(foot.x + c * 0.06, foot.height + 0.1 * wild, foot.z - s * 0.06);
     }
   }
 
@@ -374,6 +381,9 @@ export class Person {
       chest.slerp(A.setFromAxisAngle(AXIS, angle).multiply(B.setFromAxisAngle(UP, b.yaw * 0.9 + twist)), w);
     }
     if (this.glare > 0.01) { const k = this.glare * (1 - shock), t = time * 1.7 + g.id * 2.3; chest.premultiply(rotation(0.16 * Math.sin(t), -0.2, 0.07 * Math.sin(t * 1.3), A).slerp(NONE, 1 - k)); pelvis.premultiply(rotation(0.05 * Math.sin(t), -0.05, 0, A).slerp(NONE, 1 - k)); hips.y -= 0.03 * k * (1 - g.sit); }
+    if (this.itch > 0.01) { const k = this.itch, t = time * 9; chest.premultiply(rotation(0.07 * k * Math.sin(t), 0, 0.05 * k * Math.sin(t * 1.3), A)); pelvis.premultiply(rotation(-0.05 * k * Math.sin(t), 0, 0, A)); } // wriggles
+    if (this.pat > 0.01 && g.swat) { const low = smoothstep(0.85 - g.swat.p.y, 0, 0.35) * (1 - g.sit), out = this.patting ? 1 : -1; chest.premultiply(rotation(out * 0.2 * this.pat, -0.75 * low * this.pat, out * 0.16 * this.pat, A)); }
+    if (this.panic > 0.01) { const k = this.panic, t = time * 8; chest.premultiply(rotation(0.22 * k * Math.sin(t), 0.1 * k, 0.1 * k * Math.sin(t * 0.7), A)); }
     if (shock) { const wild = Math.sin(time * 9); chest.premultiply(rotation(0.25 * wild, 0.3, 0.16 * Math.sin(time * 7), A).slerp(NONE, 1 - shock)); pelvis.premultiply(rotation(0.1 * wild, 0.1, 0, A).slerp(NONE, 1 - shock)); hips.y -= 0.05 * shock; }
   }
 
@@ -432,6 +442,8 @@ export class Person {
         V.addVectors(rig.eyeL.at, rig.eyeR.at).multiplyScalar(0.5).add(W.set(0.078, -0.04 + rub, out * 0.072).applyQuaternion(head));
         mix(hand, k, V, POLE.set(0.35, -1, out * 0.45)); grip(hand, k, handTurn(side, F.set(-0.05, 1, -out * 0.55).applyQuaternion(head), T.set(-1, 0.1, -out * 0.1).applyQuaternion(head), A));
       }
+      if (this.panic > 0.01) { const k = ease(this.panic), t = time * 15 + side * 2.4; mix(hand, k, V.set(0.1 + 0.1 * Math.sin(t * 0.7), 0.36 + 0.13 * Math.sin(t), out * (0.1 + 0.09 * Math.cos(t))).add(shoulder), POLE.set(0.1, -0.5, out)); hand.hold *= 1 - k; }
+      if (this.pat > 0.01 && side === this.patting) this.slapSelf(hand, side, shoulder);
       if (shock) { const t = time * 13 + side * 2.1; mix(hand, shock, V.set(0.14 + 0.13 * Math.sin(t * 0.8), 0.2 + 0.12 * Math.sin(t), out * (0.3 + 0.08 * Math.cos(t))).add(shoulder), POLE.set(-0.4, -0.8, out * 0.5)); hand.hold *= 1 - 0.6 * shock; }
       if (side && b.weight > 0) this.swingArm(hand, shoulder, hold);
       if (side && b.slip > 0) { const k = ease(b.slip); hand.at.lerp(b.last, k); hand.turn.slerp(b.way, k); b.slip -= 4 * dt; } // from one kind of blow to the next
@@ -447,6 +459,15 @@ export class Person {
       lower.turn.multiply(A.setFromAxisAngle(lower.axis, 0.5 * Math.atan2(Math.sin(twist), Math.cos(twist))));
     });
     rig.write();
+  }
+
+  // The flat hand to what crawls on them: two light pats to find it, then a real one
+  slapSelf(hand, side, shoulder) {
+    const a = this.guard.swat ?? this.last; if (!a) return; this.last = a;
+    const p = this.toSelf(a.p, P), n = N.copy(a.n).applyAxisAngle(UP, -this.yaw), off = a.done ? 0.02 + 0.1 * smoothstep(a.t, a.wind + 0.08, a.wind + 0.25) : lerp(0.07 + 0.045 * Math.abs(Math.sin(a.t * 7)), 0.012, this.slapped), out = side ? 1 : -1;
+    const along = F.copy(p).sub(shoulder); along.addScaledVector(n, -along.dot(n)); if (along.lengthSq() < 1e-4) along.set(0, -1, 0); along.normalize();
+    const k = ease(Math.min(1, this.pat * 1.05)); mix(hand, k, V.copy(p).addScaledVector(n, off + 0.03).addScaledVector(along, -0.09), POLE.set(-0.5, -0.3, out));
+    grip(hand, k, handTurn(side, along, T.copy(n).negate(), A));
   }
 
   swingArm(hand, shoulder, hold) {

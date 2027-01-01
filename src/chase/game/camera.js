@@ -9,6 +9,8 @@ const PITCH = [-0.12, 1.25]; // rad round the roach: on the ground it cannot get
 const LOOK_UP = -0.65; // rad, in the air and on walls. On the ground the view goes as far up, but the camera stays
 const OVER = [0.034, 0.05, 0.16]; // m above the chest when it is as close as the second, none from the third on
 const OFF_WALL = 1.3; // rad between the view and a wall that it climbs, at most
+const ROUND_BODY = 0.8; // the same on a person while it walks round them: an arm is soon gone round
+const RIDE = 9; // 1/s in which the view follows the swing of the leg it rides on
 const FAST = 4.5; // m/s
 const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const FOV = 56;
@@ -40,6 +42,7 @@ export class ChaseCamera {
     this.stand = this.height; // m from the feet to the point looked at, less under something low
     this.cup = false;
     this.round = this.turned = 0; // rad, to the side from which a cup is watched
+    this.host = null; this.base = new THREE.Vector3(); // who the roach is on, and where they were
     this.hit = {};
   }
 
@@ -53,7 +56,7 @@ export class ChaseCamera {
 
   // By hand, or else the view swings round behind the way it goes, and on a wall to face the wall. Returns by how much
   // the roach has to turn along
-  steer(dt, turn, tilt, { walking, heading, speed, climbing, hold, look, way }) {
+  steer(dt, turn, tilt, { walking, heading, speed, climbing, hold, look, way, host }) {
     this.idle = turn || tilt ? 0 : this.idle + dt;
     const ease = 1 - Math.exp(-14 * dt); this.spin += (THREE.MathUtils.clamp(turn / dt, -7, 7) - this.spin) * ease; this.nod += (THREE.MathUtils.clamp(tilt / dt, -4, 4) - this.nod) * ease;
     if (turn) {
@@ -61,7 +64,10 @@ export class ChaseCamera {
       turn += this.aside; this.aside = 0;
       if (climbing) { const off = angle(look, hold), most = Math.max(OFF_WALL, Math.abs(off)); turn = off - THREE.MathUtils.clamp(off - turn, -most, most); }
     }
-    if (this.auto && this.idle > FREE && walking && speed > 0.1) {
+    if (host && climbing) {
+      const off = angle(look, hold) - turn, most = walking ? ROUND_BODY : OFF_WALL;
+      turn += (off - THREE.MathUtils.clamp(off, -most, most)) * (1 - Math.exp(-8 * dt));
+    } else if (this.auto && this.idle > FREE && walking && speed > 0.1) {
       if (climbing) { if (Math.abs(way.y) > 0.7) turn += angle(look, hold) * (1 - Math.exp(-2 * dt)); }
       else if (Math.abs(heading) < 2.5) turn += heading * (1 - Math.exp(-1.2 * dt));
     }
@@ -79,17 +85,20 @@ export class ChaseCamera {
 
   // orbit turns around the roach
   update(dt, crawler, { distance, pitch = this.pitch, orbit = 0, cup = false } = {}) {
-    const { grounded, climbing, normal, position } = crawler;
+    const { grounded, climbing, normal, position, host } = crawler;
     this.air += ((grounded ? 0 : 1) - this.air) * (1 - Math.exp(-dt * 7));
     this.rush += ((grounded ? 0 : Math.min(1, crawler.speed / FAST)) - this.rush) * (1 - Math.exp(-dt * 4));
     distance ??= cup ? DISTANCE.cup : (crawler.hidden && grounded ? DISTANCE.hidden : DISTANCE.open) + 0.08 * this.rush;
     this.free += ((grounded && !climbing ? 0 : 1) - this.free) * (1 - Math.exp(-dt * 7));
-    this.focus.lerp(position, dt ? 1 - Math.exp(-dt * (28 + 55 * this.air)) : 1);
+    // On a person it goes along with the body, and softens what the limb does
+    if (host && dt) { if (this.host === host) this.focus.add(host.at).sub(this.base); this.base.copy(host.at); }
+    this.host = host;
+    this.focus.lerp(position, dt ? 1 - Math.exp(-dt * (host ? RIDE : 28 + 55 * this.air)) : 1);
     // At speed the focus lags behind; not behind a partition, though
     FROM.copy(normal).multiplyScalar(0.003).add(position);
     BACK.subVectors(this.focus, position);
     const lag = BACK.length();
-    if (lag > 1e-4 && this.cast(FROM, BACK.divideScalar(lag), lag + CLEAR) < lag + CLEAR) this.focus.copy(position);
+    if (lag > 1e-4 && this.cast(FROM, BACK.divideScalar(lag), lag + CLEAR, !host) < lag + CLEAR) this.focus.copy(position);
     const up = Y, look = LOOK.copy(crawler.look);
     // On a wall it keeps to the free side
     let aside = 0;
@@ -184,9 +193,9 @@ export class ChaseCamera {
     }
   }
 
-  cast(from, direction, reach) {
+  cast(from, direction, reach, people = true) {
     const t = this.world.raycast(from.x, from.y, from.z, direction.x, direction.y, direction.z, reach, this.hit) ? this.hit.t : reach;
-    return this.bodies?.raycast(from, direction, t) ?? t;
+    return (people && this.bodies?.raycast(from, direction, t)) || t;
   }
 }
 

@@ -24,7 +24,7 @@ export const STARS = {
   top: 5, // from the first day on: few play for long, and nobody should miss half of it
   hunters: [0, 1, 2, 3, 4, 5], // how many people are after the roach; each new star brings one more, with the next of GEAR
   rise: [0, 0.1, 0.09, 0.08, 0.07, 0], // heat per second in plain view
-  crime: { eat: 0.35, kick: 0.7, escape: 0.5, witness: 0.12 },
+  crime: { eat: 0.35, kick: 0.7, escape: 0.5, witness: 0.12, head: 0.7 },
   cool: [0, 6, 8, 10, 12, 14], // s out of sight until they give up
   hidden: 1.7, outside: 1.5, dead: 2.2, // faster under cover, outside the searched area, playing dead
   area: [0, 1.6, 2, 2.4, 2.8, 3.1], grow: 0.1, // radius of the searched area
@@ -51,12 +51,24 @@ export const STRIKE = {
   trap: { wind: 1, lock: 0.45, radius: 0.15, rest: 1.4, every: 7, from: 0.8, to: 3.4, lasts: 24, most: 4, half: [0.13, 0.085], tap: 0.18, drop: 0.25 }, // a sheet of glue that stays on the floor; half its sides; what a tap does to get off, and what is lost per s
   zap: { wind: [0, 1.05, 1, 0.95, 0.9, 0.85], lock: 0.3, radius: 0.15, rest: 2.8, reach: 1.25, harm: 60 }, // a racket under current: wide, and the only thing that hits in the air
   bomb: { wind: 1.15, lock: 0.42, radius: 0.9, rest: 2, every: 18, from: 0.9, to: 3.6, lasts: 7.5, grow: 0.25, drain: 8 }, // a can of fog: slow to spread, but far
+  pat: { wind: 0.95, lock: 0.3, radius: 0.07, harm: 20 }, // by the one it crawls on, see RIDE
+  shake: { wind: 1.1, lock: 0, radius: 0 }, // the leg
   lead: [0, 0.7, 0.78, 0.86, 0.93, 1], // share of the roach's movement that is foreseen: running straight on gets it hit, a turn saves it
 };
 
 // Blows (`harm` above) go to the armour first, and only what is left of them to the health; fog creeps under the armour.
 // A `meal` gives some health back, never armour
 export const HERO = { health: 100, armour: 100, low: 30, meal: 15, stun: 1.2, safe: 1.6 }; // the cup comes just after the stun: one star leaves time to run, three do not. s without control after a hit, s nothing can hurt it afterwards
+
+// On somebody's body. They do not see it there, but it itches, and then they pat the place, or shake the leg if it is below
+// the knee: whoever has moved on by then is safe for a while. Blows of the others that miss it hit the one it sits on.
+export const RIDE = {
+  itch: 3, less: 0.85, least: 1.5, calm: 0.15, // s until it itches, times that each time, not below; s regained per s without it
+  fast: { shin: 1, thigh: 1, back: 1, arm: 1.3, front: 1.7, neck: 1.7, head: 1.7 }, // how much faster in front than on the back
+  told: 0.75, // how far it itches at least once somebody has called out that it is there
+  head: 0.45, panic: 3.6, again: 14, pace: 1.7, loud: 4.5, // s on the head until they scream; s they run about then, s until they do that again; m/s; m from which the others look
+  oops: 0.36, sorry: 2, // m round the middle of who is hit instead; s in which the one who did it does not strike
+};
 
 // The great light: nobody sees anything for `blind` s. Ready at the start of a day, then it fills again in `wait` s, and by `meal` with everything eaten
 export const SUN = { blind: 5, wait: 75, meal: 0.1 };

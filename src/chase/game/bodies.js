@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
-// What is solid but moves: people, and food while it lasts. Capsules; they stop the roach and the camera, but give no hold
+// What is solid but moves: people, and food while it lasts. Capsules; they stop the roach and the camera. Who jumps at a
+// person gets hold of them, see crawler.js and skin.js
 const NEAR = 1.8; // m, people further away do not matter
 const STRIDE = 7; // numbers per capsule: both ends of its axis, radius
 export const MOST = 8; // contacts at a time
@@ -10,11 +11,13 @@ export class Bodies {
   constructor() {
     this.people = [];
     this.food = [];
+    this.owners = []; // who each capsule of `people` belongs to
+    this.met = []; // the people that the last touch() found, in the order of their contacts
   }
 
   update(people, meals, focus) {
-    this.people.length = this.food.length = 0;
-    for (const person of people) if (Math.hypot(person.object.position.x - focus.x, person.object.position.z - focus.z) < NEAR) person.solid(this.people);
+    this.people.length = this.food.length = this.owners.length = 0;
+    for (const person of people) if (Math.hypot(person.object.position.x - focus.x, person.object.position.z - focus.z) < NEAR) { person.solid(this.people); while (this.owners.length * STRIDE < this.people.length) this.owners.push(person); }
     for (const { x, y, z, left } of meals) if (left > 0) this.food.push(x, y, z, x, y + 0.01, z, FOOD * (0.35 + 0.65 * left));
   }
 
@@ -22,12 +25,14 @@ export class Bodies {
   // Food is only in the way of who walks: nobody gets stuck on top of a cookie
   touch(p, radius, out, n, walking) {
     const last = n + MOST;
+    this.met.length = 0;
     for (const list of walking ? [this.people, this.food] : [this.people]) for (let i = 0; i < list.length && n < last; i += STRIDE) {
       const r = list[i + 6];
       nearest(list, i, p, V).subVectors(p, V);
       const d = V.length();
       if (d - r >= radius) continue;
       if (d < 1e-6) V.set(1, 0, 0); else V.divideScalar(d);
+      if (list === this.people) this.met.push(this.owners[i / STRIDE]);
       const o = n++ * 7;
       out[o] = d - r; out[o + 1] = V.x; out[o + 2] = V.y; out[o + 3] = V.z;
     }

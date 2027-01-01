@@ -1,4 +1,4 @@
-import { PEOPLE as P, SIGHT as S, STRIKE } from './rules.js';
+import { PEOPLE as P, RIDE, SIGHT as S, STRIKE } from './rules.js';
 import { notice, wrap } from './sight.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), towards = (v, to, step) => (Math.abs(to - v) <= step ? to : v + Math.sign(to - v) * step);
@@ -19,6 +19,8 @@ export class Guard {
     this.action = null; this.rest = 0; this.gear = null; this.ready = 1; // gear: see GEAR; ready: s until it can be used again
     this.stagger = 0; this.blind = 0; this.hunting = false; // blind: s it lasts, hands before the eyes
     this.rank = 0;
+    this.itch = 0; this.patience = RIDE.itch; this.swat = null; // what crawls on them, 0..1; s it takes; how they get rid of it: { kind, t, wind, p, n, limb, side }
+    this.panic = 0; this.scare = 0; this.dash = null; // s they still run about; s until they can be scared like that again; where to
     this.base = this.yaw; this.since = 0; // what they look round from while they stand
     this.scan = random() * 6; this.eye = { x: 0, y: 0, z: 0 }; this.face();
   }
@@ -35,10 +37,12 @@ export class Guard {
   // c: { hero, world, nav, wanted, stars, emit, mayStrike }
   step(dt, c) {
     this.time += dt; this.scan += dt * (this.rate > 0.08 ? 0.12 : 1); this.rest -= dt; this.ready -= dt; // the eyes stay where something moved
+    this.scare -= dt;
+    if (this.blind > 0 || this.stagger > 0) { this.swat = null; this.panic = 0; }
     if (this.blind > 0) { this.grope(dt, c); return; }
     this.perceive(dt, c);
     let go = null, pace = 0;
-    if (this.stagger > 0) { this.stagger -= dt; this.action = null; this.aim.pitch = 0.3; } else if (this.action) this.act(dt, c);
+    if (this.stagger > 0) { this.stagger -= dt; this.action = null; this.aim.pitch = 0.3; } else if (this.panic > 0) [go, pace] = this.flee(dt, c); else if (this.swat) this.scratch(dt, c); else if (this.action) this.act(dt, c);
     else [go, pace] = this.hunting ? this.hunt(dt, c) : this.live(dt, c);
     this.move(dt, c, go, pace);
     this.turn(dt);
@@ -58,7 +62,9 @@ export class Guard {
     if (this.check > 0) return;
     this.check += S.check;
     const h = c.hero, alert = c.wanted.state !== 'calm';
-    let r = h.gone ? 0 : notice(this.eye, this.gaze.yaw, this.gaze.pitch, h, h, this.close);
+    // Nobody sees what crawls on themselves, nor what is behind somebody else
+    const e = this.eye, ahead = (e.x - h.x) * h.n.x + (e.y - h.y) * h.n.y + (e.z - h.z) * h.n.z, covered = h.host && (h.host.id === this.id || ahead < -0.15 * Math.hypot(e.x - h.x, e.y - h.y, e.z - h.z));
+    let r = h.gone || covered ? 0 : notice(this.eye, this.gaze.yaw, this.gaze.pitch, h, h, this.close);
     if (r > 0 && c.world.blocked(this.eye.x, this.eye.y, this.eye.z, h.x + h.n.x * 0.025, h.y + h.n.y * 0.025, h.z + h.n.z * 0.025)) r = 0;
     this.rate = r * (alert && !h.dead ? S.alert : 1);
     const before = this.gauge;
@@ -106,13 +112,13 @@ export class Guard {
     const h = c.hero, k = this.know ?? c.wanted.last;
     if (!k) return [null, 0];
     if (h.cup) { this.watch(h); return [flat(this.at, h) > 0.95 ? h : null, P.walk]; }
-    if (c.wanted.state === 'hunted') {
+    if (c.wanted.state === 'hunted' && h.host?.id !== this.id) {
       const last = c.wanted.last; // they call out to each other where it is
       if (this.rate <= 0 && last) this.know = { ...last, time: c.time };
       this.state = 'chase'; this.crouch = towards(this.crouch, 0, dt * 2.5); this.watch(this.know ?? k); this.plan = 0;
       const d = flat(this.at, h);
       if (this.rest <= 0 && this.sit === 0 && (!h.air || this.gear === 'zap') && c.mayStrike(this)) {
-        const away = flat(c.nav.stand(h.x, h.z), h), far = h.y > P.high || away > P.reach, kind = h.stun > 0.1 && d < STRIKE.cup.within && h.y < P.high && !c.cups && this.rate > 0 ? 'cup' : h.safe > 0 || h.stun > 0 ? null : this.special(c, d) ?? (h.air || this.gear === 'zap' ? null : d < P.reach && h.y < P.high && this.rate > 0 ? 'slap'
+        const away = flat(c.nav.stand(h.x, h.z), h), far = h.y > P.high || away > P.reach, kind = h.stun > 0.1 && d < STRIKE.cup.within && h.y < P.high && !h.host && !c.cups && this.rate > 0 ? 'cup' : h.safe > 0 || h.stun > 0 ? null : this.special(c, d) ?? (h.air || this.gear === 'zap' ? null : d < P.reach && h.y < P.high && this.rate > 0 ? 'slap'
           : this.rate > 0 && d < STRIKE.throw.to && (far || d > 1.6) && d > STRIKE.throw.from ? 'throw' : null);
         if (kind) { const S = STRIKE[kind]; this.action = { kind, t: 0, wind: S.wind[c.stars] ?? S.wind, p: { x: h.x, y: h.y, z: h.z }, n: h.n, locked: false, ...(kind === 'trap' ? this.spot : null) }; if (S.every) this.ready = S.every; c.emit('wind', { by: this.id, kind }); return [null, 0]; }
       }
@@ -158,11 +164,30 @@ export class Guard {
     a.t += dt;
     a.locked = a.t >= a.wind - S.lock;
     // Aims at what is in view: gone under a desk, the blow goes to where it was
+    if (!a.locked) a.on = h.host?.id ?? null;
     if (!a.locked && a.kind !== 'trap' && (!h.air || a.kind === 'zap') && (this.rate > 0 || (a.kind === 'spray' && !h.home))) { const left = a.wind - a.t; for (const k of 'xyz') a.p[k] = h[k] + (h.stun > 0 || h.glue ? 0 : clamp(h.v[k] * STRIKE.lead[c.stars] * left, -0.8, 0.8)); a.n = h.air ? { x: 0, y: 1, z: 0 } : h.n; if (a.p.y < 0) a.p.y = 0; }
     if (a.kind === 'slap' || a.kind === 'cup' || a.kind === 'zap') { const d = flat(a.p, this.at), far = a.kind === 'cup' ? 1.05 : a.kind === 'zap' ? S.reach + 0.1 : P.reach + 0.12; if (d > far) { a.p.x = this.at.x + ((a.p.x - this.at.x) * far) / d; a.p.z = this.at.z + ((a.p.z - this.at.z) * far) / d; } }
     this.watch(a.p);
     if (a.t >= a.wind && !a.done) { a.done = true; const e = this.eye; a.stopped = a.kind !== 'spray' && a.kind !== 'bomb' && a.kind !== 'trap' && c.world.blocked(e.x, e.y, e.z, a.p.x + a.n.x * 0.03, a.p.y + a.n.y * 0.03, a.p.z + a.n.z * 0.03); c.impact(this, a); }
-    if (a.t >= a.wind + 0.3) { this.action = null; this.rest = a.hit ? 0.05 : S.rest; } // after a hit there is the cup
+    if (a.t >= a.wind + 0.3) { this.action = null; this.rest = a.sorry ? RIDE.sorry : a.hit ? 0.05 : S.rest; } // after a hit there is the cup
+  }
+
+  // ---------------- something crawls on them ----------------
+  // Follows it until shortly before the end, like any blow
+  scratch(dt, c) {
+    const a = this.swat, h = c.hero; a.t += dt; a.locked = a.t >= a.wind - STRIKE[a.kind].lock;
+    if (!a.locked && h.host?.id === this.id) { Object.assign(a, { p: { x: h.x, y: h.y, z: h.z }, n: h.n, limb: a.kind === 'pat' ? h.host.limb : a.limb, side: a.kind === 'pat' ? h.host.side : a.side }); }
+    this.aim.yaw = this.yaw + (a.kind === 'pat' ? 0.5 * Math.sin(a.t * 5) : 0); this.aim.pitch = a.kind === 'pat' ? -0.35 : -1;
+    if (a.t >= a.wind && !a.done) { a.done = true; c.swatted(this, a); }
+    if (a.t >= a.wind + 0.25) this.swat = null;
+  }
+
+  // Screams and runs about, from one place to the next
+  flee(dt, c) {
+    this.panic -= dt; this.action = this.swat = null; this.state = 'panic'; this.crouch = towards(this.crouch, 0, dt * 2.5); this.ahead(0.2 + 0.3 * Math.sin(this.time * 9), 0.8 * Math.sin(this.time * 7));
+    if (!this.dash || flat(this.at, this.dash) < 0.35) { const r = this.random, a = r() * 6.283, d = 1.2 + 1.6 * r(); this.dash = c.nav.stand(this.at.x + Math.sin(a) * d, this.at.z + Math.cos(a) * d); this.path = []; }
+    if (this.panic <= 0) { this.panic = 0; this.dash = null; this.path = []; this.plan = 0; this.wait = 0; this.state = 'back'; this.time = 0; return [null, 0]; }
+    return [this.dash, RIDE.pace];
   }
 
   // ---------------- eyes and legs ----------------

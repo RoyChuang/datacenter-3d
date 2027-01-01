@@ -1,4 +1,4 @@
-import { CUP, GEAR, HERO, NOISE, SHOUT, SIGHT, STARS, STRIKE, SUN } from './rules.js';
+import { CUP, GEAR, HERO, NOISE, RIDE, SHOUT, SIGHT, STARS, STRIKE, SUN } from './rules.js';
 import { Wanted } from './wanted.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -11,6 +11,7 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
      speed, light, hidden,                 // m/s; 0 dark .. 1 bright; something close above it
      air, fly, dash, swing, kick,          // what it is doing
      lie, gone, home,                      // plays dead; is not there at all; is in its room, where nothing is aimed at it unseen
+     host,                                 // on whom it is: { id, limb, side }, see RIDE; or null
    });
    world.blocked(ax, ay, az, bx, by, bz)   // true if something stands between two points
    world.ray(ax, ay, az, bx, by, bz)       // the first thing between them: { y, ny }, or null
@@ -22,7 +23,7 @@ export class Chase {
     Object.assign(this, { world, nav, guards, random });
     this.wanted = new Wanted();
     this.health = HERO.health; this.armour = HERO.armour; this.stun = 0; this.safe = 0; this.prey = false; this.cup = null; this.escapes = 0; this.over = null; this.dead = false;
-    this.clouds = []; this.gas = 0; this.choke = 'spray'; this.cough = 0; this.traps = []; this.glue = null; this.time = 0; this.events = []; this.sound = 0; this.again = 0; this.kicked = false; this.was = {}; this.saw = new Set(); this.calls = []; this.hoarse = 0; this.sun = 1;
+    this.clouds = []; this.gas = 0; this.choke = 'spray'; this.cough = 0; this.traps = []; this.glue = null; this.time = 0; this.events = []; this.sound = 0; this.again = 0; this.kicked = false; this.was = {}; this.saw = new Set(); this.calls = []; this.hoarse = 0; this.sun = 1; this.ride = null;
   }
 
   emit(type, data = {}) { this.events.push({ type, ...data }); }
@@ -47,13 +48,13 @@ export class Chase {
     this.hero = hero;
     this.listen(dt, h, hero);
 
-    const c = { hero, world: this.world, nav: this.nav, wanted: w, stars: Math.max(1, w.stars), time: this.time, cups: this.cups, free: (kind, x, z) => this.room(kind, x, z), emit: (t, d) => this.emit(t, d), mayStrike: (g) => this.mayStrike(g), impact: (g, a) => this.impact(g, a) };
+    const c = { hero, world: this.world, nav: this.nav, wanted: w, stars: Math.max(1, w.stars), time: this.time, cups: this.cups, free: (kind, x, z) => this.room(kind, x, z), emit: (t, d) => this.emit(t, d), mayStrike: (g) => this.mayStrike(g), impact: (g, a) => this.impact(g, a), swatted: (g, a) => this.swatted(g, a) };
     for (const g of this.guards) g.step(dt, c);
     this.apart(dt);
     if (h.kick && !this.kicked) this.kick(h);
     if (!h.kick) this.kicked = false;
 
-    const seen = !this.cup && this.guards.some((g) => g.sure);
+    const cried = this.cling(dt, h), seen = !this.cup && (cried || this.guards.some((g) => g.sure));
     if (w.state === 'calm') this.saw = new Set(); else for (const g of this.guards) if (g.sure && !this.saw.has(g.id)) { this.saw.add(g.id); const up = this.saw.size > 1 ? w.add(STARS.crime.witness) : null; if (up) this.emit(up, { stars: w.stars }); }
     const news = this.cup ? null : w.step(dt, seen, h, { hidden: h.hidden, dead: this.dead });
     if (news) this.emit(news, { stars: w.stars });
@@ -77,9 +78,9 @@ export class Chase {
   }
 
   listen(dt, h, hero) {
-    const loud = (r, p = h) => { for (const g of this.guards) if (Math.hypot(g.at.x - p.x, (g.eye.y - p.y) * 0.5, g.at.z - p.z) < (g.busy ? r * NOISE.busy : r)) g.hear(p, { wanted: this.wanted, time: this.time }); };
+    const loud = (r, p = h) => { for (const g of this.guards) if (g.id !== h.host?.id && Math.hypot(g.at.x - p.x, (g.eye.y - p.y) * 0.5, g.at.z - p.z) < (g.busy ? r * NOISE.busy : r)) g.hear(p, { wanted: this.wanted, time: this.time }); };
     this.loud = loud;
-    if (this.was.air && !h.air) loud(NOISE.land * 0.6);
+    if (this.was.air && !h.air && !h.host) loud(NOISE.land * 0.6);
     this.sound -= dt;
     if (this.sound > 0) return;
     this.sound = 0.3;
@@ -105,11 +106,15 @@ export class Chase {
   }
 
   impact(g, a) {
-    const h = this.hero, r = STRIKE[a.kind].radius, hit = !this.cup && !a.stopped && (this.safe <= 0 || (a.kind === 'cup' && this.prey)) && !h.gone && dist(h, a.p) < r + 0.018;
+    const h = this.hero, r = STRIKE[a.kind].radius, hit = !this.cup && !a.stopped && !(a.kind === 'cup' && h.host) && (this.safe <= 0 || (a.kind === 'cup' && this.prey)) && !h.gone && dist(h, a.p) < r + 0.018;
     if (a.kind === 'spray' || a.kind === 'bomb') { this.clouds.push({ ...a.p, kind: a.kind, age: 0, r: 0.1 }); this.emit(a.kind, { by: g.id, p: a.p }); return; }
+    // Meant for what sits on a colleague
+    const o = a.on !== null && a.on !== undefined && a.on !== g.id && !a.stopped && STRIKE[a.kind].harm ? this.guards.find((k) => k.id === a.on) : null;
+    if (o && Math.hypot(o.at.x - a.p.x, o.at.z - a.p.z) < RIDE.oops) { o.stagger = 1.7; o.action = null; o.itch = 0; a.sorry = true; }
     if (a.kind === 'trap') { this.traps.push({ x: a.p.x, y: a.p.y, z: a.p.z, yaw: a.yaw, age: 0 }); this.emit('trap', { by: g.id, p: a.p }); return; }
     this.emit('impact', { by: g.id, kind: a.kind, p: { ...a.p }, n: a.n, hit });
     a.hit = hit;
+    if (a.sorry) this.emit('oops', { by: g.id, to: a.on, hit });
     if (!hit) return;
     if (a.kind === 'cup') { const at = h.air ? a.p : h; // in the air: pressed down on the surface below
       this.cup = { by: g.id, p: { x: at.x, y: at.y, z: at.z }, n: h.air ? a.n : h.n, got: 0.25, left: Math.max(CUP.least, CUP.time - CUP.less * this.escapes), whole: Math.max(CUP.least, CUP.time - CUP.less * this.escapes) }; this.stun = 0; this.emit('caught', { by: g.id }); } else this.hurt(a.kind);
@@ -123,6 +128,40 @@ export class Chase {
     if (this.glue) { const { trap } = this.glue; this.traps = this.traps.filter((t) => t !== trap); this.glue = null; } // knocked off the glue as well
     // nobody hits it again while it is down, but the cup may come
     this.emit('hurt', { armour: this.armour, health: this.health, before, by });
+  }
+
+  // ---------------- on somebody ----------------
+  // How much it itches whoever it sits on, and what they do about it. True when they scream
+  cling(dt, h) {
+    for (const g of this.guards) if (g.id !== h.host?.id) { g.itch = Math.max(0, g.itch - dt); g.patience = Math.min(RIDE.itch, g.patience + RIDE.calm * dt); }
+    if (!h.host || this.cup || h.gone) { this.ride = null; return false; }
+    const g = this.guards.find((o) => o.id === h.host.id), { limb } = h.host;
+    if (this.ride?.by !== g.id) { this.ride = { by: g.id, head: 0, told: false }; this.emit('aboard', { by: g.id }); }
+    const ride = this.ride, teller = ride.told ? null : this.guards.find((o) => o !== g && o.sure);
+    if (teller) { ride.told = true; g.itch = Math.max(g.itch, RIDE.told); this.emit('onyou', { by: teller.id, to: g.id }); }
+    if (g.blind > 0 || g.stagger > 0 || g.panic > 0) { ride.head = 0; return false; }
+    ride.head = limb === 'head' ? ride.head + dt : 0;
+    if (ride.head > RIDE.head && g.scare <= 0) {
+      g.scare = RIDE.again; g.panic = RIDE.panic; g.itch = 0; g.dash = null;
+      const [soon, late] = SHOUT.delay; for (const o of this.guards) if (o !== g && Math.hypot(o.at.x - g.at.x, o.at.z - g.at.z) < RIDE.loud) this.calls.push({ g: o, p: { x: h.x, y: h.y, z: h.z, n: h.n }, left: soon + this.random() * (late - soon) });
+      const up = this.wanted.add(STARS.crime.head); this.emit('scream', { by: g.id }); if (up) this.emit(up, { stars: this.wanted.stars });
+      return true;
+    }
+    if (g.swat || g.action) return false;
+    const front = h.n.x * Math.sin(g.yaw) + h.n.z * Math.cos(g.yaw) > 0.3; g.itch += (dt * RIDE.fast[limb === 'trunk' ? (front ? 'front' : 'back') : limb]) / g.patience;
+    if (g.itch < 1) return false;
+    const kind = limb === 'shin' ? 'shake' : 'pat';
+    g.swat = { kind, t: 0, wind: STRIKE[kind].wind, p: { x: h.x, y: h.y, z: h.z }, n: h.n, limb, side: h.host.side, locked: false, done: false }; g.phone = false;
+    this.emit('itch', { by: g.id, kind });
+    return false;
+  }
+
+  // The hand comes down, or the leg has been shaken for long enough
+  swatted(g, a) {
+    const h = this.hero, on = h.host?.id === g.id && !this.cup && !h.gone, hit = on && (a.kind === 'pat' ? this.safe <= 0 && dist(h, a.p) < STRIKE.pat.radius : h.host.limb === 'shin' && h.host.side === a.side);
+    g.itch = 0; g.patience = Math.max(RIDE.least, g.patience * RIDE.less);
+    this.emit('swat', { by: g.id, kind: a.kind, p: { ...a.p }, n: a.n, hit });
+    if (hit && a.kind === 'pat') this.hurt('pat'); else if (hit) this.emit('shaken', { by: g.id });
   }
 
   tap() {
@@ -153,7 +192,7 @@ export class Chase {
     if (this.glue) {
       const g = this.glue; g.got = Math.max(0, g.got - T.drop * dt); g.shake = Math.max(0, g.shake - dt * 5);
       if (g.got >= 1) { this.traps = this.traps.filter((t) => t !== g.trap); this.glue = null; this.emit('loose', { p: g.p }); }
-    } else if (!h.air && !this.stun && !this.cup) for (const t of this.traps) {
+    } else if (!h.air && !h.host && !this.stun && !this.cup) for (const t of this.traps) {
       const dx = h.x - t.x, dz = h.z - t.z, c = Math.cos(t.yaw), s = Math.sin(t.yaw);
       if (Math.abs(h.y - t.y) > 0.02 || Math.abs(dx * c - dz * s) > T.half[0] || Math.abs(dx * s + dz * c) > T.half[1]) continue;
       this.glue = { trap: t, got: 0, shake: 0, p: { x: h.x, y: h.y, z: h.z } }; this.emit('glued', { p: this.glue.p }); break;

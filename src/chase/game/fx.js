@@ -25,7 +25,7 @@ export function createFx(scene, world, things, den) {
   function shadows(hero, actors) {
     const c = hero.centre, flying = !hero.grounded; let far = 0;
     heroShadow.visible = true;
-    if (!flying) lay(heroShadow, hero.position, hero.normal, 0.055); else if (world.raycast(c.x, c.y, c.z, 0, -1, 0, 3, hit)) { far = hit.t; lay(heroShadow, hit, P.set(hit.nx, hit.ny, hit.nz), 0.055 + far * 0.1); } else heroShadow.visible = false;
+    if (hero.host) heroShadow.visible = false; else if (!flying) lay(heroShadow, hero.position, hero.normal, 0.055); else if (world.raycast(c.x, c.y, c.z, 0, -1, 0, 3, hit)) { far = hit.t; lay(heroShadow, hit, P.set(hit.nx, hit.ny, hit.nz), 0.055 + far * 0.1); } else heroShadow.visible = false;
     heroShadow.material.opacity = 0.55 * (1 - clamp(far / 1.4, 0, 0.8));
     // Under each shoe, fainter as it lifts, and one for the body; seated people are over the baked shadow of their chair
     actors.forEach(({ feet, guard: { yaw, sit } }, i) => {
@@ -72,12 +72,13 @@ export function createFx(scene, world, things, den) {
   const COLOR = { cup: 0x58b7ff, spray: 0xa6e04a, bomb: 0xa6e04a, trap: 0xfff0a0, zap: 0xc79bff };
   function targets(guards) {
     let used = 0;
-    for (const { action: a } of guards) {
-      if (!a || a.done || used === aims.length) continue;
+    for (const { action, swat } of guards) for (const a of [action, swat]) {
+      if (!a || a.done || a.kind === 'shake' || used === aims.length) continue;
       const { dark, edge, time } = aims[used++], r = (a.kind === 'bomb' ? 0.2 : STRIKE[a.kind].radius) + 0.012, k = clamp(a.t / a.wind, 0, 1), c = a.locked ? 0xff3b28 : COLOR[a.kind] ?? 0xffc043;
-      lay(dark, a.p, a.n, r * 2.5, 0.002); dark.material.opacity = 0.15 + 0.65 * k * k;
-      lay(edge, a.p, a.n, r * 2, 0.003); edge.material.opacity = 0.9; edge.material.color.set(c);
-      lay(time, a.p, a.n, r * 2 * (1 + 1.6 * (1 - k)), 0.003); time.material.opacity = 0.35 + 0.6 * k; time.material.color.set(c);
+      const on = a.kind === 'pat' || (a.on ?? null) !== null ? 0.012 : 0; // a body is round
+      lay(dark, a.p, a.n, r * 2.5, 0.002 + on); dark.material.opacity = 0.15 + 0.65 * k * k;
+      lay(edge, a.p, a.n, r * 2, 0.003 + on); edge.material.opacity = 0.9; edge.material.color.set(c);
+      lay(time, a.p, a.n, r * 2 * (1 + 1.6 * (1 - k)), 0.003 + on); time.material.opacity = 0.35 + 0.6 * k; time.material.color.set(c);
     }
     for (; used < aims.length; used++) aims[used].dark.visible = aims[used].edge.visible = aims[used].time.visible = false;
   }

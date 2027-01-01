@@ -1,9 +1,10 @@
-import { Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import { CEILING, ROOM } from '../../office/layout.js';
 import { MAX_CONTACTS } from './world.js';
 import { GRAVITY, Line, beat, findAnchor, tire } from './aerial.js';
 import { MOST } from './bodies.js';
 import { PLAY } from './place.js';
+import { place as somewhere } from './skin.js';
 
 // The roach walks upright like a person. It steps over what is lower than its knees, it goes down on all fours under what
 // ends above the floor (most partitions), it climbs what is higher once it is
@@ -11,6 +12,8 @@ import { PLAY } from './place.js';
 // Its feet are a ball of 7.5 mm, and two more above it are its body. They are only ever moved as far as they are free to go
 // (cast), so it cannot get through anything. `centre` is the ball of the feet, `hold` the direction in which the surface faces, `position` and `normal` are what is
 // shown. Directions are those of the view (`look`), which is always level: towards a wall is up, away from it down.
+// On a person it is not the ball that counts but a place on their skin (skin.js), which goes where the body goes; it walks
+// from one such place to the next, until it jumps off, gets down to the floor or is scraped off.
 // In the air the ball is swept along its velocity; a line, the wings (aerial.js) or a kick change that velocity.
 export const PACE = { walk: 0.26, run: 0.52, dash: 1.15 }; // m/s
 const SKIN = 1e-4; // m kept free around the balls
@@ -53,9 +56,15 @@ const HANG = 0.87; // rad: how far it leans towards the line
 const AIR_TURN = 0.1; // s in which the posture changes in the air
 const SKY = [[0, 1, 0], [0.5, 0.87, 0], [-0.5, 0.87, 0], [0, 0.87, 0.5], [0, 0.87, -0.5]]; // where it looks for cover,
 const COVER = 0.9; // m high
+const SHUN = 0.4; // s after which it gets hold of a person again
+const BELOW = -0.6; // it does not walk to where a body faces down more than this,
+const HOLDS = -0.7; // and gets no hold there
+const STEEP = [0.5, 0.66]; // below the first a body is a wall, above the second it is ground
+const BEND = 4; // rad/s at which it goes round a limb at most, or the view could not follow
+const CARRIED = 2.5; // m/s it keeps at most of the speed of who it was on
 const UP = new Vector3(0, 1, 0), DOWN = new Vector3(0, -1, 0);
 
-const a = new Vector3(), b = new Vector3(), q = new Vector3(), d = new Vector3(), next = new Vector3(), met = new Vector3(), axis = new Vector3(), aim = new Vector3(), side = new Vector3(), rise = new Vector3(), from = new Vector3(), spare = new Vector3(), was = new Vector3(), part = new Vector3();
+const a = new Vector3(), b = new Vector3(), q = new Vector3(), d = new Vector3(), next = new Vector3(), met = new Vector3(), axis = new Vector3(), aim = new Vector3(), side = new Vector3(), rise = new Vector3(), from = new Vector3(), spare = new Vector3(), was = new Vector3(), part = new Vector3(), Q = new Quaternion();
 const clamp = (v, low, high) => Math.min(Math.max(v, low), high);
 const flatten = (v, normal) => v.addScaledVector(normal, -v.dot(normal)).normalize();
 const level = (v, out) => out.set(v.x, 0, v.z).normalize();
@@ -101,6 +110,15 @@ export class Crawler {
     this.facing = new Vector3();
     this.firm = false;
 
+    this.host = null; // the person it is on,
+    this.seat = somewhere(); // and where
+    this.other = somewhere();
+    this.turned = new Quaternion(); // the limb, when it was last looked at
+    this.drift = new Vector3(); // m/s at which it is carried
+    this.round = 0; // the side on which it goes round a limb
+    this.scraped = false; // off the body by something, in this step
+    this.shun = 0; // s until it gets hold of somebody again
+
     this.line = null;
     this.target = null; // where a line would stick, after seek()
     this.aimed = {};
@@ -137,7 +155,9 @@ export class Crawler {
     this.centre.copy(position).addScaledVector(this.hold, this.radius + SKIN);
     this.velocity.set(0, 0, 0);
     this.slack.set(0, 0, 0);
-    this.line = null;
+    this.line = this.host = null;
+    this.drift.set(0, 0, 0);
+    this.shun = 0;
     this.flying = this.sunk = this.perched = this.walking = this.thin = this.low = false;
     this.wedged = this.delay = this.spent = this.turning = this.against = this.loose = 0;
     this.kicking = -1;
@@ -177,6 +197,7 @@ export class Crawler {
     if (this.grounded && jump) this.leap();
     if (kick) this.kick();
     const time = Math.min(dt, 0.1);
+    this.shun -= time;
     if (this.thin) this.thin = !this.roomy();
     for (let left = time; left > 1e-6;) {
       const h = Math.min(left, 1 / 120);
@@ -185,8 +206,11 @@ export class Crawler {
         if (this.pace < 1e-3) this.pace = 0;
         this.wings = tire(this.wings, h, 'rest');
         from.copy(this.centre);
-        this.unstick();
-        if (this.climbing) this.climb(h); else this.walk(h);
+        if (this.host) this.crawl(h);
+        else {
+          this.unstick();
+          if (this.climbing) this.climb(h); else this.walk(h);
+        }
         path += from.distanceTo(this.centre);
         this.stand(h);
       } else {
@@ -235,6 +259,7 @@ export class Crawler {
     fence(CEILING + 0.05 - p.y, 0, -1, 0);
     fence(p.z - (p.x < -0.3 ? ROOM.annexWindow : ROOM.window) + 0.2, 0, 0, 1);
     fence(ROOM.door + 0.001 - this.radius - p.z, 0, 0, -1);
+    this.fenced = n;
     this.all = this.bodies && !this.sunk ? this.bodies.touch(p, radius, out, n, this.grounded) : n;
   }
 
@@ -429,6 +454,10 @@ export class Crawler {
     if (this.low) this.thin = true; // until there is room for more
     this.grounded = this.climbing = this.perched = this.low = false;
     this.against = 0;
+    if (!this.host) return;
+    this.velocity.addScaledVector(this.drift, Math.min(1, CARRIED / (this.drift.length() || 1)));
+    this.host = null;
+    this.shun = SHUN;
   }
 
   climb(h) {
@@ -535,6 +564,116 @@ export class Crawler {
     this.climbing = true;
     return false;
   }
+
+  // ---------------- on somebody ----------------
+
+  // Gets hold of this person, who is in the way
+  board(person) {
+    const { centre, velocity, seat, slack } = this;
+    if (!person.surface.settle(centre, null, seat) || seat.normal.y < HOLDS) return false;
+    next.copy(seat.spot).addScaledVector(seat.normal, this.radius + SKIN);
+    const far = b.subVectors(next, centre).length();
+    if (far > 1e-5 && this.ray(centre, b.divideScalar(far), far)) return false;
+    slack.add(centre).sub(next);
+    centre.copy(next);
+    this.pace = clamp(velocity.y, 0, PACE.run);
+    velocity.set(0, 0, 0);
+    this.host = person;
+    this.line = null;
+    this.flying = this.sunk = this.perched = this.thin = this.low = false;
+    this.kicking = -1;
+    this.delay = this.spent = this.wedged = this.against = 0;
+    this.grounded = true;
+    person.surface.turn(seat.limb, this.turned);
+    this.cling(seat.normal);
+    flatten(this.way.copy(this.climbing ? UP : this.forward), this.hold);
+    return true;
+  }
+
+  cling(normal) {
+    this.hold.copy(normal);
+    this.climbing = normal.y < STEEP[this.climbing ? 1 : 0];
+  }
+
+  // Where the body is steep, ahead is up, whatever the view: it follows round the limb. On top it is the way one looks
+  crawl(h) {
+    const { centre, host, hold, way, seat, other, look } = this;
+    let length = this.pace * h;
+    if (length < 1e-6) return;
+    if (this.walking) {
+      if (this.climbing) level(hold, way).negate().applyAxisAngle(UP, this.heading); else way.copy(this.steer).normalize();
+      way.applyQuaternion(Q.setFromUnitVectors(UP, hold));
+    } else flatten(way, hold);
+    const free = (homeward = false) => {
+      if (!host.surface.settle(d.copy(seat.spot).addScaledVector(way, length), seat.limb, other)) return false;
+      const { y } = other.normal;
+      if (y < BELOW && y < hold.y) return false;
+      // Not over the top and down where it could not be seen any more
+      return homeward || y > STEEP[1] || y > hold.y || other.limb !== seat.limb || other.normal.dot(look) < 0.35;
+    };
+    if (free()) this.round = 0;
+    else {
+      // Ahead is a shoe's other side, the hollow of a knee, the underside of a thigh: on towards the body, or else round
+      // the limb until the way up is open
+      if (!this.walking || Math.abs(this.heading) > 1 || /trunk|head/.test(seat.limb.kind)) return;
+      const round = (sign) => { this.round = sign; flatten(way.copy(UP), hold).applyAxisAngle(hold, sign * 1.45); return free(); };
+      host.surface.home(seat.limb, seat.spot, way);
+      const level = seat.limb.kind !== 'neck' && Math.abs(way.dot(hold)) < 0.95;
+      if (hold.y > STEEP[0]) this.round = 0;
+      if (this.round || !level || !(flatten(way, hold), free(true))) {
+        if (hold.y > STEEP[0]) return;
+        const first = this.round || (side.crossVectors(hold, UP).dot(look) < 0 ? 1 : -1);
+        if (!round(first) && !round(-first)) return;
+      }
+    }
+    const bend = other.normal.angleTo(hold);
+    if (other.limb === seat.limb && bend > BEND * h) {
+      length *= (BEND * h) / bend;
+      if (!free(true)) return;
+    }
+    next.copy(other.spot).addScaledVector(other.normal, this.radius + SKIN);
+    const far = b.subVectors(next, centre).length();
+    if (far < 1e-7) return;
+    if (this.ray(centre, b.divideScalar(far), far + this.radius)) {
+      // Down to the floor, or over to a table
+      if (this.hit.ny > STAND) this.alight();
+      return;
+    }
+    centre.copy(next);
+    if (other.limb !== seat.limb) host.surface.turn(other.limb, this.turned);
+    [this.seat, this.other] = [other, seat];
+    this.cling(other.normal);
+  }
+
+  alight() {
+    this.host = null;
+    this.shun = SHUN;
+    this.rise();
+  }
+
+  // To be called when the person has moved: goes along, and comes off where there is no room for it
+  carried(dt) {
+    const { host, centre, seat, drift } = this;
+    this.scraped = false;
+    if (!host) { drift.set(0, 0, 0); return; }
+    host.surface.place(seat);
+    next.copy(seat.spot).addScaledVector(seat.normal, this.radius + SKIN);
+    const far = b.subVectors(next, centre).length();
+    drift.lerp(a.copy(b).divideScalar(Math.max(dt, 1e-3)), 1 - Math.exp(-dt / 0.06));
+    if (far > 1e-5 && this.ray(centre, b.divideScalar(far), far)) {
+      this.scraped = true;
+      this.leave(a.set(0, 0, 0));
+      return;
+    }
+    centre.copy(next);
+    Q.copy(this.turned).conjugate().premultiply(host.surface.turn(seat.limb, this.turned));
+    for (const v of [this.normal, this.forward, this.way, this.slack]) v.applyQuaternion(Q);
+    this.cling(seat.normal);
+    this.show();
+  }
+
+  // Thrown off: away from the body
+  shed(out = 0.7, up = 0.7) { if (this.host) this.leave(level(this.hold, a).multiplyScalar(out).addScaledVector(UP, up)); }
 
   // ---------------- posture ----------------
 
@@ -712,6 +851,7 @@ export class Crawler {
             this.land(n);
             return false;
           }
+          if (i >= this.fenced && !(line && (closing < GRAZE || line.age < SLIP)) && this.clutches(n, closing * speed, this.bodies.met[i - this.fenced])) return false;
           way.copy(velocity).normalize(); // `next` has been used
           if (this.kicking > KICK.aim) {
             this.recoil();
@@ -736,6 +876,12 @@ export class Crawler {
     if (n.y > WALL) return true;
     if (n.y < -WALL || this.loose > 0) return false;
     return (impact > GRAB || this.steer.dot(level(n, a)) < -0.3) && this.climbable(n) && this.hang(n);
+  }
+
+  // A person, in the same way; not when it is there to kick them
+  clutches(n, impact, person) {
+    if (!person || this.shun > 0 || this.kicking >= 0 || this.delay > 0 || n.y < HOLDS) return false;
+    return (n.y > WALL || impact > GRAB || this.steer.dot(level(n, a)) < -0.3) && this.board(person);
   }
 
   // Upright in the air, or leaning towards the line
