@@ -43,7 +43,7 @@ try {
 scene.add(rider.object); for (const o of rider.body.children) o.castShadow = o.receiveShadow = false; rider.body.traverse((o) => { if (o.isMesh && !o.material.transparent) o.renderOrder = 2; }); // on top of the great light
 
 const input = createInput(renderer.domElement), hud = createHud(nav), fx = createFx(scene, world, things, den), sound = createSound(), hero = new Crawler(world), eyes = new ChaseCamera(world), { camera } = eyes, bodies = new Bodies();
-hero.bodies = eyes.bodies = bodies;
+hero.bodies = eyes.bodies = bodies; eyes.auto = matchMedia('(pointer: coarse)').matches; // a mouse says where to look
 addEventListener('pointerdown', () => sound.wake()); addEventListener('keydown', () => sound.wake());
 
 // ---------------- rounds ----------------
@@ -80,8 +80,8 @@ const tell = (key, t, kind, secs) => { if (game.told.has(key)) return; game.told
 const UP = V(0, 1, 0), touch = matchMedia('(pointer: coarse)').matches, BEST = 'roach-chase-best';
 const best = () => { try { return Number(localStorage.getItem(BEST)) || 0; } catch { return 0; } }, keep = (n) => { try { localStorage.setItem(BEST, n); } catch { /* private window */ } };
 const CONTROLS = touch
-  ? [['左邊拖曳', '走路；往外拉更遠是衝刺，會有聲音'], ['右邊拖曳', '轉視角'], ['跳', '按住會飛'], ['線', '按住射出網路線，往上盪'], ['踢', '踢飛拖鞋，但星星會增加'], ['裝死', '按住；沒人看著時才有用'], ['太陽拳', `閃瞎所有人 ${SUN.blind} 秒，充滿才能再放`]]
-  : [['WASD', '走路；加 Shift 衝刺，會有聲音'], ['滑鼠', '轉視角'], ['左鍵或 F', '按住射出網路線，往上盪'], ['空白鍵', '跳，按住會飛'], ['右鍵或 K', '踢飛拖鞋，但星星會增加'], ['C', '按住裝死；沒人看著時才有用'], ['Q', `太陽拳：閃瞎所有人 ${SUN.blind} 秒，充滿才能再放`]];
+  ? [['左邊拖曳', '走路，矮縫會自己鑽；往外拉更遠是衝刺，會有聲音'], ['右邊拖曳', '轉視角'], ['跳', '按住會飛；跳向隔板會往上爬'], ['線', '按住射出網路線，往上盪'], ['踢', '踢飛拖鞋，但星星會增加'], ['裝死', '按住；沒人看著時才有用'], ['太陽拳', `閃瞎所有人 ${SUN.blind} 秒，充滿才能再放`]]
+  : [['WASD', '走路，矮縫會自己鑽；加 Shift 衝刺，會有聲音'], ['滑鼠', '轉視角'], ['左鍵或 F', '按住射出網路線，往上盪'], ['空白鍵', '跳，按住會飛；跳向隔板會往上爬'], ['右鍵或 K', '踢飛拖鞋，但星星會增加'], ['C', '按住裝死；沒人看著時才有用'], ['Q', `太陽拳：閃瞎所有人 ${SUN.blind} 秒，充滿才能再放`]];
 const KEYS = 'WASD 走　Shift 衝刺　左鍵 射線　空白鍵 跳、飛　右鍵 踢　C 裝死　Q 太陽拳　Esc 暫停', GUIDE = `<dl>${CONTROLS.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
 function title() {
   game.mode = 'title'; hud.show(false); setup(1); put(NEST.x, 2.05, 1.9);
@@ -177,7 +177,7 @@ function move(dt, c, meal) {
   if (hero.line !== aloft.line) { if (hero.line) sound.shoot(); else sound.reel(); aloft.line = hero.line; }
   if (hero.grounded && !was && aloft.time > 0.2) sound.land(clamp(-fall / 4, 0.15, 1));
   aloft.time = hero.grounded ? 0 : aloft.time + dt;
-  state = { on: hero.on, speed: hero.grounded ? hero.speed : hero.line ? 0 : Math.hypot(hero.velocity.x, hero.velocity.z), turn: hero.turning, rise: hero.grounded ? 0 : hero.velocity.y, fly: hero.flying, kick: hero.kicking >= 0, eat: !!meal && hero.grounded, line: hero.line?.pivot ?? null };
+  state = { on: hero.prone ? 'wall' : hero.on, speed: hero.grounded ? hero.speed : hero.line ? 0 : Math.hypot(hero.velocity.x, hero.velocity.z), turn: hero.turning, rise: hero.grounded ? 0 : hero.velocity.y, fly: hero.flying, kick: hero.kicking >= 0, eat: !!meal && hero.grounded, line: hero.line?.pivot ?? null };
 }
 const act = (c) => ({ jump: c.jump, fly: c.fly, line: c.line, kick: c.kick, aim: c.kick || hero.kicking >= 0 || hero.delay > 0 ? target() : null, tilt: eyes.pitch });
 // Food does not wait for ever, and what is gone turns up elsewhere
@@ -214,8 +214,9 @@ function play(dt, c) {
     const was = meal.left; meal.left -= dt / 1.5; if (Math.floor(was * 6) !== Math.floor(meal.left * 6)) { sound.bite(); fx.burst(V(meal.x, meal.y + 0.01, meal.z), hero.normal, 0xd9964a, 3, 0.35); }
     if (meal.left <= 0) { const { bonus: k, healed } = chase.eat(), n = Math.round(100 * k); game.points += n; game.eaten++; sound.done(); hud.say(`+${n}${k > 1 ? `（通緝中 ×${k}）` : ''}${healed >= 0.5 ? `　補血 +${Math.round(healed)}` : ''}`, 'good', 1.5); if (game.eaten === game.need) game.full = 1.4; }
   } else if (hero.grounded && meals.some((f) => f.left > 0 && p.y > f.y - 0.015 && p.distanceTo(f) < 0.1)) tell('eat', touch ? '放開搖桿就會開始吃' : '停下來就會開始吃', '', 2.4);
+  if (hero.prone) tell('under', '自動趴低鑽過去；想往上爬就跳向隔板', '', 3);
   if (chase.bright && chase.wanted.stars > 1 && chase.wanted.state === 'hunted' && game.time - game.starred > 2) tell('sun', touch ? '甩不掉？按「太陽拳」閃瞎所有人' : '甩不掉？按 Q 放太陽拳，閃瞎所有人', 'good', 3);
-  if (hero.grounded && meals.some((f) => f.left > 0 && f.y > p.y + 0.3 && Math.hypot(f.x - p.x, f.z - p.z) < 0.9)) tell('above', touch ? '食物在桌上：頂著隔板往前走會爬上去，或按住「跳」飛上去' : '食物在桌上：頂著隔板往前走會爬上去，或按住空白鍵飛上去', '', 4);
+  if (hero.grounded && meals.some((f) => f.left > 0 && f.y > p.y + 0.3 && Math.hypot(f.x - p.x, f.z - p.z) < 0.9)) tell('above', touch ? '食物在桌上：跳向隔板就會往上爬，或按住「跳」飛上去' : '食物在桌上：跳向隔板就會往上爬，或按住空白鍵飛上去', '', 4);
   for (const e of chase.step(dt, info(lie))) react(e);
   if (astray(p)) put(NEST.x, NEST.z + 0.2, Math.PI);
   const inside = inDen(p); if (inside && chase.wanted.state !== 'calm') tell('den', '躲在家裡，沒人看得到你', 'good', 2.4);
@@ -228,7 +229,7 @@ const open = () => game.eaten >= game.need && chase.wanted.state === 'calm';
 const ndc = V(), palm = V(), way = V(), X = V(), M = new THREE.Matrix4(), face = new THREE.Quaternion();
 function follow(dt, now) {
   if (game.mode === 'title') eyes.update(dt, hero, { orbit: Math.PI - 0.4 + 0.35 * Math.sin(now / 4000), pitch: 0.06, distance: 0.24 }); // its face, with the aisle behind it
-  else if (ray >= 0) { const k = smoothstep(ray, 0, 0.3) * (1 - smoothstep(ray, RAY.go, RAY.go + RAY.hold)); eyes.update(dt, hero, { distance: 0.3 - 0.17 * k, pitch: eyes.pitch + (0.06 - eyes.pitch) * k }); }
+  else if (ray >= 0) { const k = smoothstep(ray, 0, 0.3) * (1 - smoothstep(ray, RAY.go, RAY.go + RAY.hold)); eyes.update(dt, hero, { cup: true, distance: 0.3 - 0.17 * k, pitch: eyes.pitch + (0.06 - eyes.pitch) * k }); }
   else eyes.update(dt, hero, { cup: !!(chase.cup ?? chase.glue) });
   camera.getWorldDirection(way); if (Math.hypot(way.x, way.z) > 0.25) view.yaw = Math.atan2(-way.x, -way.z);
   if (Math.hypot(hero.forward.x, hero.forward.z) > 0.25) view.hero = Math.atan2(hero.forward.x, hero.forward.z);
@@ -245,7 +246,8 @@ function draw(dt, lie, now) {
     rider.object.position.addScaledVector(hold, off * (0.016 + 0.04 * Math.max(0, -hold.y))).addScaledVector(UP, off * -0.027 * (1 - Math.abs(hold.y)));
   }
   if (rattle) { const s = rattle * 0.006; rider.object.position.x += Math.sin(t * 60) * s; rider.object.position.z += Math.cos(t * 47) * s; }
-  rider.update(dt, { ...state, dead: lie, hit: chase.stun > 0 || !!chase.over, speed: cup ? 0 : chase.glue ? 0.5 * rattle : state.speed, ...(posing ? { on: hero.on === 'floor' ? 'floor' : 'air', speed: 0, turn: 0, rise: 0, kick: false, line: null, look: [0, 0], sun: ray < RAY.gather ? 'sunGather' : 'sun', glow: smoothstep(ray, 0.1, RAY.go) } : null) });
+  rider.update(dt, { ...state, dead: lie, hit: chase.stun > 0 || !!chase.over, speed: cup ? 0 : chase.glue ? 0.5 * rattle : state.speed, ...(posing ? { on: hero.prone ? 'wall' : hero.on === 'floor' ? 'floor' : 'air', speed: 0, turn: 0, rise: 0, kick: false, line: null, look: [0, 0], sun: hero.prone ? null : ray < RAY.gather ? 'sunGather' : 'sun', glow: smoothstep(ray, 0.1, RAY.go) } : null) });
+  rider.fade.value = posing ? 1 : smoothstep(rider.bones.head.getWorldPosition(palm).distanceTo(camera.position), 0.014, 0.034); // not in the way of the view
   const bright = Math.exp(-3.2 * after); renderer.toneMappingExposure = after < 2 ? 1 + (gentle ? 0.4 : 2.4) * bright : 1; hud.glare(posing * (freeze ? 0.6 : 0), after < 1.2 ? (gentle ? 0.45 : 1) * (1 - smoothstep(after, 0.1, 1.1)) : 0);
   rider.bones.head.getWorldPosition(palm); fx.flare(palm, freeze ? clamp((ray - 0.25) / (RAY.go - 0.25), 0, 1) : after < 0.7 ? 1 : 0, after < 0.7 ? after / 0.7 : 0, t, camera);
   rider.object.visible = !(chase.safe > 0 && chase.stun <= 0 && !cup && Math.sin(t * 38) > 0.35);

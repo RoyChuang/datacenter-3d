@@ -5,7 +5,8 @@ import { GRAVITY, Line, beat, findAnchor, tire } from './aerial.js';
 import { MOST } from './bodies.js';
 import { PLAY } from './place.js';
 
-// The roach walks upright like a person. It steps over what is lower than its knees, it climbs what is higher once it is
+// The roach walks upright like a person. It steps over what is lower than its knees, it goes down on all fours under what
+// ends above the floor (most partitions), it climbs what is higher once it is
 // pushed against it, it stands up again at the top, and where the ground ends it falls. Nothing holds it from below.
 // Its feet are a ball of 7.5 mm, and two more above it are its body. They are only ever moved as far as they are free to go
 // (cast), so it cannot get through anything. `centre` is the ball of the feet, `hold` the direction in which the surface faces, `position` and `normal` are what is
@@ -15,6 +16,10 @@ export const PACE = { walk: 0.26, run: 0.52, dash: 1.15 }; // m/s
 const SKIN = 1e-4; // m kept free around the balls
 const BODY = [0.018, 0.036]; // m from the feet, above them,
 const HEAD = 0.024;
+const LOW = 0.006; // the same on all fours: 2.1 cm in all, most partitions end 3.7 cm above the floor
+const UNDER = 0.02; // m that have to be free ahead for that
+const GET_UP = 0.12; // s with room above before it stands up again
+const LOOKS_UP = -0.1; // rad: who looks up at a wall wants to climb it
 const BACK = 0.012; // and off the wall when it climbs, the head further up
 const STEP = [0.03, 0.015]; // m that it gets over without climbing: on the ground, on a wall
 const CARRIES = 0.35; // ground has to face up at least this much,
@@ -70,6 +75,8 @@ export class Crawler {
     this.grounded = false;
     this.climbing = false; // on a wall
     this.thin = false; // it squeezes through somewhere: only the feet count
+    this.low = false; // on all fours, under something
+    this.room = 0; // s for which it could have stood up
 
     this.centre = new Vector3(); // of the ball
     this.hold = new Vector3(0, 1, 0);
@@ -131,7 +138,7 @@ export class Crawler {
     this.velocity.set(0, 0, 0);
     this.slack.set(0, 0, 0);
     this.line = null;
-    this.flying = this.sunk = this.perched = this.walking = this.thin = false;
+    this.flying = this.sunk = this.perched = this.walking = this.thin = this.low = false;
     this.wedged = this.delay = this.spent = this.turning = this.against = this.loose = 0;
     this.kicking = -1;
     this.wings = 1;
@@ -142,6 +149,9 @@ export class Crawler {
     if (this.grounded) this.centre.addScaledVector(a, way);
     this.show();
   }
+
+  // What is shown is on all fours
+  get prone() { return this.grounded && !this.climbing && (this.low || this.thin); }
 
   turn(angle) { this.look.applyAxisAngle(UP, angle); }
 
@@ -154,6 +164,13 @@ export class Crawler {
     if (wish > 0) this.heading = Math.atan2(-across, along);
     this.steer.copy(this.look).applyAxisAngle(UP, this.heading).multiplyScalar(wish);
     let path = 0;
+    this.up = tilt !== undefined && tilt < LOOKS_UP;
+    if (this.low) {
+      const free = this.roomy();
+      if (!free) jump = kick = false;
+      this.room = free ? this.room + dt : 0;
+      if (this.room > GET_UP || (free && jump)) this.low = false;
+    }
     this.missed = line && !this.pulling && !this.shoot(tilt);
     if (!line && this.line) this.letGo();
     this.pulling = line;
@@ -197,7 +214,7 @@ export class Crawler {
   sense(p, radius) {
     const { contacts: out, more, hold, world } = this;
     let n = this.solid = world.touch(p.x, p.y, p.z, radius, out);
-    if (!this.thin) for (const far of BODY) {
+    if (!this.thin) for (const far of this.low && !this.climbing ? [LOW] : BODY) {
       if (!this.climbing) part.set(0, far, 0);
       else if (far === BODY[0]) part.copy(hold).multiplyScalar(BACK);
       else part.addScaledVector(flatten(spare.copy(UP), hold), HEAD);
@@ -226,9 +243,10 @@ export class Crawler {
 
   // Is there room for the body again?
   roomy() {
-    const need = this.radius + (this.grounded ? -1e-3 : 4e-3);
-    this.thin = false;
+    const need = this.radius + (this.grounded ? -1e-3 : 4e-3), { low } = this;
+    this.thin = this.low = false;
     this.sense(this.centre, need);
+    this.low = low;
     for (let i = this.solid; i < this.upper; i++) if (this.contacts[i * 7] < need) return false;
     return !this.ray(this.centre, this.climbing ? this.hold : UP, this.climbing ? BACK : BODY[1]);
   }
@@ -344,7 +362,10 @@ export class Crawler {
     const { centre, way, slack } = this, length = this.pace * h;
     if (this.walking) way.copy(this.steer).normalize();
     this.blocked = false;
-    if (length > 1e-6) this.go(way, UP, length, STEP[0]);
+    if (length > 1e-6) {
+      this.go(way, UP, length, STEP[0]);
+      if (this.walking && !this.low && !this.thin && !this.up && spare.subVectors(centre, from).dot(way) < length * 0.5 && this.duck(way)) this.blocked = false;
+    }
     if (this.walking && this.blocked && this.climbable(this.barrier)) {
       if ((this.against += h) > AGAINST && this.hang(this.barrier)) return;
     } else this.against = 0;
@@ -357,6 +378,13 @@ export class Crawler {
     }
     // Here the ground ends
     this.leave(this.velocity.copy(way).multiplyScalar(this.pace));
+  }
+
+  // Down on all fours, if that is enough to get on
+  duck(way) {
+    this.low = true;
+    this.room = 0;
+    return this.low = this.cast(this.centre, way, UNDER) > UNDER - 1e-6;
   }
 
   // On to a wall that faces this way, with the feet at the height at which it begins (partitions end above the floor)
@@ -376,7 +404,7 @@ export class Crawler {
       this.lean();
       this.grounded = this.climbing = true;
       this.against = 0;
-      this.perched = false;
+      this.perched = this.low = false;
       flatten(way.copy(UP), hold);
       return true;
     }
@@ -398,7 +426,8 @@ export class Crawler {
 
   leave(velocity) {
     this.velocity.copy(velocity);
-    this.grounded = this.climbing = this.perched = false;
+    if (this.low) this.thin = true; // until there is room for more
+    this.grounded = this.climbing = this.perched = this.low = false;
     this.against = 0;
   }
 

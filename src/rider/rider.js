@@ -49,7 +49,7 @@ export class Rider {
   constructor(model, mats, height) {
     this.object = new THREE.Group();
     this.object.scale.setScalar(height / D.height);
-    this.materials = mats;
+    this.materials = mats; this.fade = mats.fade; // .value 0..1: how solid it is, for a camera right behind it
     this.body = new THREE.Group(); // turns in somersaults and on the line, without the game's object noticing
     this.object.add(this.body);
     this.bones = {};

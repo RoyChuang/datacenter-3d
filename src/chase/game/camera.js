@@ -2,18 +2,22 @@ import * as THREE from 'three';
 
 // Follows right behind the roach and always stays level, also where the roach climbs. Speed in the air pulls the camera
 // back and widens the view.
+// Where it looks is up to the player alone. What stands behind only brings it closer, or a little to the side, and right
+// behind the roach it looks over the head.
 const DISTANCE = { open: 0.3, hidden: 0.22, cup: 0.42 }; // m
-const PITCH = [-0.12, 1.25];
-const LOOK_UP = -0.65; // rad, in the air and on walls
-const OFF_WALL = 1.15; // rad between the view and a wall that it climbs, at most
+const PITCH = [-0.12, 1.25]; // rad round the roach: on the ground it cannot get below it
+const LOOK_UP = -0.65; // rad, in the air and on walls. On the ground the view goes as far up, but the camera stays
+const OVER = [0.034, 0.05, 0.16]; // m above the chest when it is as close as the second, none from the third on
+const OFF_WALL = 1.3; // rad between the view and a wall that it climbs, at most
 const FAST = 4.5; // m/s
 const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const FOV = 56;
+const SLIPS = [[0, 0.17], [0.17, 0], [-0.17, 0], [0, -0.17], [0, 0.35], [0.35, 0], [-0.35, 0], [0, -0.35]]; // rad round the roach, and up
 const CLEAR = 0.007; // kept free behind the camera
-const AHEAD = [0.06, 0.13, 0.2]; // s: the camera comes closer before the roach is under an edge, not at once
-const FREE = 0.9; // s without turning after which the view follows the way it goes
+const AHEAD = [0.06, 0.13, 0.2]; // s: the camera comes closer before the roach is under an edge, or the view behind one, not at once
+const FREE = 1.5; // s without turning after which the view follows the way it goes, on a touch screen
 const ROUND = [0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1, 2.8, -2.8];
-const RISE = [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2]; // rad: looks down more steeply where there is no room behind, or up, off the ground
+const RISE = [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2]; // rad, under a cup: looks down more steeply where there is no room behind
 
 export class ChaseCamera {
   constructor(world) {
@@ -30,6 +34,10 @@ export class ChaseCamera {
     this.distance = DISTANCE.open;
     this.shake = 0;
     this.idle = 0; // s since the last turn by hand
+    this.auto = true; // the view may turn by itself
+    this.spin = this.nod = 0; // rad/s by hand, eased
+    this.slip = [0, 0]; this.chosen = null; // where it stands for want of room: one of SLIPS, eased
+    this.stand = this.height; // m from the feet to the point looked at, less under something low
     this.cup = false;
     this.round = this.turned = 0; // rad, to the side from which a cup is watched
     this.hit = {};
@@ -47,18 +55,25 @@ export class ChaseCamera {
   // the roach has to turn along
   steer(dt, turn, tilt, { walking, heading, speed, climbing, hold, look, way }) {
     this.idle = turn || tilt ? 0 : this.idle + dt;
-    if (this.idle > FREE && walking && speed > 0.1) {
-      if (climbing) { if (Math.abs(way.y) > 0.7) turn += Math.atan2(look.x * hold.z - look.z * hold.x, -look.x * hold.x - look.z * hold.z) * (1 - Math.exp(-2 * dt)); }
+    const ease = 1 - Math.exp(-14 * dt); this.spin += (THREE.MathUtils.clamp(turn / dt, -7, 7) - this.spin) * ease; this.nod += (THREE.MathUtils.clamp(tilt / dt, -4, 4) - this.nod) * ease;
+    if (turn) {
+      // From what is seen, and no further than can be seen: or a turn back would have to make up for it first
+      turn += this.aside; this.aside = 0;
+      if (climbing) { const off = angle(look, hold), most = Math.max(OFF_WALL, Math.abs(off)); turn = off - THREE.MathUtils.clamp(off - turn, -most, most); }
+    }
+    if (this.auto && this.idle > FREE && walking && speed > 0.1) {
+      if (climbing) { if (Math.abs(way.y) > 0.7) turn += angle(look, hold) * (1 - Math.exp(-2 * dt)); }
       else if (Math.abs(heading) < 2.5) turn += heading * (1 - Math.exp(-1.2 * dt));
     }
-    this.pitch = THREE.MathUtils.clamp(this.pitch + tilt, LOOK_UP * this.free + PITCH[0] * (1 - this.free), PITCH[1]);
+    this.pitch = THREE.MathUtils.clamp(this.pitch + tilt, LOOK_UP, PITCH[1]);
     return turn;
   }
 
   snap(crawler) {
     this.focus.copy(crawler.position);
     this.distance = DISTANCE.open;
-    this.rise = this.aside = this.air = this.rush = this.free = 0;
+    this.rise = this.aside = this.air = this.rush = this.free = this.spin = this.nod = 0;
+    this.stand = this.height; this.slip = [0, 0];
     this.update(0, crawler);
   }
 
@@ -79,7 +94,7 @@ export class ChaseCamera {
     // On a wall it keeps to the free side
     let aside = 0;
     if (climbing) {
-      const { hold } = crawler, off = Math.atan2(look.x * hold.z - look.z * hold.x, -look.x * hold.x - look.z * hold.z);
+      const off = angle(look, crawler.hold);
       aside = off - THREE.MathUtils.clamp(off, -OFF_WALL, OFF_WALL);
     }
     this.aside += (aside - this.aside) * (dt ? 1 - Math.exp(-dt * 7) : 1);
@@ -88,7 +103,9 @@ export class ChaseCamera {
     // It looks at the chest: above the feet, or on a wall in front of it
     const from = FROM.copy(this.focus).addScaledVector(normal, 0.003);
     const roof = this.cast(from, UP.copy(normal).multiplyScalar(this.height).addScaledVector(Y, 0.01).normalize(), this.height + CLEAR);
-    from.addScaledVector(UP, Math.max(0.001, roof - CLEAR));
+    const stand = Math.max(0.001, roof - CLEAR);
+    this.stand = Math.min(stand, THREE.MathUtils.lerp(this.stand, stand, dt ? 1 - Math.exp(-dt * 9) : 1));
+    from.addScaledVector(UP, this.stand);
     const behind = (angle) => BACK.copy(look).multiplyScalar(-Math.cos(angle)).addScaledVector(up, Math.sin(angle));
     // Whoever holds the cup down is in the way: it is watched from where there is room
     if (!cup) this.round = 0;
@@ -106,14 +123,23 @@ export class ChaseCamera {
     this.turned += (this.round - this.turned) * (dt ? 1 - Math.exp(-dt * 6) : 1);
     if (orbit || Math.abs(this.turned) > 0.001) look.applyAxisAngle(up, orbit + this.turned);
     let [rise, room] = [0, 0];
-    for (const extra of RISE) {
-      if (pitch + extra > PITCH[1] + 0.1 || pitch + extra < (grounded && !climbing ? PITCH[0] : LOOK_UP - 0.2)) continue;
+    for (const extra of cup ? RISE : []) {
+      if (pitch + extra > PITCH[1] + 0.1 || pitch + extra < PITCH[0]) continue;
       const t = this.cast(from, behind(pitch + extra), distance + CLEAR);
       if (t > room * 1.15) [rise, room] = [extra, t];
       if (t > distance * 0.85) break;
     }
     this.rise += (rise - this.rise) * (dt ? 1 - Math.exp(-dt * 5) : 1);
-    const back = behind(pitch + this.rise);
+    // No room: it stands a little to the side or higher, which does not turn the view either
+    let slip = null;
+    if (!cup) {
+      const ahead = WAY.copy(look), space = ([round, lift]) => { look.copy(ahead).applyAxisAngle(up, round); return this.cast(from, behind(pitch + lift), distance + CLEAR); };
+      let best = space([0, 0]);
+      if (best < distance * 0.6) for (const s of SLIPS) { const t = space(s) * (s === this.chosen ? 1.25 : 1); if (t > best * 1.3) [best, slip] = [t, s]; }
+      look.copy(ahead); this.chosen = slip;
+    }
+    for (const i of [0, 1]) this.slip[i] += ((slip?.[i] ?? 0) - this.slip[i]) * (dt ? 1 - Math.exp(-dt * 6) : 1);
+    const tip = pitch + this.rise, low = Math.max(tip, PITCH[0] + (LOOK_UP - PITCH[0]) * this.free), back = behind(low + this.slip[1]).clone().applyAxisAngle(up, this.slip[0]);
     const free = Math.max(0.004, this.cast(from, back, distance + CLEAR) - CLEAR);
     let soon = free;
     if (crawler.speed > 0.05) {
@@ -121,13 +147,23 @@ export class ChaseCamera {
       const clear = this.cast(from, way, crawler.speed * AHEAD.at(-1));
       for (const t of AHEAD) if (crawler.speed * t < clear - CLEAR) soon = Math.min(soon, Math.max(0.03, this.cast(SOON.copy(from).addScaledVector(way, crawler.speed * t), back, distance + CLEAR) - CLEAR));
     }
+    // The same for where the view is turning to
+    if (Math.abs(this.spin) + Math.abs(this.nod) > 0.3) {
+      const ahead = WAY.copy(look);
+      for (const t of AHEAD) { look.copy(ahead).applyAxisAngle(up, this.spin * t); soon = Math.min(soon, Math.max(0.004, this.cast(from, behind(Math.min(PITCH[1], Math.max(low + this.nod * t, PITCH[0]))), distance + CLEAR) - CLEAR)); }
+      look.copy(ahead);
+    }
     this.distance = Math.min(free, THREE.MathUtils.lerp(this.distance, soon, dt ? 1 - Math.exp(-dt * (soon < this.distance ? 12 : 4)) : 1));
 
     const { camera } = this;
-    camera.position.copy(from).addScaledVector(back, this.distance);
+    const over = OVER[0] * (1 - THREE.MathUtils.smoothstep(this.distance, OVER[1], OVER[2]));
+    if (over > 1e-4) from.addScaledVector(up, Math.max(0, this.cast(from, up, over + CLEAR) - CLEAR));
+    camera.position.copy(from).addScaledVector(back, over > 1e-4 ? Math.min(this.distance, Math.max(0.002, this.cast(from, back, this.distance + CLEAR) - CLEAR)) : this.distance);
     this.keepOut(camera);
     camera.up.copy(up);
-    camera.lookAt(from.addScaledVector(look, 0.05 * Math.min(1, this.distance / 0.2)).addScaledVector(up, 0.006));
+    // A little above what is straight ahead, and the same however close it is: whatever moves the camera does not turn it
+    const down = Math.atan2(DISTANCE.open * Math.sin(tip) - 0.006, DISTANCE.open * Math.cos(tip) + 0.05);
+    camera.lookAt(from.copy(camera.position).addScaledVector(look, Math.cos(down)).addScaledVector(up, -Math.sin(down)));
     if (this.shake > 1e-5) {
       if (!calm) camera.position.addScaledVector(up, (Math.random() - 0.5) * this.shake).addScaledVector(look, (Math.random() - 0.5) * this.shake);
       this.shake *= Math.exp(-dt * 11);
@@ -154,6 +190,8 @@ export class ChaseCamera {
   }
 }
 
+// From straight at a wall to the view, to the right
+const angle = (look, hold) => Math.atan2(look.x * hold.z - look.z * hold.x, -look.x * hold.x - look.z * hold.z);
 const [V, UP, LOOK, FROM, BACK, WAY, SOON] = Array.from({ length: 7 }, () => new THREE.Vector3());
 const CONTACTS = new Float64Array(7 * 2000);
 const Y = new THREE.Vector3(0, 1, 0);

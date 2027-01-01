@@ -4,7 +4,7 @@ import * as THREE from 'three';
 export function materials(envMap) {
   const set = (Type, o) => new Type({ envMap, envMapIntensity: 0.6, ...o }), two = { side: THREE.DoubleSide };
   const eyes = hexagons(0xffa408);
-  return {
+  return thin({
     paint: set(THREE.MeshPhysicalMaterial, { vertexColors: true, roughness: 0.34, clearcoat: 0.7, clearcoatRoughness: 0.18, ...two }),
     suit: set(THREE.MeshPhysicalMaterial, { color: 0x0f0d0e, roughness: 0.62, clearcoat: 0.12, clearcoatRoughness: 0.18 }),
     metal: set(THREE.MeshStandardMaterial, { color: 0xd9992f, metalness: 0.85, roughness: 0.28, envMapIntensity: 0.8 }),
@@ -13,7 +13,17 @@ export function materials(envMap) {
     belt: set(THREE.MeshStandardMaterial, { color: 0x2f7bff, emissive: 0x1f6bff, emissiveIntensity: 1.1 }),
     scarf: set(THREE.MeshPhysicalMaterial, { vertexColors: true, roughness: 0.8, sheen: 0.35, sheenColor: new THREE.Color(0xff6a5a), sheenRoughness: 0.5, ...two }),
     wing: set(THREE.MeshPhysicalMaterial, { map: veins(), transparent: true, depthWrite: false, roughness: 0.25, clearcoat: 0.6, ...two }),
+  });
+}
+
+// fade 1: solid, 0: gone. Leaves out more and more dots, so nothing has to be sorted as real transparency would need
+function thin(all) {
+  const fade = { value: 1 };
+  for (const m of Object.values(all)) m.onBeforeCompile = (shader) => {
+    shader.uniforms.fade = fade;
+    shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'uniform float fade;\nvoid main() {\n  if (fade < 0.99 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) >= fade) discard;');
   };
+  return { ...all, fade };
 }
 
 function canvas(w, h, draw) {
