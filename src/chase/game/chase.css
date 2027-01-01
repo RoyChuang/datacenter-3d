@@ -16,8 +16,10 @@ body.hurt::after { animation: hurt 0.6s ease-out; }
 .mark { position: absolute; left: 0; top: 0; }
 .mark svg { position: absolute; width: 36px; height: 36px; margin: -18px; overflow: visible; fill: currentColor; stroke: var(--ink); stroke-width: 5; stroke-linejoin: round; paint-order: stroke; }
 .mark b { position: absolute; min-width: 1.75rem; padding: 0.125rem 0.5rem; border-radius: 1rem; background: rgb(27 19 13 / 0.86); font-size: 0.875rem; font-weight: 900; line-height: 1.5rem; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mark.says b { padding: 0.25rem 0.75rem; background: var(--cream); color: var(--ink); font-size: 1.125rem; }
 .mark.here svg { display: none; }
 .mark.here b::after { content: ''; position: absolute; left: 50%; top: 100%; margin-left: -5px; border: 5px solid transparent; border-bottom: 0; border-top-color: rgb(27 19 13 / 0.86); }
+.mark.says.here b::after { border-top-color: var(--cream); }
 
 /* Leaves the edges free that the arrows keep clear of as well */
 #hud { position: fixed; z-index: 2; left: var(--l); right: var(--r); top: var(--t); bottom: var(--b); pointer-events: none; display: grid; grid-template-columns: 104px 1fr minmax(104px, auto); column-gap: 6px; align-items: start; text-shadow: 0 0 2px rgb(27 19 13 / 0.9), 0 1px 6px rgb(27 19 13 / 0.9); }

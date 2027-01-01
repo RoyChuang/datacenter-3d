@@ -71,17 +71,17 @@ export function createHud(nav) {
     return { node, arrow: node.firstChild, label: node.lastChild, text: '', color: '', w: 0, h: 0, c: 1, s: 0, here: false, shown: false, dx: 0, dy: 0 }; // dx, dy: how far it stands from where it would like to
   }
   // list: [{ p, color, label, alpha, here }], the most important first. p: clip space, z > 1 is behind the camera;
-  // here: the label also shows on a target in the picture
+  // here: the label also shows on a target in the picture; says: it is what somebody calls out
   function arrows(list) {
     const now = performance.now(), ease = 1 - Math.exp((last - now) / 80); last = now;
     if (--due < 0) { due = 5; measure(); } boxes.length = still;
     while (marks.length < list.length) marks.push(addMark());
     marks.forEach((o, i) => { o.shown = i < list.length && put(o, list[i], ease); if (o.node.hidden === o.shown) o.node.hidden = !o.shown; });
   }
-  function put(o, { p, color, label, alpha = 1, here }, ease) {
+  function put(o, { p, color, label, alpha = 1, here, says }, ease) {
     const back = p.z > 1, px = back ? -p.x : p.x, py = back ? -Math.abs(p.y) : p.y, inside = !back && Math.abs(px) < 0.94 && Math.abs(py) < 0.9, x = ((1 + px) * W) / 2, y = ((1 - py) * H) / 2;
     if (inside && !here) { take(x, y, 14, 18); return false; } // has its mark above the head
-    if (o.text !== label || o.color !== color) { o.node.hidden = false; o.text = o.label.textContent = label; o.color = o.node.style.color = color; o.node.style.opacity = alpha; o.w = o.label.offsetWidth / 2; o.h = o.label.offsetHeight / 2; }
+    if (o.text !== label || o.color !== color) { o.node.hidden = false; o.node.classList.toggle('says', !!says); o.text = o.label.textContent = label; o.color = o.node.style.color = color; o.node.style.opacity = alpha; o.w = o.label.offsetWidth / 2; o.h = o.label.offsetHeight / 2; }
     const l = Math.hypot(px * W, py * H) || 1, was = o.here; o.c = (px * W) / l; o.s = (-py * H) / l; o.here = inside;
     if (!find(o, x, y)) { if (!inside) return false; o.here = false; if (!find(o, x, y)) return false; }
     const r = reach(W / 2 - TIP, H / 2 - TIP, o.c, o.s), wx = o.here ? x : W / 2 + o.c * r, wy = o.here ? y : H / 2 + o.s * r, k = o.shown && was === o.here ? ease : 1;

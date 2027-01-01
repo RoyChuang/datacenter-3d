@@ -19,6 +19,7 @@ import { loadPeople, Person } from './person.js';
 import { astray, dig, inDen } from './den.js';
 import { crowd, FRESH, larder, NEST, plan } from './place.js';
 import { createSound } from './sound.js';
+import { LINES } from './lines.js';
 import { loadThings } from './things.js';
 import { buildWorld } from './world.js';
 
@@ -106,26 +107,42 @@ function home() {
 const near = (g) => clamp(1 - Math.hypot(g.at.x - hero.position.x, g.at.z - hero.position.z) / 5, 0, 1);
 const jolt = (k) => { eyes.shake = Math.max(eyes.shake, 0.014 * k); };
 const hurtBy = ({ before: b, armour, health }) => (armour ? `護甲 −${Math.round(b.armour - armour)}` : b.armour ? `護甲破了，${b.health > health ? `扣血 −${Math.round(b.health - health)}` : '接下來會扣血'}` : `扣血 −${Math.round(b.health - health)}${health <= HERO.low ? '，快沒血了！' : ''}`);
+// ---------------- what people call out ----------------
+const close = (g) => clamp(1 - Math.hypot(g.at.x - hero.position.x, g.at.z - hero.position.z) / 9, 0, 1), nearest = (fits) => guards.filter(fits).sort((a, b) => close(b) - close(a))[0];
+function says(g, mood, chance = 1, wait = 0) {
+  const a = g && actors[guards.indexOf(g)]; if (!a || Math.random() > chance) return;
+  a.next = { mood, wait };
+}
+function talk(dt) {
+  actors.forEach((a, i) => {
+    if (a.line && (a.line.left -= dt) <= 0) a.line = null;
+    if (!a.next || (a.next.wait -= dt) > 0) return;
+    const list = LINES[a.next.mood], text = list[Math.floor(Math.random() * list.length)]; a.next = null; if (close(guards[i]) <= 0 || actors.filter((o) => o.line).length > 1) return;
+    a.line = { text, left: 1 + 0.13 * text.length };
+  });
+}
+
 const RISE = ['', '', '又來一個，帶了殺蟲劑', '有人拿黏蟑紙來了', '電蚊拍！飛著也打得到', '全辦公室出動，小心水煙罐'];
 function react(e) {
   const g = guards[e.by], p = hero.position, big = V(p.x, p.y, p.z);
   switch (e.type) {
-    case 'curious': sound.curious(); tell('curious', '有人起疑了，離開他的視線', 'odd', 2.4); break;
-    case 'start': sound.start(); hud.say('被發現了！', 'bad'); tell('last', '他們只知道最後看到你的地方', '', 3); break;
+    case 'curious': sound.curious(); says(g, 'curious', 0.6); tell('curious', '有人起疑了，離開他的視線', 'odd', 2.4); break;
+    case 'start': sound.start(); says(nearest((o) => o.sure), 'found'); hud.say('被發現了！', 'bad'); tell('last', '他們只知道最後看到你的地方', '', 3); break;
     case 'up': sound.star(); hud.say(`${'★'.repeat(e.stars)} ${RISE[e.stars]}`, 'bad', 2.2); break;
-    case 'found': sound.start(); hud.say('又被看到了！', 'bad', 1.2); break;
-    case 'lost': sound.lost(); hud.say('甩掉了，躲好別動', 'odd'); break;
-    case 'free': sound.free(); hud.say('通緝解除', 'good'); break;
+    case 'joins': if (chase.wanted.stars > 1) says(g, 'joins', 0.6, 0.9); break;
+    case 'found': sound.start(); says(nearest((o) => o.sure), 'again'); hud.say('又被看到了！', 'bad', 1.2); break;
+    case 'lost': sound.lost(); says(nearest((o) => o.hunting), 'lost', 1, 0.5); hud.say('甩掉了，躲好別動', 'odd'); break;
+    case 'free': sound.free(); says(nearest((o) => o.state === 'back'), 'calm', 0.8, 0.4); hud.say('通緝解除', 'good'); break;
     case 'wind': sound.wind(); if (e.kind === 'zap') tell('zap', '電蚊拍：圈比較大，飛在空中也會被打到', 'bad', 2.6); else if (e.kind !== 'cup') tell('wind', '看地上的圈，跑出去就打不到', '', 2.6); else tell('cup', '杯子要蓋下來了，快跑！', 'bad', 1.6); break;
     case 'impact': {
-      const n = near(g), P = V(e.p.x, e.p.y, e.p.z); (e.kind === 'cup' ? sound.cup : e.kind === 'zap' ? () => sound.zap(0.35 + 0.65 * n) : () => sound.slap(0.35 + 0.65 * n))(); jolt(e.hit ? 1 : 0.6 * n);
+      const n = near(g), P = V(e.p.x, e.p.y, e.p.z); if (e.kind !== 'cup') says(g, e.hit ? 'hit' : 'miss', e.hit ? 0.8 : 0.3, 0.45); (e.kind === 'cup' ? sound.cup : e.kind === 'zap' ? () => sound.zap(0.35 + 0.65 * n) : () => sound.slap(0.35 + 0.65 * n))(); jolt(e.hit ? 1 : 0.6 * n);
       if (!e.hit || e.kind !== 'cup') fx.say(e.hit ? 'hit' : e.kind, P); for (let i = 0; i < 7; i++) { const a = (i / 7) * TAU; fx.puff(P.clone().addScaledVector(V(e.n.x, e.n.y, e.n.z), 0.01), V(Math.sin(a) * 0.25, 0.06, Math.cos(a) * 0.25), 0.5, 0.07, 0xe9dcc8, 0.45); } break;
     }
     case 'hurt': sound.hurt(); if (e.by === 'zap') for (let i = 0; i < 2; i++) fx.burst(big, hero.normal, i ? 0xffffff : 0xb48cff, 8, 1.5); hud.flash(); rider.armour = plates(e.armour); fx.burst(big, hero.normal, e.before.armour ? 0x5aa9ff : 0xc8472f, 14, 1); jolt(1.4); hud.say(hurtBy(e), 'bad', 2); break;
-    case 'caught': sound.cup(); hud.say('', '', 0); hero.place(V(chase.cup.p.x, chase.cup.p.y, chase.cup.p.z), chase.cup.n, hero.forward); break;
+    case 'caught': sound.cup(); says(g, 'caught', 1, 0.2); hud.say('', '', 0); hero.place(V(chase.cup.p.x, chase.cup.p.y, chase.cup.p.z), chase.cup.n, hero.forward); break;
     case 'tap': sound.tap((chase.cup ?? chase.glue)?.got ?? 1); jolt(0.35); break;
-    case 'escape': sound.out(); fx.flip(e.p, V(0.5, 1.5, 0.3)); fx.say('kick', big); jolt(1); hud.say('掙脫了！快跑', 'good'); break;
-    case 'kicked': sound.kick(); hero.spent = 0.1; fx.say('kick', big); jolt(1); for (let i = 0; i < 6; i++) fx.puff(big, V(Math.random() - 0.5, Math.random() * 0.5, Math.random() - 0.5), 0.5, 0.09, 0xffe3a0, 0.5); hud.say('踢退了一個，他們更生氣了', 'good'); break;
+    case 'escape': sound.out(); says(nearest((o) => o.hunting), 'escaped'); fx.flip(e.p, V(0.5, 1.5, 0.3)); fx.say('kick', big); jolt(1); hud.say('掙脫了！快跑', 'good'); break;
+    case 'kicked': sound.kick(); says(g, 'kicked', 1, 0.3); hero.spent = 0.1; fx.say('kick', big); jolt(1); for (let i = 0; i < 6; i++) fx.puff(big, V(Math.random() - 0.5, Math.random() * 0.5, Math.random() - 0.5), 0.5, 0.09, 0xffe3a0, 0.5); hud.say('踢退了一個，他們更生氣了', 'good'); break;
     case 'spray': sound.spray(0.4 + 0.6 * near(g)); tell('spray', '殺蟲劑：待在霧裡會一直扣血，護甲擋不住', 'bad', 2.6); break;
     case 'bomb': sound.slap(0.3); sound.spray(0.5 + 0.5 * near(g)); tell('bomb', '水煙罐：霧會一直擴大，快離開這一區', 'bad', 2.8); break;
     case 'trap': sound.slap(0.2 + 0.3 * near(g)); fx.puff(V(e.p.x, 0.02, e.p.z), V(0, 0.1, 0), 0.5, 0.2, 0xe9dcc8, 0.4); tell('trap', '黏蟑紙：踩到會被黏住，繞過去', 'odd', 2.6); break;
@@ -134,7 +151,7 @@ function react(e) {
     case 'dead': hud.say('裝死：別放開', '', 1.4); break;
     case 'bluff': hud.say('他看著你，裝死沒用', 'bad', 1.4); break;
     case 'cough': sound.cough(e.health <= HERO.low); tell('cough', '毒霧在扣血，快離開！', 'bad', 1.8); break;
-    case 'over': hud.flash(); jolt(2); rider.armour = 0; finish(e.by); break;
+    case 'over': says(nearest(() => true), 'hit', 1, 0.5); hud.flash(); jolt(2); rider.armour = 0; finish(e.by); break;
   }
 }
 
@@ -222,7 +239,7 @@ const top = V();
 function overlay(dt, dashing) {
   hud.status(dt, { chase, guards, points: game.points, eaten: game.eaten, need: game.need, dashing, home: open() });
   hud.chart({ hero: { x: hero.position.x, z: hero.position.z, yaw: view.hero }, yaw: view.yaw, guards, wanted: chase.wanted, meals, home: open(), time: game.time });
-  const list = []; guards.forEach((g, i) => { if (!g.mark) return; actors[i].top(top); list.push({ p: ndc.copy(top).project(camera).clone(), color: g.hunting ? '#ff4b3a' : '#ffc043', label: g.mark }); });
+  const list = []; guards.forEach((g, i) => { const { line } = actors[i]; if (!g.mark && !line) return; actors[i].top(top); if (line) top.y += 0.06; list[line ? 'unshift' : 'push']({ p: ndc.copy(top).project(camera).clone(), color: line ? '#fff3df' : g.hunting ? '#ff4b3a' : '#ffc043', label: line?.text ?? g.mark, here: !!line, says: !!line }); });
   const go = game.eaten >= game.need ? NEST : meals.filter((f) => f.left > 0).sort((a, b) => hero.position.distanceTo(a) - hero.position.distanceTo(b))[0];
   if (go && chase.wanted.state === 'calm') list.push({ p: ndc.set(go.x, go.y + 0.15, go.z).project(camera).clone(), color: go === NEST ? '#4de08a' : '#fff3df', label: `${go.y > hero.position.y + 0.3 ? '桌上 ' : ''}${hero.position.distanceTo(go).toFixed(1)}m`, alpha: 0.9, here: true });
   hud.arrows(list);
@@ -240,7 +257,7 @@ function frame(now) {
   if (game.mode === 'pause') { renderer.render(scene, camera); return; }
   const c = input.read(dt), live = game.mode === 'play'; let lie = false;
   if (live) lie = play(dt, c); else { move(dt, STILL, null); if (game.mode === 'title') { for (const g of guards) g.hunting = false; chase.step(dt, { ...info(false), gone: true }); } }
-  follow(dt, now); draw(dt, lie, now); if (live || game.mode === 'over') overlay(dt, c.dash);
+  follow(dt, now); draw(dt, lie, now); if (live || game.mode === 'over') { talk(dt); overlay(dt, c.dash); }
   sound.move(dt, { air: hero.grounded ? 0 : smoothstep(hero.speed, 0.8, 4.5), speed: hero.speed, flying: hero.flying, wings: hero.wings, walking: hero.grounded && hero.speed > 0.05 }); sound.pulse(dt, live ? chase.wanted.stars : 0, chase.wanted.state === 'hunted');
   renderer.render(scene, camera);
 }
