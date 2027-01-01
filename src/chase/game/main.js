@@ -15,7 +15,8 @@ import { createInput } from './input.js';
 import { loadOffice } from './office.js';
 import { load } from './pack.js';
 import { loadPeople, Person } from './person.js';
-import { crowd, larder, NEST, plan, PLAY } from './place.js';
+import { astray, dig, inDen } from './den.js';
+import { crowd, larder, NEST, plan } from './place.js';
 import { createSound } from './sound.js';
 import { loadThings } from './things.js';
 import { buildWorld } from './world.js';
@@ -31,15 +32,15 @@ renderer.toneMapping = THREE.LinearToneMapping; document.querySelector('#scene')
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0xcfd6da);
 scene.add(new THREE.HemisphereLight(0xfff6e8, 0x8a7a68, 2.3)); const sun = new THREE.DirectionalLight(0xfff2dc, 1.5); sun.position.set(0.5, 1, -0.7); scene.add(sun);
 
-let world, nav, rider, people, things;
+let world, nav, rider, people, things, den;
 try {
   const [{ office, parts }, map, r, [t, p]] = await Promise.all([loadOffice((n) => loading(`載入辦公室… ${Math.min(99, Math.round((n / BYTES) * 100))}%`)), load(navUrl), loadRider({ renderer, height: 0.053 }), loadThings().then(async (t) => [t, await loadPeople(t.slipper)])]);
   loading('就快好了…'); await new Promise((done) => setTimeout(done, 30));
-  scene.add(office); world = buildWorld(parts); nav = new Nav(map.meta, map.arrays.open); rider = r; people = p; things = t;
+  den = dig(parts); scene.add(office, den.object); world = buildWorld(parts); nav = new Nav(map.meta, map.arrays.open); rider = r; people = p; things = t;
 } catch (e) { loading('載入失敗，請重新整理。'); throw e; }
 scene.add(rider.object); for (const o of rider.body.children) o.castShadow = o.receiveShadow = false;
 
-const input = createInput(renderer.domElement), hud = createHud(nav), fx = createFx(scene, world, things), sound = createSound(), hero = new Crawler(world), eyes = new ChaseCamera(world), { camera } = eyes, bodies = new Bodies();
+const input = createInput(renderer.domElement), hud = createHud(nav), fx = createFx(scene, world, things, den), sound = createSound(), hero = new Crawler(world), eyes = new ChaseCamera(world), { camera } = eyes, bodies = new Bodies();
 hero.bodies = eyes.bodies = bodies;
 addEventListener('pointerdown', () => sound.wake()); addEventListener('keydown', () => sound.wake());
 
@@ -50,13 +51,12 @@ const view = { yaw: 0, hero: 0 }; // compass directions for the map: from the ro
 
 function setup(day) {
   for (const a of actors) { scene.remove(a.object); a.dispose(); }
-  const { need, food } = plan(day); game.day = day; game.eaten = game.full = 0;
+  const { need, food, more } = plan(day); game.day = day; game.eaten = game.full = 0;
   guards = crowd(day, nav).map((g) => new Guard(g)); chase = new Chase({ world, nav, guards, day });
   actors = guards.map((g) => { const a = new Person(people, g, world); scene.add(a.object); return a; });
   const away = (f) => Math.hypot(f.x - NEST.x, f.z - NEST.z);
-  meals = fx.serve(larder(world, Math.random, food + 4, guards).sort((a, b) => away(a) - away(b)).slice(0, food)); game.need = Math.min(need, meals.length);
-  const first = meals.reduce((a, b) => (away(b) < away(a) ? b : a)); // along the aisle, to the side of the nearest food
-  put(NEST.x, NEST.z - 0.3, first.x < NEST.x ? -Math.PI / 2 : Math.PI / 2); rider.armour = 3;
+  meals = fx.serve([...larder(world, Math.random, food + 4, guards).sort((a, b) => away(a) - away(b)).slice(0, food), ...larder(world, Math.random, more, guards, true)]); game.need = Math.min(need, meals.length);
+  put(NEST.x, NEST.z + 0.2, Math.PI); rider.armour = 3; // at home, in front of the door
 }
 function put(x, z, yaw) { hero.place(V(x, 0, z), UP, V(Math.sin(yaw), 0, Math.cos(yaw))); eyes.pitch = 0.3; eyes.snap(hero); }
 function start(day) {
@@ -80,7 +80,7 @@ const CONTROLS = touch
 const KEYS = 'WASD 走　Shift 衝刺　左鍵 射線　空白鍵 跳、飛　右鍵 踢　C 裝死　Esc 暫停', GUIDE = `<dl>${CONTROLS.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
 function title() {
   game.mode = 'title'; hud.show(false); setup(1); put(NEST.x, 2.05, 1.9);
-  hud.panel(`<div class="card intro"><h1>小強通緝中</h1><p>偷吃辦公室的零食，別被看見。被發現就會被通緝，甩掉視線、躲進桌底，星星才會消失。</p>${GUIDE}<button class="go" type="button">開始</button></div>`, (p) => { p.querySelector('.go').onclick = () => start(1); });
+  hud.panel(`<div class="card intro"><h1>小強通緝中</h1><p>偷吃辦公室的零食，別被看見。被發現就會被通緝，甩掉視線、躲進桌底或回家，星星才會消失。</p>${GUIDE}<button class="go" type="button">開始</button></div>`, (p) => { p.querySelector('.go').onclick = () => start(1); });
   beside();
 }
 function beside() { // the hero stands above the card, or to the right of it
@@ -161,9 +161,10 @@ function play(dt, c) {
     if (meal.left <= 0) { const k = chase.eat(), n = Math.round(100 * k); game.points += n; game.eaten++; sound.done(); hud.say(k > 1 ? `+${n}（通緝中 ×${k}）` : `+${n}`, 'good', 1.5); if (game.eaten === game.need) game.full = 1.4; }
   } else if (hero.grounded && meals.some((f) => f.left > 0 && p.y > f.y - 0.015 && p.distanceTo(f) < 0.1)) tell('eat', touch ? '放開搖桿就會開始吃' : '停下來就會開始吃', '', 2.4);
   if (hero.grounded && meals.some((f) => f.left > 0 && f.y > p.y + 0.3 && Math.hypot(f.x - p.x, f.z - p.z) < 0.9)) tell('above', touch ? '食物在桌上：頂著隔板往前走會爬上去，或按住「跳」飛上去' : '食物在桌上：頂著隔板往前走會爬上去，或按住空白鍵飛上去', '', 4);
-  if (p.x < PLAY.x[0] + 0.04) tell('edge', '那邊沒有零食，往回走', '', 2);
   for (const e of chase.step(dt, info(lie))) react(e);
-  if (game.mode === 'play' && open() && Math.hypot(p.x - NEST.x, p.z - NEST.z) < 0.09 && p.y < 0.05) home();
+  if (astray(p)) put(NEST.x, NEST.z + 0.2, Math.PI);
+  const inside = inDen(p); if (inside && chase.wanted.state !== 'calm') tell('den', '躲在家裡，沒人看得到你', 'good', 2.4);
+  if (game.mode === 'play' && inside && p.z > NEST.z + 0.14 && open()) home();
   return lie;
 }
 const open = () => game.eaten >= game.need && chase.wanted.state === 'calm';

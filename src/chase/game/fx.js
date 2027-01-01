@@ -14,7 +14,7 @@ const word = (text, color, size = 150) => draw(256, 256, (g) => { g.font = `900 
 const CROWD = MOST.people, MEALS = MOST.food, AWAY = new THREE.Matrix4().makeScale(0, 0, 0); // out of the way
 const [P, N, D, S] = [V(), V(), V(), V()], m = new THREE.Matrix4(), q = new THREE.Quaternion(), turn = new THREE.Euler(), color = new THREE.Color(), hit = {};
 
-export function createFx(scene, world, things) {
+export function createFx(scene, world, things, den) {
   const flat = new THREE.PlaneGeometry(1, 1), blob = soft(), decal = (map, color, opacity, order = 1) => { const m = new THREE.Mesh(flat, new THREE.MeshBasicMaterial({ map, color, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })); m.renderOrder = order; scene.add(m); return m; };
   const lay = (m, p, n, size, lift = 0.0015) => { m.position.set(p.x + n.x * lift, p.y + n.y * lift, p.z + n.z * lift); m.quaternion.setFromUnitVectors(FACE, N.set(n.x, n.y, n.z)); m.scale.setScalar(size); m.visible = true; };
   const sprite = (map, opacity = 1, depthTest = true) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, opacity, depthWrite: false, depthTest })); s.visible = false; s.renderOrder = 5; scene.add(s); return s; };
@@ -144,12 +144,12 @@ export function createFx(scene, world, things) {
     meals = list.map((p, i) => { const object = things[foods[i % foods.length]].clone(), b = beam(0xffc043, 0.75), spread = new THREE.Box3().setFromObject(object).getSize(V()).multiplyScalar(1.55); object.position.set(p.x, p.y, p.z); object.rotation.y = i * 2; b.position.set(p.x, p.y + 0.02, p.z); b.scale.set(0.03, 0.42, 1); scene.add(object); return { ...p, object, beam: b, spread, left: 1 }; });
     return meals;
   }
-  // A hole gnawed into the foot of the column, with a lamp burning inside
-  const foot = world.ray(NEST.x, 0.03, 2.3, NEST.x, 0.03, 3).z, HOLE = 0.13;
-  const hole = new THREE.Group(), den = new THREE.Mesh(new THREE.PlaneGeometry(HOLE, HOLE).translate(0, HOLE / 2, 0), new THREE.MeshBasicMaterial({ map: draw(256, 256, drawDen), transparent: true, polygonOffset: true, polygonOffsetFactor: -2 })); hole.add(den);
-  const glow = new THREE.Mesh(flat, new THREE.MeshBasicMaterial({ map: blob, color: 0x4de08a, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending })); glow.rotation.x = -Math.PI / 2; glow.position.set(0, 0.004, 0.08); glow.scale.set(0.24, 0.2, 1); hole.add(glow); scene.add(hole);
+  // At home (see den.js): the glow of its lamp inside and on the floor before the door, and a notice on the wall
+  const halo = sprite(blob, 0.5); halo.material.color.set(0xffb45a); halo.material.blending = THREE.AdditiveBlending; halo.position.copy(den.lamp); halo.scale.setScalar(0.075); halo.visible = true;
+  const poster = new THREE.Mesh(flat, new THREE.MeshBasicMaterial({ map: draw(160, 208, drawNotice), color: 0xc9a27c })); poster.position.copy(den.notice); poster.rotation.set(0, Math.PI, 0.05); poster.scale.set(0.05, 0.065, 1); scene.add(poster);
+  const glow = new THREE.Mesh(flat, new THREE.MeshBasicMaterial({ map: blob, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending })); glow.rotation.x = -Math.PI / 2; glow.position.set(NEST.x, 0.004, NEST.z); glow.scale.set(0.2, 0.16, 1); scene.add(glow);
   const sign = beam(0x4de08a, 0.8); sign.scale.set(0.04, 0.6, 1);
-  function home(p, open) { hole.position.set(p.x, p.y, foot - 0.002); hole.rotation.y = Math.PI; sign.position.set(p.x, 0.08, p.z + 0.03); sign.visible = open; glow.material.color.set(open ? 0x4de08a : 0xff3b28); }
+  function home(p, open) { sign.position.set(p.x, 0.08, p.z + 0.03); sign.visible = open; glow.material.color.set(open ? 0x4de08a : 0xff9a45); }
 
   const cable = new Cable(things.plug); scene.add(cable.group);
   const line = (dt, to, palm) => cable.update(dt, to, palm);
@@ -166,7 +166,7 @@ export function createFx(scene, world, things) {
       const there = f.left > 0, size = 0.35 + 0.65 * f.left; f.object.visible = f.beam.visible = there; f.object.scale.setScalar(size);
       f.beam.rotation.y = Math.atan2(camera.position.x - f.x, camera.position.z - f.z); f.beam.material.opacity = 0.55 + 0.2 * Math.sin(time * 3 + f.x); pools.set(CROWD * 3 + i, f.x, f.y + 0.0008, f.z, f.object.rotation.y, f.spread.x * size, f.spread.z * size, there ? 0.8 : 0);
     });
-    sign.rotation.y = Math.atan2(camera.position.x - sign.position.x, camera.position.z - sign.position.z); glow.material.opacity = 0.45 + 0.2 * Math.sin(time * 3); den.material.color.setScalar(0.88 + 0.08 * Math.sin(time * 2.3) + 0.04 * Math.sin(time * 7.1));
+    sign.rotation.y = Math.atan2(camera.position.x - sign.position.x, camera.position.z - sign.position.z); glow.material.opacity = 0.45 + 0.2 * Math.sin(time * 3); halo.material.opacity = 0.5 + 0.05 * Math.sin(time * 2.3) + 0.03 * Math.sin(time * 7.1);
     follow(dt, camera);
   }
   return { shadows, gaze, targets, area, mark, aim, puff, say, burst, clouds, cup, can, flip, get cupFlying() { return !!flying; }, serve, home, line, step };
@@ -191,11 +191,9 @@ function drawReticle(g) {
   arc(25, 11.5, RIM); arc(25, 7, BLUE); dot(7.5, RIM); dot(5, BLUE);
 }
 
-function drawDen(g) {
-  const edge = (r) => { g.beginPath(); for (let i = 0; i <= 40; i++) { const a = Math.PI * (1 - i / 40), d = r + 5 * Math.sin(i * 2.9) * Math.sin(i * 1.3), x = 128 + Math.cos(a) * d, y = 138 - Math.sin(a) * d * 1.08; if (!i) g.lineTo(x, 256); g.lineTo(x, y); if (i === 40) g.lineTo(x, 256); } g.closePath(); };
-  edge(104); g.fillStyle = '#cdbfa9'; g.fill(); edge(96); g.fillStyle = '#7d6a55'; g.fill(); edge(88); g.save(); g.clip(); // plaster, then the rim in shade
-  const light = g.createRadialGradient(150, 118, 4, 140, 150, 130); light.addColorStop(0, '#ffe2a0'); light.addColorStop(0.16, '#e0923a'); light.addColorStop(0.5, '#6b3a1a'); light.addColorStop(1, '#170c07'); g.fillStyle = light; g.fillRect(0, 0, 256, 256);
-  g.fillStyle = '#2a170d'; g.beginPath(); g.moveTo(20, 256); g.lineTo(76, 196); g.lineTo(184, 196); g.lineTo(236, 256); g.fill(); g.strokeStyle = '#5b3319'; g.lineWidth = 2; for (let i = -3; i <= 3; i++) { g.beginPath(); g.moveTo(130 + i * 17, 196); g.lineTo(128 + i * 36, 256); g.stroke(); } // floor boards
-  g.fillStyle = '#b8432f'; g.fillRect(70, 186, 62, 26); g.fillStyle = '#f0e2c6'; g.fillRect(70, 178, 20, 14); g.fillStyle = '#d98c3a'; g.fillRect(66, 206, 70, 14); // a matchbox for a bed
-  g.strokeStyle = '#120a06'; g.lineWidth = 2; g.beginPath(); g.moveTo(150, 30); g.lineTo(150, 108); g.stroke(); g.fillStyle = '#fff6d8'; g.beginPath(); g.arc(150, 116, 9, 0, 7); g.fill(); g.restore();
+function drawNotice(g, w, h) { // the roach itself, wanted
+  g.fillStyle = '#efe2c4'; g.fillRect(0, 0, w, h); g.strokeStyle = '#5b3a22'; g.lineWidth = 5; g.strokeRect(8, 8, w - 16, h - 16); g.textAlign = 'center'; g.fillStyle = '#a32a1c'; g.font = `900 46px ${FONT}`; g.fillText('通緝', w / 2, 58);
+  g.fillStyle = g.strokeStyle = '#3a2013'; g.lineWidth = 4; g.beginPath(); g.ellipse(w / 2, 122, 21, 34, 0, 0, 7); g.ellipse(w / 2, 86, 11, 9, 0, 0, 7); g.fill();
+  for (const s of [-1, 1]) { g.beginPath(); g.moveTo(w / 2 + s * 5, 80); g.quadraticCurveTo(w / 2 + s * 22, 62, w / 2 + s * 44, 74); for (const [y, k] of [[104, -12], [122, 2], [140, 16]]) { g.moveTo(w / 2 + s * 18, y); g.lineTo(w / 2 + s * 36, y + k); g.lineTo(w / 2 + s * 42, y + k + 12); } g.stroke(); }
+  g.fillStyle = '#a32a1c'; g.font = `700 24px ${FONT}`; g.fillText('★★★', w / 2, 188);
 }
