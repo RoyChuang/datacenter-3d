@@ -92,6 +92,7 @@ function locate(limb, p, size, out) {
   return out;
 }
 
+const smooth = (v, from, to) => { const x = Math.min(1, Math.max(0, (v - from) / (to - from))); return x * x * (3 - 2 * x); };
 const GRID = [0, 0];
 function grid(limb, t, dir) {
   const tip = Math.min(1, Math.max(-1, dir.dot(limb.axis))), turn = Math.atan2(dir.dot(limb.aside), dir.dot(limb.front)) / (2 * Math.PI);
@@ -139,6 +140,23 @@ export class Skin {
   home(limb, p, out) {
     const next = this.limbs[limb.next], trunk = next.kind === 'trunk';
     return this.person.toWorld(out.copy(trunk ? next.to : next.from).multiplyScalar(this.person.size).applyQuaternion(next.joint.turn).add(next.joint.at), out).sub(p).normalize();
+  }
+
+  // The way from a place to the shoulders, not yet along the surface: on an arm or a leg towards the body, on the trunk up.
+  // Round what has no way on: the hollow of a bent knee, where the underside of the thigh begins, and the armpit
+  lead({ limb, t, dir, spot, normal }, out) {
+    const { kind, bone, joint } = limb;
+    if (kind === 'trunk') {
+      const aside = dir.dot(limb.aside), front = dir.dot(limb.front), high = bone === 'chest' ? 1 : smooth(t, 0.35, 0.9);
+      return out.copy(limb.front).multiplyScalar((front < 0 ? -1 : 1) * 1.6 * high * smooth(Math.abs(aside), 0.55, 0.95)).applyQuaternion(this.turn(limb, Q)).add(UP);
+    }
+    if (kind === 'neck' || kind === 'head') return out.copy(UP);
+    if (bone.startsWith('foot')) return this.person.toWorld(V.copy(joint.at), out).sub(spot).normalize().addScaledVector(UP, 0.5);
+    out.copy(limb.axis).negate().applyQuaternion(this.turn(limb, Q));
+    if (!bone.startsWith('shin')) return out.addScaledVector(UP, 0.8);
+    this.home(limb, this.person.toWorld(V.copy(joint.at), V), A); A.addScaledVector(out, -A.dot(out)); // to the side of the thigh, as far as the knee is bent
+    const behind = normal.dot(A), top = smooth(normal.y, 0.3, 0.7);
+    return out.addScaledVector(UP, 0.4).multiplyScalar(1 - 0.8 * top).addScaledVector(A, smooth(t, 0.75, 0.25) * (1.2 * Math.max(top, smooth(behind, 0.2, -0.3)) - 1.5 * (1 - top) * smooth(behind, 0.1, 0.6)));
   }
 
   // Where a place is now that the body has moved

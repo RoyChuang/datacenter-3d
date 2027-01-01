@@ -12,7 +12,7 @@ const soft = (inner = 0) => draw(128, 128, (g) => { const r = g.createRadialGrad
 const ring = (w) => draw(256, 256, (g) => { g.strokeStyle = '#fff'; g.lineWidth = w; g.beginPath(); g.arc(128, 128, 126 - w / 2, 0, 7); g.stroke(); });
 const FONT = "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', 'WenQuanYi Zen Hei', sans-serif";
 const word = (text, color, size = 150) => draw(256, 256, (g) => { g.font = `900 ${size}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 26; g.strokeStyle = '#1b130d'; g.strokeText(text, 128, 138); g.fillStyle = color; g.fillText(text, 128, 138); });
-const CROWD = MOST.people, MEALS = MOST.food, AWAY = new THREE.Matrix4().makeScale(0, 0, 0); // out of the way
+const CROWD = MOST.people, MEALS = MOST.food, LITTER = 48, AWAY = new THREE.Matrix4().makeScale(0, 0, 0); // out of the way
 const [P, N, D, S] = [V(), V(), V(), V()], m = new THREE.Matrix4(), q = new THREE.Quaternion(), turn = new THREE.Euler(), color = new THREE.Color(), hit = {};
 
 export function createFx(scene, world, things, den) {
@@ -21,7 +21,7 @@ export function createFx(scene, world, things, den) {
   const sprite = (map, opacity = 1, depthTest = true) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, opacity, depthWrite: false, depthTest })); s.visible = false; s.renderOrder = 5; scene.add(s); return s; };
 
   // ---------------- shadows ----------------
-  const heroShadow = decal(blob, 0x000000, 0.55), pools = createPools(CROWD * 3 + MEALS); scene.add(pools.mesh);
+  const heroShadow = decal(blob, 0x000000, 0.55), pools = createPools(CROWD * 3 + MEALS + LITTER); scene.add(pools.mesh);
   function shadows(hero, actors) {
     const c = hero.centre, flying = !hero.grounded; let far = 0;
     heroShadow.visible = true;
@@ -33,6 +33,13 @@ export function createFx(scene, world, things, den) {
       pools.set(i * 3 + 2, (feet[0].x + feet[1].x) / 2, 0.0024, (feet[0].z + feet[1].z) / 2, yaw, 0.9, 1.1, 0.42 * (1 - sit));
     });
   }
+
+  // Under the last things that were knocked over, see loose.js
+  function litter(moved) {
+    for (let i = 0; i < LITTER; i++) { const o = moved[moved.length - 1 - i], g = o?.ground; if (!g || o.state === 'gone') { if (i < littered) pools.set(CROWD * 3 + MEALS + i, 0, 0, 0, 0, 0, 0, 0); continue; } pools.set(CROWD * 3 + MEALS + i, o.at.x, g.y + 0.0012, o.at.z, 0, g.x * 2.7, g.z * 2.7, 0.75 * (1 - clamp(g.high / 0.7, 0, 1))); }
+    littered = Math.min(LITTER, moved.length);
+  }
+  let littered = 0;
 
   // ---------------- what they see ----------------
   // Rays from the eyes: a dot is where one of them ends, and it is as strong as the roach would be noticed there
@@ -117,7 +124,7 @@ export function createFx(scene, world, things, den) {
   // ---------------- clouds, puffs, words, pieces ----------------
   const puffs = Array.from({ length: 40 }, () => ({ s: sprite(blob), life: 0, v: V() })); let next = 0;
   const puff = (p, v, life, size, hex, opacity = 0.5) => { const o = puffs[next++ % puffs.length]; o.s.position.copy(p); o.v.copy(v); o.life = o.whole = life; o.size = size; o.s.material.color.set(hex); o.opacity = opacity; o.s.visible = true; };
-  const WORD = { slap: word('啪!', '#fff3df', 120), throw: word('咻!', '#fff3df', 120), hit: word('痛!', '#ff4b3a', 130), cup: word('框!', '#8fd0ff', 120), zap: word('滋!', '#d9bcff', 120), kick: word('踢!', '#ffc043', 130) }, words = Array.from({ length: 4 }, () => ({ s: sprite(WORD.slap, 1, false), life: 0 })); let said = 0;
+  const WORD = { slap: word('啪!', '#fff3df', 120), throw: word('咻!', '#fff3df', 120), hit: word('痛!', '#ff4b3a', 130), cup: word('框!', '#8fd0ff', 120), zap: word('滋!', '#d9bcff', 120), kick: word('踢!', '#ffc043', 130), bang: word('砰!', '#fff3df', 120), smash: word('匡啷!', '#ffc043', 88) }, words = Array.from({ length: 4 }, () => ({ s: sprite(WORD.slap, 1, false), life: 0 })); let said = 0;
   const say = (k, p, size = 0.14) => { const o = words[said++ % words.length]; o.s.material.map = WORD[k]; o.s.position.set(p.x, p.y + 0.09, p.z); o.life = 0.7; o.size = size; o.s.visible = true; o.s.material.rotation = (Math.random() - 0.5) * 0.5; };
   const chips = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(0.0055), new THREE.MeshBasicMaterial(), 24), bits = Array.from({ length: 24 }, () => ({ p: V(), v: V(), life: 0, hex: 0 })); chips.frustumCulled = chips.visible = false; scene.add(chips);
   const burst = (p, n, hex, count = 12, power = 0.9) => { for (const b of [...bits].sort((a, c) => a.life - c.life).slice(0, count)) { b.p.set(p.x, p.y, p.z); b.v.set(Math.random() - 0.5, Math.random() * 0.9 + 0.2, Math.random() - 0.5).multiplyScalar(power * 1.3).add(N.set(n.x, n.y, n.z).multiplyScalar(0.4)); b.life = 0.9 + Math.random() * 0.5; b.hex = hex; } };
@@ -202,7 +209,7 @@ export function createFx(scene, world, things, den) {
     sign.rotation.y = Math.atan2(camera.position.x - sign.position.x, camera.position.z - sign.position.z); glow.material.opacity = 0.45 + 0.2 * Math.sin(time * 3); halo.material.opacity = 0.5 + 0.05 * Math.sin(time * 2.3) + 0.03 * Math.sin(time * 7.1);
     follow(dt, camera);
   }
-  return { shadows, gaze, targets, area, mark, aim, puff, say, burst, clouds, traps, flare, cup, can, flip, get cupFlying() { return !!flying; }, serve, offer, home, line, step };
+  return { shadows, litter, gaze, targets, area, mark, aim, puff, say, burst, clouds, traps, flare, cup, can, flip, get cupFlying() { return !!flying; }, serve, offer, home, line, step };
 }
 
 // Soft dark spots on level ground, all in one mesh

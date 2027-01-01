@@ -63,6 +63,16 @@ export function createSound() {
     fresh(near) { tone(880, 1320, 0.13 * near, 0.09, { type: 'triangle' }); tone(1320, 1760, 0.1 * near, 0.12, { type: 'triangle', when: 0.07 }); },
     cough(low) { hiss(1900, 1.1, 0.22, 0.09); tone(low ? 300 : 360, low ? 150 : 210, 0.16, 0.1, { type: 'triangle' }); },
     zap(near) { [0, 0.05, 0.1].forEach((w) => hiss(4200, 1.2, 0.5 * near, 0.045, { when: w, type: 'highpass' })); tone(130, 90, 0.35 * near, 0.18, { type: 'sawtooth' }); }, glue() { hiss(500, 1.5, 0.4, 0.1); tone(210, 120, 0.3, 0.18, { type: 'triangle' }); },
+    // Something falls, rolls or is kicked; what it is made of, and how hard. And it breaks
+    knock(made, k) {
+      k = unit(k); const f = 0.92 + 0.16 * Math.random();
+      if (made === 'china') { tone(2150 * f, 2050 * f, 0.22 * k, 0.09, { type: 'triangle' }); hiss(3800, 2, 0.2 * k, 0.03); } else if (made === 'tin') { tone(930 * f, 890 * f, 0.2 * k, 0.16, { type: 'triangle' }); tone(2310 * f, 2260 * f, 0.1 * k, 0.1); hiss(3000, 1, 0.2 * k, 0.03); }
+      else if (made === 'plastic') { hiss(1900 * f, 1.3, 0.34 * k, 0.045); tone(430 * f, 260, 0.16 * k, 0.05, { type: 'triangle' }); } else if (made === 'machine') { tone(165 * f, 65, 0.5 * k, 0.15); hiss(950, 0.6, 0.4 * k, 0.08); } else hiss(430 * f, 0.7, 0.36 * k, 0.1, { type: 'lowpass' });
+    },
+    smash(made, k) {
+      k = unit(k); const glass = made !== 'plastic'; hiss(glass ? 4600 : 2100, 0.5, 0.65 * k, glass ? 0.2 : 0.09, { type: glass ? 'highpass' : 'bandpass' }); tone(made === 'machine' ? 150 : 320, 60, 0.4 * k, 0.14);
+      for (let i = 0; i < 7; i++) { const w = 0.02 + 0.3 * Math.random() ** 1.5; if (glass) { const f = 2300 + 2600 * Math.random(); tone(f, f * 0.97, 0.1 * k, 0.07, { type: 'triangle', when: w }); } else hiss(1500 + 1800 * Math.random(), 2.5, 0.25 * k, 0.025, { when: w }); }
+    },
     // The great light: it gathers for `s` seconds, goes off, and is there again
     gather(s) { tone(260, 1900, 0.2, 0.06, { type: 'sawtooth', a: s }); tone(390, 2850, 0.14, 0.06, { a: s }); hiss(3400, 0.8, 0.3, 0.06, { a: s }); },
     flare() { hiss(6000, 0.5, 0.6, 0.9, { type: 'highpass' }); hiss(500, 0.7, 0.6, 0.35); tone(110, 42, 0.6, 0.5); [1568, 2093, 2637, 3136].forEach((f, i) => tone(f, f * 0.985, 0.13, 1.5 - i * 0.2, { when: i * 0.012 })); },

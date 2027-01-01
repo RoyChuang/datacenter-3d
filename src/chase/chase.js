@@ -23,7 +23,7 @@ export class Chase {
     Object.assign(this, { world, nav, guards, random });
     this.wanted = new Wanted();
     this.health = HERO.health; this.armour = HERO.armour; this.stun = 0; this.safe = 0; this.prey = false; this.cup = null; this.escapes = 0; this.over = null; this.dead = false;
-    this.clouds = []; this.gas = 0; this.choke = 'spray'; this.cough = 0; this.traps = []; this.glue = null; this.time = 0; this.events = []; this.sound = 0; this.again = 0; this.kicked = false; this.was = {}; this.saw = new Set(); this.calls = []; this.hoarse = 0; this.sun = 1; this.ride = null;
+    this.clouds = []; this.gas = 0; this.choke = 'spray'; this.cough = 0; this.traps = []; this.glue = null; this.time = 0; this.events = []; this.sound = 0; this.again = 0; this.crash = null; this.kicked = false; this.was = {}; this.saw = new Set(); this.calls = []; this.hoarse = 0; this.sun = 1; this.ride = null;
   }
 
   emit(type, data = {}) { this.events.push({ type, ...data }); }
@@ -80,12 +80,16 @@ export class Chase {
   listen(dt, h, hero) {
     const loud = (r, p = h) => { for (const g of this.guards) if (g.id !== h.host?.id && Math.hypot(g.at.x - p.x, (g.eye.y - p.y) * 0.5, g.at.z - p.z) < (g.busy ? r * NOISE.busy : r)) g.hear(p, { wanted: this.wanted, time: this.time }); };
     this.loud = loud;
+    if (this.crash) { const { p, reach } = this.crash; this.crash = null; loud(reach, p); }
     if (this.was.air && !h.air && !h.host) loud(NOISE.land * 0.6);
     this.sound -= dt;
     if (this.sound > 0) return;
     this.sound = 0.3;
     if (hero.fly) loud(NOISE.fly); else if (hero.swing) loud(NOISE.swing); else if (hero.dash) loud(NOISE.dash);
   }
+
+  // Something has fallen down: those around look there. The loudest of a moment counts
+  clatter(p, reach) { if (reach > (this.crash?.reach ?? 0)) this.crash = { p: { x: p.x, y: p.y, z: p.z, n: { x: 0, y: 1, z: 0 } }, reach }; }
 
   // Who spots the roach cries out. Those around look where it was just then: they are not after it, but may see it themselves
   shout(dt, news, h) {

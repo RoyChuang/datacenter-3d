@@ -10,6 +10,8 @@ const LOOK_UP = -0.65; // rad, in the air and on walls. On the ground the view g
 const OVER = [0.034, 0.05, 0.16]; // m above the chest when it is as close as the second, none from the third on
 const OFF_WALL = 1.3; // rad between the view and a wall that it climbs, at most
 const ROUND_BODY = 0.8; // the same on a person while it walks round them: an arm is soon gone round
+const LEAD = [3.2, 5.5]; // rad/s at which the view turns along at most, towards the body on top of an arm or a leg, and round a limb
+const BY_HAND = 0.35; // rad turned by hand on a limb, from which on it is left alone there
 const RIDE = 9; // 1/s in which the view follows the swing of the leg it rides on
 const FAST = 4.5; // m/s
 const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -42,6 +44,7 @@ export class ChaseCamera {
     this.stand = this.height; // m from the feet to the point looked at, less under something low
     this.cup = false;
     this.round = this.turned = 0; // rad, to the side from which a cup is watched
+    this.led = true; this.hand = 0; this.limb = null; // see crawler.js; rad turned by hand on this limb
     this.host = null; this.base = new THREE.Vector3(); // who the roach is on, and where they were
     this.hit = {};
   }
@@ -56,7 +59,7 @@ export class ChaseCamera {
 
   // By hand, or else the view swings round behind the way it goes, and on a wall to face the wall. Returns by how much
   // the roach has to turn along
-  steer(dt, turn, tilt, { walking, heading, speed, climbing, hold, look, way, host }) {
+  steer(dt, turn, tilt, { walking, heading, speed, climbing, hold, look, way, host, seat }) {
     this.idle = turn || tilt ? 0 : this.idle + dt;
     const ease = 1 - Math.exp(-14 * dt); this.spin += (THREE.MathUtils.clamp(turn / dt, -7, 7) - this.spin) * ease; this.nod += (THREE.MathUtils.clamp(tilt / dt, -4, 4) - this.nod) * ease;
     if (turn) {
@@ -64,9 +67,14 @@ export class ChaseCamera {
       turn += this.aside; this.aside = 0;
       if (climbing) { const off = angle(look, hold), most = Math.max(OFF_WALL, Math.abs(off)); turn = off - THREE.MathUtils.clamp(off - turn, -most, most); }
     }
+    const limb = host && !/trunk|neck|head/.test(seat.limb.kind) ? seat.limb : null;
+    if (limb !== this.limb) { this.limb = limb; this.hand = 0; }
+    this.hand += Math.abs(turn); this.led = this.hand < BY_HAND;
     if (host && climbing) {
       const off = angle(look, hold) - turn, most = walking ? ROUND_BODY : OFF_WALL;
-      turn += (off - THREE.MathUtils.clamp(off, -most, most)) * (1 - Math.exp(-8 * dt));
+      turn += follow(off - THREE.MathUtils.clamp(off, -most, most), 8, LEAD[1], dt);
+    } else if (limb) {
+      if (this.led && walking && Math.abs(heading) < 1 && way.x ** 2 + way.z ** 2 > 0.1) turn += follow(angle(look, WAY.copy(way).negate()) + heading, 4, LEAD[0], dt);
     } else if (this.auto && this.idle > FREE && walking && speed > 0.1) {
       if (climbing) { if (Math.abs(way.y) > 0.7) turn += angle(look, hold) * (1 - Math.exp(-2 * dt)); }
       else if (Math.abs(heading) < 2.5) turn += heading * (1 - Math.exp(-1.2 * dt));
@@ -199,6 +207,7 @@ export class ChaseCamera {
   }
 }
 
+const follow = (off, rate, most, dt) => THREE.MathUtils.clamp(off * (1 - Math.exp(-rate * dt)), -most * dt, most * dt);
 // From straight at a wall to the view, to the right
 const angle = (look, hold) => Math.atan2(look.x * hold.z - look.z * hold.x, -look.x * hold.x - look.z * hold.z);
 const [V, UP, LOOK, FROM, BACK, WAY, SOON] = Array.from({ length: 7 }, () => new THREE.Vector3());

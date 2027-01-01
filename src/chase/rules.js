@@ -17,7 +17,7 @@ export const SIGHT = {
   check: 0.07,
 };
 
-export const NOISE = { dash: 1.5, fly: 2.0, land: 1.4, kick: 2.6, escape: 3.5, swing: 1.2, busy: 0.4 }; // how far it is heard; busy: share of that at a desk
+export const NOISE = { dash: 1.5, fly: 2.0, land: 1.4, kick: 2.6, escape: 3.5, swing: 1.2, busy: 0.4, knock: 1.6, smash: 3 }; // how far it is heard; busy: share of that at a desk; knock, smash: something falls, or breaks
 export const SHOUT = { reach: 3, every: 4, delay: [0.25, 0.8] }; // whoever spots the roach cries out: m around them others look up, also from their work; s until it has that effect again; s until they react
 
 export const STARS = {

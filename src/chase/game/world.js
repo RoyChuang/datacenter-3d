@@ -1,11 +1,13 @@
 import { BufferAttribute, BufferGeometry, Matrix4, Vector3 } from 'three';
 
 // Collision and sight queries against the office. Everything that stands still is merged into one tree in room
-// coordinates; each modelled object gets its own tree, and a small tree on top holds the places it stands at.
+// coordinates; each modelled object gets its own tree, and a small tree on top holds the places it stands at. Those can be
+// taken away and put down somewhere else, see loose.js.
 // Trees are flat typed arrays, 8 numbers per node: min xyz, link, max xyz, count (count 0: link = first of two
 // neighbouring child nodes; otherwise link = first triangle of the leaf).
 const VIEW_ONLY = /^(outside|leaves|hall|hallGlow|daylight)$/;
 const SEE_THROUGH = /^(glass|wire|m_film|m_weave)$/;
+export const SCREENS = /^(monitor|laptop)$/, PANE = /^screen/; // objects with a picture, and its material
 const BINS = 12;
 const LEAF = 4;
 const SAME_SIDE = Math.cos(0.3); // contacts closer together than this angle count as one
@@ -33,9 +35,21 @@ export function buildWorld(parts) {
   for (const part of solid) if (part.places) objects.set(part.object, [...(objects.get(part.object) ?? []), part]);
   for (const object of objects.values()) {
     const tree = buildTree(object);
-    for (const m of object[0].places) places.push({ tree, to: m.elements, from: m.clone().invert().elements, scale: m.getMaxScaleOnAxis() });
+    // panes: the triangles of the room that are the picture on this screen
+    object[0].places.forEach((m, k) => places.push({ tree, object: object[0].object, key: `${object[0].object}:${k}`, home: m.clone(), to: m.clone().elements, from: m.clone().invert().elements, scale: m.getMaxScaleOnAxis(), panes: [], there: true }));
   }
+  findPanes(places);
   return new World(places);
+}
+
+// Pictures on screens are part of the room: which screen does each belong to?
+function findPanes([{ tree }, ...objects]) {
+  const screens = objects.filter((o) => SCREENS.test(o.object)), { corners: c } = tree;
+  for (let i = 0; i < tree.part.length; i++) {
+    if (!PANE.test(tree.parts[tree.part[i]].material)) continue;
+    const o = i * 9, x = c[o] + (c[o + 3] + c[o + 6]) / 3, y = c[o + 1] + (c[o + 4] + c[o + 7]) / 3, z = c[o + 2] + (c[o + 5] + c[o + 8]) / 3;
+    screens.find(({ from: m, tree: { nodes } }) => [0, 1, 2].every((k) => { const v = m[k] * x + m[4 + k] * y + m[8 + k] * z + m[12 + k]; return v > nodes[k] - 0.01 && v < nodes[4 + k] + 0.01; }))?.panes.push({ tri: i, part: tree.part[i], face: tree.face[i], corners: c.slice(o, o + 9) });
+  }
 }
 
 function buildTree(parts) {
@@ -166,6 +180,9 @@ const sphereBox = (nodes, o, x, y, z) => {
   return dx * dx + dy * dy + dz * dz;
 };
 
+// The same for a box of six numbers
+const distanceToBox = (box, o, x, y, z) => Math.max(box[o] - x, 0, x - box[o + 3]) ** 2 + Math.max(box[o + 1] - y, 0, y - box[o + 4]) ** 2 + Math.max(box[o + 2] - z, 0, z - box[o + 5]) ** 2;
+
 // Where a ray enters a box, Infinity when it misses. (ix, iy, iz) = 1 / direction
 const rayBox = (nodes, o, x, y, z, ix, iy, iz, limit) => {
   const ax = (nodes[o] - x) * ix, bx = (nodes[o + 4] - x) * ix;
@@ -247,22 +264,67 @@ function nearestOn(corners, o, x, y, z) {
   near[3] = ex * ex + ey * ey + ez * ez;
 }
 
+const M = new Matrix4(), FOUND = new Float64Array(7 * MAX_CONTACTS);
+
 class World {
   constructor(places) {
     this.places = places;
-    // The room itself is always searched; only the objects standing in it go into the upper tree
-    const boxes = new Float32Array((places.length - 1) * 6);
-    places.slice(1).forEach(({ tree: { nodes }, to }, i) => {
-      for (let k = 0; k < 3; k++) {
-        let low = to[12 + k], high = low;
-        for (let a = 0; a < 3; a++) {
-          const p = to[a * 4 + k] * nodes[a], q = to[a * 4 + k] * nodes[a + 4];
-          low += Math.min(p, q); high += Math.max(p, q);
-        }
-        boxes[i * 6 + k] = low - 1e-4; boxes[i * 6 + 3 + k] = high + 1e-4;
+    this.objects = places.slice(1);
+    this.boxes = new Float32Array(this.objects.length * 6);
+    this.objects.forEach((o, id) => { o.id = id; this.enclose(o); });
+    this.screens = new Map(this.objects.flatMap((o) => o.panes.map(({ tri }) => [tri, o]))); // whose picture is this triangle of the room
+    this.sort();
+  }
+
+  // The room itself is always searched; only the objects standing in it go into the upper tree
+  sort() {
+    const there = this.objects.filter((o) => o.there), boxes = new Float32Array(there.length * 6);
+    there.forEach(({ id }, i) => boxes.set(this.boxes.subarray(id * 6, id * 6 + 6), i * 6));
+    Object.assign(this, buildNodes(boxes, there.length, 1));
+    this.order.forEach((i, k) => { this.order[k] = there[i].id; });
+  }
+
+  enclose({ id, tree: { nodes }, to }) {
+    for (let k = 0; k < 3; k++) {
+      let low = to[12 + k], high = low;
+      for (let a = 0; a < 3; a++) {
+        const p = to[a * 4 + k] * nodes[a], q = to[a * 4 + k] * nodes[a + 4];
+        low += Math.min(p, q); high += Math.max(p, q);
       }
-    });
-    Object.assign(this, buildNodes(boxes, places.length - 1, 1));
+      this.boxes[id * 6 + k] = low - 1e-4; this.boxes[id * 6 + 3 + k] = high + 1e-4;
+    }
+  }
+
+  // Nothing touches or sees this object any more, until it is put down. Call sort() after either
+  take(o) {
+    const { corners } = this.places[0].tree;
+    o.there = false;
+    for (const { tri } of o.panes) corners.fill(0, tri * 9 + 3, tri * 9 + 9).fill(1e6, tri * 9, tri * 9 + 3);
+  }
+
+  put(o, matrix) {
+    matrix.toArray(o.to); M.copy(matrix).invert().toArray(o.from);
+    o.there = true;
+    this.enclose(o);
+  }
+
+  // Everything back to where it was
+  restore() {
+    const { corners } = this.places[0].tree;
+    for (const o of this.objects) { this.put(o, o.home); for (const p of o.panes) corners.set(p.corners, p.tri * 9); }
+    this.sort();
+  }
+
+  // Objects with a surface within `radius` of a point, each with how far away it is: [{ o, d, x, y, z }], the point on it that is closest
+  around(x, y, z, radius) {
+    const found = [];
+    for (const o of this.objects) {
+      if (!o.there || distanceToBox(this.boxes, o.id * 6, x, y, z) > radius * radius) continue;
+      const n = touchTree(o, x, y, z, radius, FOUND, 0); let best = -1;
+      for (let i = 0; i < n; i++) if (best < 0 || FOUND[i * 7] < FOUND[best * 7]) best = i;
+      if (best >= 0) found.push({ o, d: FOUND[best * 7], x: FOUND[best * 7 + 4], y: FOUND[best * 7 + 5], z: FOUND[best * 7 + 6] });
+    }
+    return found;
   }
 
   // Nearest place hit by the ray, or null; the distance is left in tHit
@@ -277,7 +339,7 @@ class World {
       const node = stack[--top];
       if (rayBox(nodes, node, x, y, z, ix, iy, iz, t) === Infinity) continue;
       if (!links[node + 7]) { stack[top++] = links[node + 3]; stack[top++] = links[node + 3] + 8; continue; }
-      const p = places[order[links[node + 3]] + 1], m = p.from;
+      const p = places[order[links[node + 3]] + 1], m = p.from; // the room comes first
       const i = castTree(p.tree, m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14],
         m[0] * dx + m[4] * dy + m[8] * dz, m[1] * dx + m[5] * dy + m[9] * dz, m[2] * dx + m[6] * dy + m[10] * dz, t, sight);
       if (i < 0) continue;
@@ -312,6 +374,7 @@ class World {
 
     const part = tree.parts[tree.part[tri]], { index, attributes: { uv1 } } = part.geometry;
     hit.material = part.material;
+    hit.object = from ? place : this.screens.get(tri) ?? null;
     hit.atlas = part.atlas;
     hit.u = hit.v = 0;
     if (part.atlas && uv1) {

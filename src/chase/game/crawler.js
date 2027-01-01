@@ -39,7 +39,7 @@ const AIR_PACE = 0.75, AIR_GRIP = 1.8; // m/s and 1/s: steering in a jump
 const PICK_UP = 0.05; // s to reach the wanted speed
 const HOP = 1.83; // m/s: 17 cm high
 const WALL_HOP = [0.9, 1.5]; // m/s away from the wall and up
-const KICK = { rise: 0.12, aim: 0.34, last: 1.4, speed: 2.4 }; // s after the hop, s in which it turns to what it goes for, s in all, m/s
+export const KICK = { rise: 0.12, aim: 0.34, last: 1.4, speed: 2.4 }; // s after the hop, s in which it turns to what it goes for, s in all, m/s
 const RECOIL = [0.8, 1.5]; // m/s back and up
 const SETTLE = 0.06; // s in which the posture follows from the ground to a wall and back,
 const SMOOTH = 0.045; // and the height a step
@@ -60,6 +60,8 @@ const SHUN = 0.4; // s after which it gets hold of a person again
 const BELOW = -0.6; // it does not walk to where a body faces down more than this,
 const HOLDS = -0.7; // and gets no hold there
 const STEEP = [0.5, 0.66]; // below the first a body is a wall, above the second it is ground
+const UNDERSIDE = -0.3; // the same for the next limb on the way up
+const CROSS = [0.005, 0.01, 0.016, 0.024], REACH = 0.028; // m: a fold at a joint that it steps over
 const BEND = 4; // rad/s at which it goes round a limb at most, or the view could not follow
 const CARRIED = 2.5; // m/s it keeps at most of the speed of who it was on
 const UP = new Vector3(0, 1, 0), DOWN = new Vector3(0, -1, 0);
@@ -116,6 +118,7 @@ export class Crawler {
     this.turned = new Quaternion(); // the limb, when it was last looked at
     this.drift = new Vector3(); // m/s at which it is carried
     this.round = 0; // the side on which it goes round a limb
+    this.led = true; // ahead is towards the shoulders on top of an arm or a leg too, and not the way one looks
     this.scraped = false; // off the body by something, in this step
     this.shun = 0; // s until it gets hold of somebody again
 
@@ -595,27 +598,33 @@ export class Crawler {
     this.climbing = normal.y < STEEP[this.climbing ? 1 : 0];
   }
 
-  // Where the body is steep, ahead is up, whatever the view: it follows round the limb. On top it is the way one looks
+  // Where the body is steep, ahead is up, whatever the view: it follows round the limb. On top of an arm or a leg it is on
+  // towards the shoulders, until somebody turns the view by hand there (led); then, and on the shoulders, the way one looks
   crawl(h) {
     const { centre, host, hold, way, seat, other, look } = this;
     let length = this.pace * h;
     if (length < 1e-6) return;
-    if (this.walking) {
+    const limbed = !/trunk|neck|head/.test(seat.limb.kind), led = this.walking && Math.abs(this.heading) < 1 && (this.climbing || (limbed && this.led));
+    if (led) {
+      host.surface.lead(seat, way); way.addScaledVector(hold, -way.dot(hold));
+      if (way.lengthSq() < 1e-3) flatten(way.copy(UP), hold); else way.normalize();
+      way.applyAxisAngle(hold, this.heading);
+    } else if (this.walking) {
       if (this.climbing) level(hold, way).negate().applyAxisAngle(UP, this.heading); else way.copy(this.steer).normalize();
       way.applyQuaternion(Q.setFromUnitVectors(UP, hold));
     } else flatten(way, hold);
     const free = (homeward = false) => {
       if (!host.surface.settle(d.copy(seat.spot).addScaledVector(way, length), seat.limb, other)) return false;
       const { y } = other.normal;
-      if (y < BELOW && y < hold.y) return false;
+      if (y < (homeward && other.limb !== seat.limb ? UNDERSIDE : BELOW) && y < hold.y) return false;
       // Not over the top and down where it could not be seen any more
       return homeward || y > STEEP[1] || y > hold.y || other.limb !== seat.limb || other.normal.dot(look) < 0.35;
     };
-    if (free()) this.round = 0;
+    if ((led && limbed && this.cross()) || free(led && limbed)) this.round = 0;
     else {
       // Ahead is a shoe's other side, the hollow of a knee, the underside of a thigh: on towards the body, or else round
       // the limb until the way up is open
-      if (!this.walking || Math.abs(this.heading) > 1 || /trunk|head/.test(seat.limb.kind)) return;
+      if (!this.walking || Math.abs(this.heading) > 1 || seat.limb.kind === 'head' || (!limbed && !this.climbing)) return;
       const round = (sign) => { this.round = sign; flatten(way.copy(UP), hold).applyAxisAngle(hold, sign * 1.45); return free(); };
       host.surface.home(seat.limb, seat.spot, way);
       const level = seat.limb.kind !== 'neck' && Math.abs(way.dot(hold)) < 0.95;
@@ -639,10 +648,20 @@ export class Crawler {
       if (this.hit.ny > STAND) this.alight();
       return;
     }
+    if (far > 0.004) this.slack.add(centre).sub(next); // over a fold
     centre.copy(next);
     if (other.limb !== seat.limb) host.surface.turn(other.limb, this.turned);
     [this.seat, this.other] = [other, seat];
     this.cling(other.normal);
+  }
+
+  // At a joint: over the fold to the next limb towards the body, as soon as that is within reach
+  cross() {
+    const { seat: { limb, t, spot }, other, host: { surface } } = this, next = surface.limbs[limb.next];
+    if (t > (limb.bone.startsWith('foot') ? 0.5 : 0.25)) return false;
+    surface.home(limb, spot, axis).addScaledVector(UP, 0.6).normalize();
+    for (const far of CROSS) if (surface.settle(d.copy(spot).addScaledVector(axis, far), next, other) && other.limb === next && other.normal.y > UNDERSIDE && other.spot.distanceTo(spot) < Math.min(2.5 * far, REACH)) return true;
+    return false;
   }
 
   alight() {
