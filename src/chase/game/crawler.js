@@ -58,7 +58,7 @@ const HANG = 0.87; // rad: how far it leans towards the line
 const AIR_TURN = 0.1; // s in which the posture changes in the air
 const SKY = [[0, 1, 0], [0.5, 0.87, 0], [-0.5, 0.87, 0], [0, 0.87, 0.5], [0, 0.87, -0.5]]; // where it looks for cover,
 const COVER = 0.9; // m high
-const SOAR = 1.4, SWERVE = 16, TURNS = 0.035; // m/s along a path, 1/s in which it turns to it, and m from a corner at which it goes on to the next one
+const SOAR = 1.4, SWERVE = 16, TURNS = 0.02; // m/s along a path, 1/s in which it turns to it, and m from a corner at which it goes on to the next one
 const SHUN = 0.4; // s after which it gets hold of a person again
 const BELOW = -0.6; // it does not walk to where a body faces down more than this,
 const HOLDS = -0.7; // and gets no hold there
@@ -807,6 +807,7 @@ export class Crawler {
   soar(path) {
     if (this.grounded) this.leave(a.copy(this.hold).multiplyScalar(PUSH_OFF));
     if (this.line) this.letGo();
+    if (!this.roomy()) this.thin = true; // it was flat against a wall, right under a table top
     this.path = path;
     this.kicking = -1;
     this.delay = this.spent = 0;

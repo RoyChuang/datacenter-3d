@@ -14,6 +14,8 @@ const HANGS = 1.1; // the same on a line, which may have to go round something
 const SMELL = { calm: 0.25, hunted: 0.12 }; // m to food that it walks up to when nobody steers
 const EDGE = 0.13; // m: a wall that ends so close above what has been tapped is climbed to the top
 const FLIES = 4; // m, at most
+const UPRIGHT = 0.055; // m
+const AGAIN = 2; // times that it looks for another way when it has got stuck
 const ABOVE = 0.03; // m above the place, at which it ends
 const EATS = 0.05; // m, a little less than where it starts to eat
 const d = new Vector3(), p = new Vector3(), e = new Vector3(), hit = {};
@@ -29,7 +31,7 @@ export class Pilot {
     this.stop();
   }
 
-  stop() { this.walks = this.pulls = this.fresh = this.climbs = false; this.best = Infinity; this.still = this.shown = 0; this.next = null; if (this.flies) this.hero.path = null; this.flies = false; }
+  stop() { this.walks = this.pulls = this.fresh = this.climbs = false; this.best = Infinity; this.still = this.shown = this.tries = 0; this.next = null; if (this.flies) this.hero.path = null; this.flies = false; }
 
   // x, y: -1..1 in the picture
   tap(x, y) {
@@ -59,9 +61,12 @@ export class Pilot {
   }
 
   fly({ x, y, z }) {
-    const { hero } = this, path = route(this.world, d.copy(hero.centre).addScaledVector(hero.hold, hero.grounded ? ABOVE : 0).clone(), e.set(x, y + ABOVE, z));
+    // From the middle of a gap, if it is in one, and low enough under a table top to stand upright
+    const { hero, world } = this, { centre: o, hold: n } = hero, room = world.raycast(o.x, o.y, o.z, n.x, n.y, n.z, 2 * ABOVE, hit) ? hit.t / 2 : ABOVE, start = o.clone().addScaledVector(n, hero.grounded ? room : 0);
+    if (world.raycast(start.x, start.y, start.z, 0, 1, 0, UPRIGHT, hit)) start.y -= Math.min(UPRIGHT - hit.t, world.raycast(start.x, start.y, start.z, 0, -1, 0, UPRIGHT, hit) ? hit.t / 2 : UPRIGHT);
+    const path = route(world, start, e.set(x, y + ABOVE, z));
     if (!path) return false;
-    hero.soar(path); this.walks = false; this.flies = true; this.best = Infinity; this.still = 0;
+    hero.soar([start, ...path]); this.walks = false; this.flies = true; this.best = Infinity; this.still = 0;
     return true;
   }
 
@@ -86,8 +91,8 @@ export class Pilot {
     if (c.jump || c.kick) this.stop();
     if (this.flies) {
       const stuck = !!hero.path && this.stalls(hero.path.length * 10 + hero.centre.distanceTo(hero.path[0]), dt, STUCK);
-      if (stuck) this.lost = 'shut';
       if (by || stuck || !hero.path) { hero.path = null; this.flies = false; }
+      if (stuck && !by && !(this.tries++ < AGAIN && this.fly(this.goal))) this.lost = 'shut';
       return c;
     }
     if (this.pulls) {
