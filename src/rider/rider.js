@@ -17,16 +17,18 @@ import url from './assets/rider.glb?url';
      turn: 0,                        // radians per second, to the left
      rise: 0,                        // speed upwards, in the air
      fly: false, kick: false, eat: false, hit: false,
+     dead: false,                    // plays dead
      line: null,                     // Vector3: where the cable is attached
      look: null,                     // [yaw, pitch] to look at something; otherwise it looks around by itself
    });
    rider.play('henshin');            // once
+   rider.armour = 3;                 // 2, 1, 0: a shoulder, the other one and the wing cases are gone
    rider.hand(target)                // world position the cable starts at */
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils;
-const SAME = ['idle', 'henshin', 'henshinSweep', 'henshinEnd', 'rise', 'fall', 'fly', 'hover', 'tuck', 'kick', 'land', 'swingDown', 'swingUp', 'hit'];
+const SAME = ['idle', 'henshin', 'henshinSweep', 'henshinEnd', 'rise', 'fall', 'fly', 'hover', 'tuck', 'kick', 'land', 'swingDown', 'swingUp', 'hit', 'dead'];
 const FIXED = Object.fromEntries(SAME.map((k) => [k, resolve(P[k])]));
-const QUICK = { rise: 30, tuck: 34, kick: 26, land: 30, hit: 40, henshinSweep: 20, henshinEnd: 26 }; // how fast a pose takes over, per second
+const QUICK = { dead: 22, rise: 30, tuck: 34, kick: 26, land: 30, hit: 40, henshinSweep: 20, henshinEnd: 26 }; // how fast a pose takes over, per second
 const HENSHIN = 1.9; // s
 const STEPS = 5.5; // cycles per second at most: a tiny hero covers many body lengths per second
 
@@ -66,6 +68,7 @@ export class Rider {
       scarf: new Chain(CHAINS.scarf.points, { stiff: [70, 6], drag: 6, inner: [14, 7], weight: 8, flutter: 1 }),
     };
     this.weights = { idle: 1 };
+    this.armour = 3;
     this.time = 0; this.phase = 0; this.speed = 0; this.was = 'floor'; this.rise = 0; this.airborne = 0;
     this.kicking = -1; this.landing = 9; this.scene = -1; this.beat = 0; this.flat = 0;
     this.squash = new Spring(260, 17); this.lean = new Spring(120, 15); this.pitch = new Spring(110, 13); this.trail = new Spring(90, 11); this.gaze = [new Spring(260, 26), new Spring(260, 26)];
@@ -76,7 +79,7 @@ export class Rider {
 
   play(name) { if (name === 'henshin') this.scene = 0; }
 
-  update(dt, { on = 'floor', speed = 0, turn = 0, rise = 0, fly = false, kick = false, eat = false, hit = false, line = null, look = null } = {}) {
+  update(dt, { on = 'floor', speed = 0, turn = 0, rise = 0, fly = false, kick = false, eat = false, hit = false, dead = false, line = null, look = null } = {}) {
     if (!(dt > 0)) return; // paused, or two frames at the same moment
     dt = Math.min(dt, 0.1);
     const scale = this.object.scale.x, v = speed / scale, up = rise / scale;
@@ -105,6 +108,7 @@ export class Rider {
     // Which poses, and how much of each
     const want = {}, moving = smoothstep(pace, 0.05, 0.7);
     if (hit) want.hit = 1;
+    else if (dead && ground) want.dead = 1;
     else if (on === 'wall') want.crawl = 1;
     else if (on === 'line') { const d = this.cable(line); want.swingUp = smoothstep(-d.z, -0.35, 0.35); want.swingDown = 1 - want.swingUp; }
     else if (on === 'air') {
@@ -157,6 +161,7 @@ export class Rider {
     if (c.wings > 0.3) c.hip.y += 0.012 * Math.sin(this.time * 7);
     const pose = solve(c, { beat: buzz });
     for (const [name, b] of Object.entries(pose)) { const o = this.bones[name]; o.position.copy(b.p); o.quaternion.copy(b.q); if (b.s !== undefined) o.scale.setScalar(Math.max(b.s, 0.001)); }
+    ['pauldronL', 'pauldronR', 'caseL', 'caseR'].forEach((n, i) => this.bones[n].scale.setScalar(this.armour > [2, 1, 0, 0][i] ? 1 : 0.001));
     this.wings.visible = c.wings > 0.1;
 
     this.object.updateWorldMatrix(true, false); B.updateMatrix(); B.matrixWorld.multiplyMatrices(this.object.matrixWorld, B.matrix);

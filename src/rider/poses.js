@@ -125,6 +125,12 @@ export const eat = (t) => { // crouched over the food, both hands bringing it up
     feet: [{ p: [0.2, 0, 0.12], r: [0, 0.4, 0] }, { p: [-0.2, 0, 0.04], r: [0, -0.4, 0] }], hands: [hand(1, a), hand(-1, b)], jaw: 0.5 + 0.5 * sin(t * 26), flutter: 0.03,
   };
 };
+// Playing dead: on its back, everything curled up in the air
+export const dead = {
+  hip: [0, 0.34, -0.3], hipR: [-1.5, 0.12, 0], chestR: [0.16, 0, 0.06], headR: [-0.12, 0.45, 0.1],
+  feet: [{ rel: [0.16, -0.42, 0.46], r: [0.2, 0.3, 0], pole: [0.5, 0.2, 1] }, { rel: [-0.1, -0.3, 0.52], r: [0.5, -0.2, 0], pole: [-0.5, 0.2, 1] }],
+  hands: [{ v: [0.28, 0.02, 0.62], pole: [1, -0.3, 0], palm: [-1, 0, 0], curl: 0.75 }, { v: [-0.2, -0.16, 0.56], pole: [-1, -0.3, 0], palm: [1, 0, 0], curl: 0.85 }], flutter: 0.16, cape: 0.1,
+};
 // Flattened
 export const hit = {
   hip: [0, 0.2, 0], hipR: [1.5, 0, 0], chestR: [-0.1, 0, 0], headR: [-0.35, 0.3, 0.2],

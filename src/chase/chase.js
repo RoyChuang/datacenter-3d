@@ -1,0 +1,147 @@
+import { CUP, HERO, NOISE, SIGHT, STARS, STRIKE } from './rules.js';
+import { Wanted } from './wanted.js';
+
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+
+/* The whole hunt, without anything to see. The game moves the roach and draws the people; this decides what they do.
+
+   const chase = new Chase({ world, nav, guards, day });
+   const events = chase.step(dt, {
+     x, y, z, n: {x, y, z}, v: {x, y, z},  // where it stands, away from the surface, velocity
+     speed, light, hidden,                 // m/s; 0 dark .. 1 bright; something close above it
+     air, fly, dash, swing, kick,          // what it is doing
+     lie, gone,                            // plays dead; is in its hole
+   });
+   world.blocked(ax, ay, az, bx, by, bz)   // true if something stands between two points
+   chase.stun, chase.cup                   // the roach cannot be steered
+   chase.tap()                             // out from under the cup */
+export class Chase {
+  constructor({ world, nav, guards, day = 1, random = Math.random }) {
+    Object.assign(this, { world, nav, guards, random });
+    this.wanted = new Wanted(STARS.top(day));
+    this.armour = HERO.armour; this.stun = 0; this.safe = 0; this.prey = false; this.cup = null; this.escapes = 0; this.over = null; this.dead = false;
+    this.clouds = []; this.gas = 0; this.time = 0; this.events = []; this.sound = 0; this.again = 0; this.kicked = false; this.was = {}; this.saw = new Set();
+  }
+
+  emit(type, data = {}) { this.events.push({ type, ...data }); }
+  get cups() { return this.guards.some((g) => g.action?.kind === 'cup'); }
+
+  step(dt, h) {
+    this.events = []; this.time += dt;
+    if (this.over) return this.events;
+    const w = this.wanted;
+    this.stun = Math.max(0, this.stun - dt); this.safe = Math.max(0, this.safe - dt);
+    // Playing dead only fools those who were not looking just then
+    const lie = h.lie && !h.air && !this.stun && !this.cup;
+    if (lie && !this.was.lie) { this.dead = w.state !== 'hunted'; this.emit(this.dead ? 'dead' : 'bluff'); }
+    if (!lie) this.dead = false;
+    const hero = { ...h, dead: this.dead, stun: this.stun, safe: this.safe, cup: this.cup };
+    this.hero = hero;
+    this.listen(dt, h, hero);
+
+    const c = { hero, world: this.world, nav: this.nav, wanted: w, stars: Math.max(1, w.stars), time: this.time, cups: this.cups, emit: (t, d) => this.emit(t, d), mayStrike: (g) => this.mayStrike(g), impact: (g, a) => this.impact(g, a) };
+    for (const g of this.guards) g.step(dt, c);
+    this.apart(dt);
+    if (h.kick && !this.kicked) this.kick(h);
+    if (!h.kick) this.kicked = false;
+
+    const seen = !this.cup && this.guards.some((g) => g.sure);
+    if (w.state === 'calm') this.saw = new Set(); else for (const g of this.guards) if (g.sure && !this.saw.has(g.id)) { this.saw.add(g.id); const up = this.saw.size > 1 ? w.add(STARS.crime.witness) : null; if (up) this.emit(up, { stars: w.stars }); }
+    const news = this.cup ? null : w.step(dt, seen, h, { hidden: h.hidden, dead: this.dead });
+    if (news) this.emit(news, { stars: w.stars });
+    this.orders(dt, news);
+    this.smoke(dt, h);
+    if (this.cup) this.struggle(dt);
+    this.was.lie = lie; this.was.air = h.air;
+    return this.events;
+  }
+
+  // Who takes part: those who see it, then those who are closest
+  orders(dt, news) {
+    const w = this.wanted;
+    this.again -= dt;
+    if (w.state === 'calm') { if (news === 'free') for (const g of this.guards) { if (g.hunting) { g.state = 'back'; g.path = []; } g.hunting = false; g.know = null; g.gauge = 0; g.crouch = 0; g.action = null; g.wait = 0; } return; }
+    if (this.again > 0 && !news) return;
+    this.again = 1.5;
+    const far = (g) => Math.hypot(g.at.x - w.last.x, g.at.z - w.last.z) - (g.sure ? 100 : 0) - (g.hunting ? 1.5 : 0) - (g.action ? 200 : 0), list = [...this.guards].sort((a, b) => far(a) - far(b));
+    list.forEach((g, i) => { const on = i < STARS.hunters[w.stars]; if (on && !g.hunting) { g.plan = 0; g.path = []; g.wait = 0; g.know = null; this.emit('joins', { by: g.id }); } if (!on && g.hunting) { g.state = 'back'; g.path = []; g.crouch = 0; } g.hunting = on; if (on) g.rank = i; });
+  }
+
+  listen(dt, h, hero) {
+    const loud = (r, p = h) => { for (const g of this.guards) if (Math.hypot(g.at.x - p.x, (g.eye.y - p.y) * 0.5, g.at.z - p.z) < r) g.hear(p, { wanted: this.wanted, time: this.time }); };
+    this.loud = loud;
+    if (this.was.air && !h.air) loud(NOISE.land * 0.6);
+    this.sound -= dt;
+    if (this.sound > 0) return;
+    this.sound = 0.3;
+    if (hero.fly) loud(NOISE.fly); else if (hero.swing) loud(NOISE.swing); else if (hero.dash) loud(NOISE.dash);
+  }
+
+  // Not all at once: the shadows come one after the other
+  mayStrike(g) {
+    const busy = this.guards.filter((o) => o !== g && o.action && !o.action.done), most = this.wanted.stars >= 3 ? 2 : 1;
+    return !this.cup && busy.length < most && busy.every((o) => o.action.t > 0.45);
+  }
+
+  impact(g, a) {
+    const h = this.hero, r = STRIKE[a.kind].radius, hit = !this.cup && !a.stopped && (this.safe <= 0 || (a.kind === 'cup' && this.prey)) && !h.gone && dist(h, a.p) < r + 0.018;
+    if (a.kind === 'spray') { this.clouds.push({ ...a.p, age: 0, r: 0.1 }); this.emit('spray', { by: g.id, p: a.p }); return; }
+    this.emit('impact', { by: g.id, kind: a.kind, p: { ...a.p }, n: a.n, hit });
+    a.hit = hit;
+    if (!hit) return;
+    if (a.kind === 'cup') { this.cup = { by: g.id, p: { x: h.x, y: h.y, z: h.z }, n: h.n, got: 0.25, left: Math.max(CUP.least, CUP.time - CUP.less * this.escapes), whole: Math.max(CUP.least, CUP.time - CUP.less * this.escapes) }; this.stun = 0; this.emit('caught', { by: g.id }); } else this.hurt(a.kind);
+  }
+
+  hurt(by) {
+    if (this.armour <= 0) { this.over = by; this.emit('over', { by }); return; }
+    this.armour--; this.stun = HERO.stun; this.safe = HERO.stun + HERO.safe * 0.5; this.prey = by !== 'spray'; this.gas = 0; // nobody hits it again while it is down, but the cup may come
+    this.emit('hurt', { armour: this.armour, by });
+  }
+
+  tap() { if (this.cup) { this.cup.got += CUP.tap; this.cup.shake = 1; this.emit('tap'); } }
+  struggle(dt) {
+    const c = this.cup;
+    c.left -= dt; c.got = Math.max(0, c.got - CUP.drop * dt); c.shake = Math.max(0, (c.shake ?? 0) - dt * 5);
+    if (c.got >= 1) {
+      const g = this.guards.find((o) => o.id === c.by);
+      if (g) { g.stagger = 1.7; g.action = null; }
+      for (const o of this.guards) o.rest = Math.max(o.rest, 1.2);
+      this.cup = null; this.prey = false; this.escapes++; this.safe = HERO.safe; this.stun = 0;
+      this.loud(NOISE.escape); const up = this.wanted.add(STARS.crime.escape);
+      this.emit('escape', { p: c.p }); if (up) this.emit(up, { stars: this.wanted.stars });
+    } else if (c.left <= 0) { this.over = 'cup'; this.emit('over', { by: 'cup' }); }
+  }
+
+  eat() { const w = this.wanted, up = w.state !== 'calm' ? w.add(STARS.crime.eat) : null; if (up) this.emit(up, { stars: w.stars }); return w.bonus; }
+
+  kick(h) {
+    for (const g of this.guards) {
+      const a = g.action, y = Math.min(Math.max(h.y, 0), g.sit ? 1.25 : 1.7), body = Math.hypot(h.x - g.at.x, h.y - y, h.z - g.at.z) < 0.32, hand = a && !a.done && dist(h, a.p) < 0.3 && h.y > a.p.y + 0.03;
+      if (!body && !hand) continue;
+      this.kicked = true; g.stagger = 1.7; g.action = null; g.rest = 1; g.gauge = 1.2;
+      this.loud(NOISE.kick);
+      const up = this.wanted.add(STARS.crime.kick); this.emit('kicked', { by: g.id, hand }); if (up) this.emit(up, { stars: this.wanted.stars });
+      return;
+    }
+  }
+
+  smoke(dt, h) {
+    let inside = false; const S = STRIKE.spray;
+    for (const c of this.clouds) { c.age += dt; c.r = S.radius * Math.min(1, 0.35 + c.age * 1.1); if (c.age < S.lasts - 0.6 && dist(h, c) < c.r) inside = true; }
+    this.clouds = this.clouds.filter((c) => c.age < S.lasts);
+    this.inside = inside && !this.cup && this.safe <= 0;
+    this.gas = Math.max(0, this.gas + (this.inside ? dt / S.harm : -dt * 0.5));
+    if (this.gas >= 1) this.hurt('spray');
+  }
+
+  // People do not walk through each other
+  apart(dt) {
+    const G = this.guards;
+    for (let i = 0; i < G.length; i++) for (let j = i + 1; j < G.length; j++) {
+      const a = G[i], b = G[j], dx = b.at.x - a.at.x, dz = b.at.z - a.at.z, d = Math.hypot(dx, dz) || 0.01;
+      if (d > 0.5) continue;
+      for (const [g, s] of [[a, -1], [b, 1]]) { if (g.sit > 0) continue; const k = Math.min(0.5 - d, dt * 0.8) * s, x = g.at.x + (dx / d) * k, z = g.at.z + (dz / d) * k; if (this.nav.free(x, z)) { g.at.x = x; g.at.z = z; } }
+    }
+  }
+}
+export { SIGHT };
