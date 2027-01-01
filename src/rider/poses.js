@@ -131,6 +131,15 @@ export const dead = {
   feet: [{ rel: [0.16, -0.42, 0.46], r: [0.2, 0.3, 0], pole: [0.5, 0.2, 1] }, { rel: [-0.1, -0.3, 0.52], r: [0.5, -0.2, 0], pole: [-0.5, 0.2, 1] }],
   hands: [{ v: [0.28, 0.02, 0.62], pole: [1, -0.3, 0], palm: [-1, 0, 0], curl: 0.75 }, { v: [-0.2, -0.16, 0.56], pole: [-1, -0.3, 0], palm: [1, 0, 0], curl: 0.85 }], flutter: 0.16, cape: 0.1,
 };
+// The great light: both hands open beside the face. It leans back to gather it, then the face goes forward
+const beside = (s, x, y, z, out) => ({ v: [s * x, y, z], pole: [s, -0.8, -0.15], point: [s * out, 1, 0.12], palm: [-s * 0.35, 0, 1], curl: 0 });
+export const sunGather = {
+  hip: [0, 0.93, -0.06], hipR: [-0.03, 0, 0], chestR: [-0.16, 0, 0], headR: [0.3, 0, 0],
+  feet: [{ p: [0.26, 0, 0.1], r: [0, 0.5, 0] }, { p: [-0.26, 0, 0.1], r: [0, -0.5, 0] }], hands: [beside(1, 0.06, 0.16, 0.36, -0.1), beside(-1, 0.06, 0.16, 0.36, -0.1)], flutter: 0.05,
+};
+export const sun = {
+  ...sunGather, hip: [0, 0.86, 0.04], hipR: [0.14, 0, 0], chestR: [0.16, 0, 0], headR: [-0.3, 0, 0], hands: [beside(1, 0.22, 0.34, 0.3, 0.3), beside(-1, 0.22, 0.34, 0.3, 0.3)], flutter: 0.3, cape: 0.4, jaw: 1,
+};
 // Flattened
 export const hit = {
   hip: [0, 0.2, 0], hipR: [1.5, 0, 0], chestR: [-0.1, 0, 0], headR: [-0.35, 0.3, 0.2],

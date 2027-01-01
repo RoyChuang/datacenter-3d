@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ARM, CHAINS, D, Q, V, mix, resolve, solve } from './body.js';
 import * as P from './poses.js';
 import { Chain } from './chain.js';
@@ -18,6 +19,7 @@ import url from './assets/rider.glb?url';
      rise: 0,                        // speed upwards, in the air
      fly: false, kick: false, eat: false, hit: false,
      dead: false,                    // plays dead
+     sun: null, glow: 0,             // 'sunGather' and then 'sun': both hands open beside the face; glow 0..1: eyes and belt shine
      line: null,                     // Vector3: where the cable is attached
      look: null,                     // [yaw, pitch] to look at something; otherwise it looks around by itself
    });
@@ -26,9 +28,9 @@ import url from './assets/rider.glb?url';
    rider.hand(target)                // world position the cable starts at */
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils;
-const SAME = ['idle', 'henshin', 'henshinSweep', 'henshinEnd', 'rise', 'fall', 'fly', 'hover', 'tuck', 'kick', 'land', 'swingDown', 'swingUp', 'hit', 'dead'];
+const SAME = ['idle', 'henshin', 'henshinSweep', 'henshinEnd', 'rise', 'fall', 'fly', 'hover', 'tuck', 'kick', 'land', 'swingDown', 'swingUp', 'hit', 'dead', 'sunGather', 'sun'];
 const FIXED = Object.fromEntries(SAME.map((k) => [k, resolve(P[k])]));
-const QUICK = { dead: 22, rise: 30, tuck: 34, kick: 26, land: 30, hit: 40, henshinSweep: 20, henshinEnd: 26 }; // how fast a pose takes over, per second
+const QUICK = { dead: 22, rise: 30, tuck: 34, kick: 26, land: 30, hit: 40, henshinSweep: 20, henshinEnd: 26, sunGather: 16, sun: 30 }; // how fast a pose takes over, per second
 const HENSHIN = 1.9; // s
 const STEPS = 5.5; // cycles per second at most: a tiny hero covers many body lengths per second
 
@@ -63,6 +65,7 @@ export class Rider {
       m.bind(skeleton, new THREE.Matrix4());
       if (m.name === 'wing') this.wings = m;
     }
+    this.fans = ['L', 'R'].map((side) => { const fan = new THREE.Mesh(spread(), mats.paint); fan.scale.setScalar(0.001); fan.visible = false; this.bones['hand' + side].add(fan); return fan; });
     this.chains = {
       antennaL: new Chain(CHAINS.antennaL.points, { stiff: [1700, 420], drag: 8, inner: [52, 30], weight: 1.2 }), antennaR: new Chain(CHAINS.antennaR.points, { stiff: [1700, 420], drag: 8, inner: [52, 30], weight: 1.2 }),
       scarf: new Chain(CHAINS.scarf.points, { stiff: [70, 6], drag: 6, inner: [14, 7], weight: 8, flutter: 1 }),
@@ -79,7 +82,7 @@ export class Rider {
 
   play(name) { if (name === 'henshin') this.scene = 0; }
 
-  update(dt, { on = 'floor', speed = 0, turn = 0, rise = 0, fly = false, kick = false, eat = false, hit = false, dead = false, line = null, look = null } = {}) {
+  update(dt, { on = 'floor', speed = 0, turn = 0, rise = 0, fly = false, kick = false, eat = false, hit = false, dead = false, sun = null, glow = 0, line = null, look = null } = {}) {
     if (!(dt > 0)) return; // paused, or two frames at the same moment
     dt = Math.min(dt, 0.1);
     const scale = this.object.scale.x, v = speed / scale, up = rise / scale;
@@ -108,6 +111,7 @@ export class Rider {
     // Which poses, and how much of each
     const want = {}, moving = smoothstep(pace, 0.05, 0.7);
     if (hit) want.hit = 1;
+    else if (sun) want[sun] = 1;
     else if (dead && ground) want.dead = 1;
     else if (on === 'wall') want.crawl = 1;
     else if (on === 'line') { const d = this.cable(line); want.swingUp = smoothstep(-d.z, -0.35, 0.35); want.swingDown = 1 - want.swingUp; }
@@ -119,6 +123,7 @@ export class Rider {
     else if (eat && pace < 0.5) want.eat = 1;
     else { want.idle = 1 - moving; want.walk = moving * (1 - fast); want.run = moving * fast; }
     if (on === 'floor' && !hit && this.landing < 0.5) { const w = 1 - smoothstep(this.landing, 0.16 * (1 - moving * 0.6), 0.5 - 0.2 * moving); for (const k in want) want[k] *= 1 - w; want.land = w; }
+    this.glow = glow;
     const list = [];
     for (const k of new Set([...Object.keys(this.weights), ...Object.keys(want)])) {
       const w = damp(this.weights[k] ?? 0, want[k] ?? 0, want[k] ? QUICK[k] ?? 15 : 15, dt);
@@ -156,11 +161,17 @@ export class Rider {
     this.flat = damp(this.flat, hit ? 1 : 0, hit ? 45 : 8, dt); B.scale.set(1 + 0.25 * this.flat, 1 - 0.72 * this.flat, 1 + 0.12 * this.flat);
     if (ground) for (const f of c.feet) keepAbove(f);
 
+    const open = Math.min(1, (this.weights.sunGather ?? 0) + (this.weights.sun ?? 0)); if (on === 'air') { c.wings = Math.max(c.wings, open); c.cape *= 1 - open; c.flutter *= 1 - 0.8 * open; }
     this.beat += dt * 2 * Math.PI * 17;
     const buzz = Math.sin(this.beat) * 0.42 * c.wings;
     if (c.wings > 0.3) c.hip.y += 0.012 * Math.sin(this.time * 7);
     const pose = solve(c, { beat: buzz });
     for (const [name, b] of Object.entries(pose)) { const o = this.bones[name]; o.position.copy(b.p); o.quaternion.copy(b.q); if (b.s !== undefined) o.scale.setScalar(Math.max(b.s, 0.001)); }
+    // The fingers are one piece that only folds: spread, others take their place
+    ['L', 'R'].forEach((side, i) => {
+      const k = smoothstep(open, 0.25, 0.7), { ['finger' + side]: finger, ['tip' + side]: tip } = this.bones, fan = this.fans[i];
+      fan.visible = k > 0.01; fan.scale.setScalar(Math.max(0.001, k) * D.hand); for (const o of [finger, tip]) o.scale.setScalar(Math.max(0.001, 1 - k)); tip.position.lerp(finger.position, k);
+    });
     ['pauldronL', 'pauldronR', 'caseL', 'caseR'].forEach((n, i) => this.bones[n].scale.setScalar(this.armour > [2, 1, 0, 0][i] ? 1 : 0.001));
     this.wings.visible = c.wings > 0.1;
 
@@ -191,7 +202,7 @@ export class Rider {
 
   shine() {
     const t = this.scene, flash = t < 0 ? 0 : smoothstep(t, 0.95, 1.05) * (1 - smoothstep(t, 1.2, HENSHIN)), charge = t < 0 ? 0 : smoothstep(t, 0, 0.9) * (1 - smoothstep(t, 1.3, HENSHIN));
-    this.materials.eye.emissiveIntensity = 0.75 + 2.6 * flash; this.materials.belt.emissiveIntensity = 1.1 + 3.5 * charge; this.materials.lamp.emissiveIntensity = 1.6 + 3 * flash;
+    this.materials.eye.emissiveIntensity = 0.75 + 2.6 * flash + 3 * this.glow; this.materials.belt.emissiveIntensity = 1.1 + 3.5 * charge + 3 * this.glow; this.materials.lamp.emissiveIntensity = 1.6 + 3 * flash;
   }
 
   cable(line) { return line ? this.object.worldToLocal(line.clone()).sub(V(0, D.hipY + D.spine, 0)).normalize() : V(0, 1, 0); }
@@ -204,4 +215,15 @@ function keepAbove(f) {
   let low = 0;
   for (const z of [-0.5, 1.7]) low = Math.min(low, corner.set(0, -1, z).multiplyScalar(D.foot).applyQuaternion(f.q).add(f.p).y);
   f.p.y -= low;
+}
+
+// Four fingers like a fan, in palm lengths from the wrist, y along the hand
+function spread() {
+  const cream = new THREE.Color(0xd9992f), parts = [];
+  for (let i = 0; i < 4; i++) {
+    const x = -0.5 + i * 0.333, angle = -x * 1.15, long = i === 1 || i === 2 ? 1.05 : 0.92;
+    for (const part of [new THREE.CylinderGeometry(0.115, 0.185, long, 10).translate(0, long / 2, 0), new THREE.SphereGeometry(0.115, 10, 6).translate(0, long, 0)]) parts.push(part.rotateZ(angle).translate(x, 0.72, 0));
+  }
+  const all = mergeGeometries(parts), n = all.attributes.position.count; all.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).map((_, i) => cream.toArray()[i % 3]), 3));
+  return all;
 }

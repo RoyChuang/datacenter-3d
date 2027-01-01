@@ -6,7 +6,7 @@ const $ = (s) => document.querySelector(s);
 const RED = '#ff4b3a', AMBER = '#ffc043', GREEN = '#4de08a', CREAM = '#fff3df';
 
 export function createHud(nav) {
-  const el = { hud: $('#hud'), marks: $('#marks'), stars: [...$('#stars').children], box: $('#stars'), state: $('#state'), cool: $('#cool'), points: $('#points'), food: $('#food'), health: $('#health'), armour: $('#armour'), keys: $('#keys'), toast: $('#toast'), pads: $('#pads'), stick: $('#stick'), tap: $('#tap'), from: $('#tap span'), panel: $('#panel'), tools: $('#tools'), pause: $('#pause'), mute: $('#mute') };
+  const el = { hud: $('#hud'), marks: $('#marks'), stars: [...$('#stars').children], box: $('#stars'), state: $('#state'), cool: $('#cool'), points: $('#points'), food: $('#food'), health: $('#health'), armour: $('#armour'), keys: $('#keys'), toast: $('#toast'), pads: $('#pads'), stick: $('#stick'), tap: $('#tap'), sun: $('#sun'), flash: $('#flash'), from: $('#tap span'), panel: $('#panel'), tools: $('#tools'), pause: $('#pause'), mute: $('#mute') };
   const map = $('#map').getContext('2d'), SIZE = 232, VIEW = 4.6, scale = SIZE / 2 / VIEW;
   const text = (node, t) => { if (node.textContent !== t) node.textContent = t; };
   const bar = (node, name, share) => { const v = share.toFixed(3); if (node.was === v) return; node.was = v; node.style.setProperty('--left', v); set(node, 'none', share <= 0); node.setAttribute('aria-label', `${name} ${Math.ceil(share * 100)}%`); };
@@ -25,7 +25,7 @@ export function createHud(nav) {
     if (wanted.last) { const on = wanted.state === 'hunted'; g.globalAlpha = on ? 0.3 : 0.2 + 0.15 * Math.sin(time * 7); g.fillStyle = on ? RED : AMBER; g.beginPath(); g.arc(wanted.last.x, wanted.last.z, wanted.radius, 0, 7); g.fill(); g.globalAlpha = 1; g.lineWidth = 0.05; g.strokeStyle = g.fillStyle; g.stroke(); }
     for (const p of guards) {
       const col = p.hunting ? RED : p.mark === '?' ? '#ff9a2e' : CREAM, a = Math.PI / 2 - p.gaze.yaw;
-      g.globalAlpha = p.stagger > 0 ? 0 : 0.45; g.fillStyle = col; g.beginPath(); g.moveTo(p.eye.x, p.eye.z); g.arc(p.eye.x, p.eye.z, p.sit > 0.5 ? 1.6 : 3.2, a - SIGHT.aside, a + SIGHT.aside); g.fill(); g.globalAlpha = 1;
+      g.globalAlpha = p.stagger > 0 || p.blind > 0 ? 0 : 0.45; g.fillStyle = col; g.beginPath(); g.moveTo(p.eye.x, p.eye.z); g.arc(p.eye.x, p.eye.z, p.sit > 0.5 ? 1.6 : 3.2, a - SIGHT.aside, a + SIGHT.aside); g.fill(); g.globalAlpha = 1;
       g.beginPath(); g.arc(p.at.x, p.at.z, 0.22, 0, 7); g.fill(); g.lineWidth = 0.06; g.strokeStyle = '#1b130d'; g.stroke();
     }
     g.restore(); g.save(); g.beginPath(); g.arc(SIZE / 2, SIZE / 2, SIZE / 2 - 3, 0, 7); g.clip();
@@ -40,7 +40,7 @@ export function createHud(nav) {
   // something of the interface gets an arrow. None may touch another one or anything else on the screen: an arrow takes
   // the first free place on the way from the edge to the middle
   const GAP = 6, TIP = 17, MIDDLE = 50, TURNS = [0, 0.14, -0.14, 0.3, -0.3, 0.5, -0.5, 0.75, -0.75, 1.1, -1.1], NUDGES = [0, -10, 10, -20, 20, -32, 32, -46, 46]; // px, rad
-  const fixed = [...document.querySelectorAll('#map, #wanted, #score, #toast, #keys, #stick, #pads button, #tools button, #tap')], boxes = [], marks = []; // boxes: left, top, right, bottom of everything that is taken
+  const fixed = [...document.querySelectorAll('#map, #wanted, #score, #toast, #keys, #stick, #pads button, #sun, #tools button, #tap')], boxes = [], marks = []; // boxes: left, top, right, bottom of everything that is taken
   const room = { left: 0, top: 0, right: 0, bottom: 0 }, seat = { x: 0, y: 0 }, tail = { x: 0, y: 0 }; let W = 0, H = 0, still = 0, due = 0, last = 0;
   const take = (x, y, w, h) => { boxes.push(x - w - GAP, y - h - GAP, x + w + GAP, y + h + GAP); }; // w, h: half the size, here and below
   function measure() {
@@ -101,19 +101,22 @@ export function createHud(nav) {
   return {
     chart, arrows, keys, pauseButton: el.pause, muteButton: el.mute,
     resize() { due = 0; for (const o of marks) o.text = ''; },
-    show(on) { el.hud.hidden = el.pads.hidden = el.stick.hidden = el.tools.hidden = el.marks.hidden = !on; due = 0; if (!on) { el.tap.hidden = true; set(el.toast, 'on', false); } },
+    show(on) { el.hud.hidden = el.sun.hidden = el.pads.hidden = el.stick.hidden = el.tools.hidden = el.marks.hidden = !on; due = 0; if (!on) { el.tap.hidden = true; set(el.toast, 'on', false); } },
     status(dt, { chase, guards, points, eaten, need, dashing, home }) {
       const w = chase.wanted, n = w.stars, odd = guards.some((g) => g.mark === '?');
       el.stars.forEach((s, i) => { set(s, 'on', i < n); s.hidden = i >= w.top; }); set(el.box, 'lost', w.state === 'lost'); el.box.setAttribute('aria-label', `通緝 ${n} 顆星`);
-      const near = chase.glue ? '被黏住了！' : chase.inside ? '毒霧！快離開' : chase.dead ? '裝死中' : w.state === 'hunted' ? '被盯上了，甩掉視線！' : w.state === 'lost' ? (chase.hero?.hidden ? '躲得好，別出去' : '他們在找你，躲起來') : odd ? '有人起疑了' : home ? '回巢穴' : '沒人注意';
-      text(el.state, near); set(el.state, 'bad', w.state === 'hunted' || chase.inside || !!chase.glue); set(el.state, 'odd', w.state === 'lost' || (w.state === 'calm' && odd));
+      const blind = chase.blind, near = chase.glue ? '被黏住了！' : chase.inside ? '毒霧！快離開' : blind > 0 ? `全員閃瞎 ${Math.ceil(blind)} 秒` : chase.dead ? '裝死中' : w.state === 'hunted' ? '被盯上了，甩掉視線！' : w.state === 'lost' ? (chase.hero?.hidden ? '躲得好，別出去' : '他們在找你，躲起來') : odd ? '有人起疑了' : home ? '回巢穴' : '沒人注意';
+      text(el.state, near); set(el.state, 'good', blind > 0); set(el.state, 'bad', (w.state === 'hunted' && !blind) || chase.inside || !!chase.glue); set(el.state, 'odd', (w.state === 'lost' && !blind) || (w.state === 'calm' && odd));
       el.cool.style.visibility = w.state === 'lost' ? 'visible' : 'hidden'; el.cool.firstElementChild.style.transform = `scaleX(${w.share})`;
       text(el.points, String(points)); text(el.food, `食物 ${Math.min(eaten, need)}/${need}${eaten > need ? ` +${eaten - need}` : ''}`); bar(el.health, '血量', chase.health / HERO.health); bar(el.armour, '護甲', chase.armour / HERO.armour); set(el.health, 'low', chase.health <= HERO.low && !chase.over);
       set(el.stick, 'dash', dashing);
-      const cup = chase.over ? null : chase.cup ?? chase.glue; el.tap.hidden = !cup; el.pads.style.visibility = el.stick.style.visibility = cup ? 'hidden' : ''; if (cup) { el.tap.style.setProperty('--got', cup.got); el.tap.style.setProperty('--left', cup.whole ? cup.left / cup.whole : 0); text(el.from, chase.cup ? '掙脫杯子' : '掙脫黏蟑紙'); }
+      const sun = (Math.floor(chase.sun * 100) / 100).toFixed(2); if (el.sun.was !== sun) { el.sun.was = sun; el.sun.style.setProperty('--sun', sun); set(el.sun, 'full', chase.sun >= 1); el.sun.setAttribute('aria-label', chase.sun >= 1 ? '太陽拳，可以放了' : `太陽拳，充能 ${Math.floor(chase.sun * 100)}%`); }
+      const cup = chase.over ? null : chase.cup ?? chase.glue; el.tap.hidden = !cup; el.sun.style.visibility = chase.cup ? 'hidden' : ''; el.pads.style.visibility = el.stick.style.visibility = cup ? 'hidden' : ''; if (cup) { el.tap.style.setProperty('--got', cup.got); el.tap.style.setProperty('--left', cup.whole ? cup.left / cup.whole : 0); text(el.from, chase.cup ? '掙脫杯子' : '掙脫黏蟑紙'); }
       document.body.style.setProperty('--gas', chase.gas.toFixed(2)); quiet -= dt; if (quiet < 0) set(el.toast, 'on', false); hints -= dt; if (hints < 0) text(el.keys, '');
     },
     say(t, kind = '', secs = 1.8) { el.toast.textContent = t; el.toast.className = `on ${kind}`; el.toast.style.animation = 'none'; void el.toast.offsetWidth; el.toast.style.animation = ''; quiet = secs; due = 0; },
+    // Around the great light: dark at the rim while it gathers, then white. Both 0..1
+    glare(dark, white) { const v = `${dark.toFixed(2)} ${white.toFixed(2)}`; if (el.flash.was === v) return; el.flash.was = v; el.flash.style.setProperty('--dark', dark.toFixed(2)); el.flash.style.setProperty('--white', white.toFixed(2)); },
     flash() { document.body.classList.remove('hurt'); void document.body.offsetWidth; document.body.classList.add('hurt'); },
     setMuted(on) { el.mute.setAttribute('aria-pressed', String(!on)); },
     // html: one .card; its main button (.go) has the focus as soon as the panel reacts, a second one may be .more

@@ -1,4 +1,4 @@
-import { CUP, GEAR, HERO, NOISE, SHOUT, SIGHT, STARS, STRIKE } from './rules.js';
+import { CUP, GEAR, HERO, NOISE, SHOUT, SIGHT, STARS, STRIKE, SUN } from './rules.js';
 import { Wanted } from './wanted.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -15,24 +15,29 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
    world.blocked(ax, ay, az, bx, by, bz)   // true if something stands between two points
    world.ray(ax, ay, az, bx, by, bz)       // the first thing between them: { y, ny }, or null
    chase.stun, chase.cup, chase.glue       // the roach cannot be steered
-   chase.tap()                             // out from under the cup, off the glue */
+   chase.tap()                             // out from under the cup, off the glue
+   chase.bright, chase.flare()             // whether the great light is ready; blinds everybody */
 export class Chase {
   constructor({ world, nav, guards, random = Math.random }) {
     Object.assign(this, { world, nav, guards, random });
     this.wanted = new Wanted();
     this.health = HERO.health; this.armour = HERO.armour; this.stun = 0; this.safe = 0; this.prey = false; this.cup = null; this.escapes = 0; this.over = null; this.dead = false;
-    this.clouds = []; this.gas = 0; this.choke = 'spray'; this.cough = 0; this.traps = []; this.glue = null; this.time = 0; this.events = []; this.sound = 0; this.again = 0; this.kicked = false; this.was = {}; this.saw = new Set(); this.calls = []; this.hoarse = 0;
+    this.clouds = []; this.gas = 0; this.choke = 'spray'; this.cough = 0; this.traps = []; this.glue = null; this.time = 0; this.events = []; this.sound = 0; this.again = 0; this.kicked = false; this.was = {}; this.saw = new Set(); this.calls = []; this.hoarse = 0; this.sun = 1;
   }
 
   emit(type, data = {}) { this.events.push({ type, ...data }); }
   get cups() { return this.guards.some((g) => g.action?.kind === 'cup'); }
 
-  // Returns what has happened since the last step, also through tap() and eat()
+  get bright() { return this.sun >= 1 && !this.cup && this.stun <= 0 && !this.over; }
+  get blind() { return this.guards.reduce((s, g) => Math.max(s, g.blind), 0); } // s until the last one sees again
+
+  // Returns what has happened since the last step, also through tap(), eat() and flare()
   step(dt, h) { this.advance(dt, h); const events = this.events; this.events = []; return events; }
   advance(dt, h) {
     this.time += dt;
     if (this.over) return;
     const w = this.wanted;
+    this.charge(dt / SUN.wait);
     this.stun = Math.max(0, this.stun - dt); this.safe = Math.max(0, this.safe - dt);
     // Playing dead only fools those who were not looking just then
     const lie = h.lie && !h.air && !this.stun && !this.cup;
@@ -124,6 +129,14 @@ export class Chase {
     if (this.cup) { this.cup.got += CUP.tap; this.cup.shake = 1; this.emit('tap'); } else if (this.glue && !this.stun) { this.glue.got += STRIKE.trap.tap; this.glue.shake = 1; this.emit('tap'); }
   }
 
+  charge(k) { if (this.sun < 1 && (this.sun = Math.min(1, this.sun + k)) === 1) this.emit('bright'); }
+  flare() {
+    if (!this.bright) return false;
+    this.sun = 0; this.calls = [];
+    for (const g of this.guards) g.dazzle(SUN.blind);
+    this.emit('flare'); return true;
+  }
+
   // A sheet of glue needs bare floor; only one can of fog at a time
   room(kind, x, z) {
     if (kind === 'bomb') return !this.clouds.some((c) => c.kind === 'bomb');
@@ -160,7 +173,7 @@ export class Chase {
   }
 
   // Returns what the food is worth, and how much health it gave back
-  eat() { const w = this.wanted, healed = Math.min(HERO.meal, HERO.health - this.health); this.health += healed; const up = w.state !== 'calm' ? w.add(STARS.crime.eat) : null; if (up) this.emit(up, { stars: w.stars }); return { bonus: w.bonus, healed }; }
+  eat() { const w = this.wanted, healed = Math.min(HERO.meal, HERO.health - this.health); this.health += healed; this.charge(SUN.meal); const up = w.state !== 'calm' ? w.add(STARS.crime.eat) : null; if (up) this.emit(up, { stars: w.stars }); return { bonus: w.bonus, healed }; }
 
   kick(h) {
     for (const g of this.guards) {

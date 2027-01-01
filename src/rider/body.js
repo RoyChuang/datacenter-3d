@@ -51,7 +51,7 @@ const on = (b, x, y, z) => V(x, y, z).applyQuaternion(b.q).add(b.p);
    hip: [x, y, z], x and z in leg lengths, y as a share of the standing height; hipR, chestR, headR: Euler angles
    feet: p = from the ground below the hip, or rel = from the hip joint in the frame of the hips, in leg lengths; r = Euler
    hands: v = from the shoulder in the frame of the chest, in arm lengths; with w, from the root in leg lengths;
-          palm = where the palm faces, or flat = where the fingers point on the ground; curl 0 (open) to 1 (fist) */
+          palm = where the palm faces, point = where the fingers point (else on from the forearm), or flat = where the fingers point on the ground; curl 0 (open) to 1 (fist) */
 export function resolve(pose) {
   const hip = V(pose.hip[0] * LEG, pose.hip[1] * D.hipY, pose.hip[2] * LEG), hipQ = Q(...pose.hipR), chestQ = Q(...pose.chestR), headQ = Q(...pose.headR);
   const c = { hip, hipQ, chestQ, headQ, stretch: pose.stretch ?? 1, wings: pose.wings ?? 0, cape: pose.cape ?? 0, flutter: pose.flutter ?? 0, jaw: pose.jaw ?? 0 };
@@ -66,7 +66,7 @@ export function resolve(pose) {
     const p = h.w ? V(h.v[0] * LEG, h.v[1] * LEG + 0.02, h.v[2] * LEG).sub(on(t.chest, s * D.shoulder, D.chest * 0.42, 0)).applyQuaternion(back) : V(...h.v).multiplyScalar(ARM);
     if (h.w) pole.applyQuaternion(back);
     const [el, w] = bend(V(), p, D.arm, pole);
-    const q = h.flat ? back.clone().multiply(frame(V(), V(...h.flat), V(0, 1, 0))) : frame(el, w, h.palm ? local(h.palm).negate() : pole.clone().negate());
+    const q = h.flat ? back.clone().multiply(frame(V(), V(...h.flat), V(0, 1, 0))) : frame(...(h.point ? [V(), local(h.point)] : [el, w]), h.palm ? local(h.palm).negate() : pole.clone().negate());
     return { p, q, pole, curl: h.curl ?? 1 };
   });
   return c;

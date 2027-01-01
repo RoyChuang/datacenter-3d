@@ -58,5 +58,8 @@ export const STRIKE = {
 // A `meal` gives some health back, never armour
 export const HERO = { health: 100, armour: 100, low: 30, meal: 15, stun: 1.2, safe: 1.6 }; // the cup comes just after the stun: one star leaves time to run, three do not. s without control after a hit, s nothing can hurt it afterwards
 
+// The great light: nobody sees anything for `blind` s. Ready at the start of a day, then it fills again in `wait` s, and by `meal` with everything eaten
+export const SUN = { blind: 5, wait: 75, meal: 0.1 };
+
 // Under the cup: tap to get out, each time there is less time
 export const CUP = { tap: 0.09, drop: 0.2, time: 5.5, less: 0.9, least: 2.8 };

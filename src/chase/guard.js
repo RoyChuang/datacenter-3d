@@ -17,12 +17,13 @@ export class Guard {
     this.gauge = 0; this.rate = 0; this.know = null; this.check = id * 0.02; this.unsure = 0;
     this.gaze = { yaw: this.yaw, pitch: -0.15 }; this.aim = { yaw: this.yaw, pitch: -0.15 }; this.glance = P.work[0] + random() * (P.work[1] - P.work[0]);
     this.action = null; this.rest = 0; this.gear = null; this.ready = 1; // gear: see GEAR; ready: s until it can be used again
-    this.stagger = 0; this.hunting = false; this.rank = 0;
+    this.stagger = 0; this.blind = 0; this.hunting = false; // blind: s it lasts, hands before the eyes
+    this.rank = 0;
     this.base = this.yaw; this.since = 0; // what they look round from while they stand
     this.scan = random() * 6; this.eye = { x: 0, y: 0, z: 0 }; this.face();
   }
 
-  get mark() { return this.stagger > 0 ? '' : this.hunting ? '!' : this.state === 'suspect' || this.gauge >= S.curious ? '?' : ''; }
+  get mark() { return this.stagger > 0 || this.blind > 0 ? '' : this.hunting ? '!' : this.state === 'suspect' || this.gauge >= S.curious ? '?' : ''; }
   get busy() { return !!this.seat && this.state === 'work'; } // sits at the desk and works
   get close() { return this.busy ? S.desk : S.close; } // m, see sight.js
   get sure() { return this.rate > 0.1 && this.gauge >= 1; } // has the roach in view and knows what it is
@@ -34,6 +35,7 @@ export class Guard {
   // c: { hero, world, nav, wanted, stars, emit, mayStrike }
   step(dt, c) {
     this.time += dt; this.scan += dt * (this.rate > 0.08 ? 0.12 : 1); this.rest -= dt; this.ready -= dt; // the eyes stay where something moved
+    if (this.blind > 0) { this.grope(dt, c); return; }
     this.perceive(dt, c);
     let go = null, pace = 0;
     if (this.stagger > 0) { this.stagger -= dt; this.action = null; this.aim.pitch = 0.3; } else if (this.action) this.act(dt, c);
@@ -41,6 +43,14 @@ export class Guard {
     this.move(dt, c, go, pace);
     this.turn(dt);
     this.face();
+  }
+
+  dazzle(s) { this.blind = s; this.action = null; this.rate = this.gauge = 0; this.know = null; this.path = []; this.plan = 0; this.wait = 0; this.phone = false; }
+  // Stays where it is until it sees again. Who was after the roach then only knows where it was last seen
+  grope(dt, c) {
+    this.blind = Math.max(0, this.blind - dt); this.stagger = Math.max(0, this.stagger - dt); this.crouch = towards(this.crouch, 0, dt * 2.5); this.aim.yaw = this.yaw; this.aim.pitch = -0.4;
+    this.move(dt, c, null, 0); this.turn(dt); this.face();
+    if (!this.blind && !this.hunting) { this.state = this.seat && this.sit === 1 ? 'work' : 'back'; this.time = 0; }
   }
 
   perceive(dt, c) {
@@ -58,9 +68,9 @@ export class Guard {
   }
 
   learn(p, c, error = 0) { const r = this.random; this.know = { x: p.x + (r() - 0.5) * error, y: p.y, z: p.z + (r() - 0.5) * error, n: p.n, time: c.time }; if (!this.hunting && this.state !== 'suspect') { this.state = 'suspect'; this.time = 0; this.path = []; } }
-  hear(p, c) { if (this.rate <= 0 && this.stagger <= 0) { if (this.hunting && c.wanted.state === 'lost') { this.learn(p, c, 0.5); this.plan = 0; this.wait = 0; } else if (!this.hunting) this.learn(p, c, 0.6); } }
+  hear(p, c) { if (this.blind <= 0 && this.rate <= 0 && this.stagger <= 0) { if (this.hunting && c.wanted.state === 'lost') { this.learn(p, c, 0.5); this.plan = 0; this.wait = 0; } else if (!this.hunting) this.learn(p, c, 0.6); } }
 
-  called(p, c) { if (this.hunting || this.rate > 0 || this.stagger > 0) return false; this.learn(p, c, 0.4); this.time = 0; return true; } // somebody near cried out; whether that is news
+  called(p, c) { if (this.hunting || this.rate > 0 || this.stagger > 0 || this.blind > 0) return false; this.learn(p, c, 0.4); this.time = 0; return true; } // somebody near cried out; whether that is news
 
   // ---------------- not after anybody ----------------
   live(dt, c) {

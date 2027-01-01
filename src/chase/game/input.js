@@ -2,7 +2,7 @@
 // The mouse is locked; where the browser refuses that (embedded ones do), its plain movement turns the view, and the view
 // keeps turning while the pointer rests near an edge of the picture.
 const MOVE = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
-const PRESS = { Space: 'jump', KeyF: 'line', KeyK: 'kick', KeyC: 'lie', KeyQ: 'lie' };
+const PRESS = { Space: 'jump', KeyF: 'line', KeyK: 'kick', KeyC: 'lie', KeyQ: 'sun' };
 const BUTTON = ['line', null, 'kick']; // of the mouse
 const MOUSE = 0.0024; // rad per pixel
 const FINGER = 0.006;
@@ -42,7 +42,7 @@ export function createInput(canvas) {
       stick.style.left = `${e.clientX}px`; stick.style.top = `${e.clientY}px`;
     } else if (look.id === null) Object.assign(look, { id: e.pointerId, x: e.clientX, y: e.clientY });
   });
-  for (const button of document.querySelectorAll('#pads button')) {
+  for (const button of document.querySelectorAll('#pads button, #sun')) {
     button.addEventListener('pointerdown', (e) => {
       if (!active) return;
       e.preventDefault();
@@ -102,7 +102,7 @@ export function createInput(canvas) {
       let x = thumb.dx, y = -thumb.dy;
       for (const code of keys) if (MOVE[code]) { x += MOVE[code][0]; y += MOVE[code][1]; }
       if (pointer.free && pointer.armed && pointer.x !== null && !locked()) { turn -= margin(pointer.x, innerWidth) * EDGE_TURN * dt; tilt += margin(pointer.y, innerHeight) * dt; }
-      const out = { x: clamp(x), y: clamp(y), dash: keys.has('ShiftLeft') || keys.has('ShiftRight') || thumb.out > DASH, jump: once.has('jump'), fly: down.has('jump'), kick: once.has('kick'), line: down.has('line'), lie: down.has('lie'), turn, tilt };
+      const out = { x: clamp(x), y: clamp(y), dash: keys.has('ShiftLeft') || keys.has('ShiftRight') || thumb.out > DASH, jump: once.has('jump'), fly: down.has('jump'), kick: once.has('kick'), line: down.has('line'), lie: down.has('lie'), sun: once.has('sun'), turn, tilt };
       once.clear(); turn = tilt = 0;
       return out;
     },

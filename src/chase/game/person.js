@@ -140,7 +140,7 @@ export class Person {
     this.at = new THREE.Vector3(guard.at.x, 0, guard.at.z); this.yaw = guard.yaw - QUARTER; this.eye = new THREE.Vector3(guard.at.x, 1.5, guard.at.z);
     this.track = { x: still(guard.at.x), z: still(guard.at.z), yaw: still(this.yaw) };
     this.sat = guard.sit; this.crouch = guard.crouch; this.down = guard.sit > 0; this.fall = new THREE.Vector3();
-    Object.assign(this, { effort: 0, run: 0, armed: 0, up: 0, anger: 0, press: 0, shock: 0, kicked: false, aim: still(0), nod: still(0), twist: still(0), eyes: { yaw: 0, pitch: 0 } });
+    Object.assign(this, { effort: 0, run: 0, armed: 0, up: 0, anger: 0, press: 0, shock: 0, glare: 0, kicked: false, aim: still(0), nod: still(0), twist: still(0), eyes: { yaw: 0, pitch: 0 } });
     this.hips = new THREE.Vector3(); this.pelvis = new THREE.Quaternion(); this.chest = new THREE.Quaternion();
     this.hands = [0, 1].map(() => ({ at: new THREE.Vector3(), pole: new THREE.Vector3(), turn: new THREE.Quaternion(), hold: 0 })); // hold 0: the hand just follows the forearm
     this.soles = [0, 1].map(() => ({ at: new THREE.Vector3(), pole: new THREE.Vector3(), yaw: 0, pitch: 0 }));
@@ -179,7 +179,8 @@ export class Person {
     if (kicked && !this.kicked) { const x = -Math.cos(this.yaw), z = Math.sin(this.yaw), free = g.sit ? 0 : Math.min(...[0.4, 0.73].map((y) => (this.world.raycast(at.x, y, at.z, x, 0, z, 0.7, HIT) ? HIT.t : 0.7))); fall.set(x, 0, z).multiplyScalar(clamp(free - 0.3, 0, 0.32)); }
     this.kicked = kicked; this.shock = kicked ? smoothstep(t, 0, 0.18) * smoothstep(g.stagger, 0, 0.5) : 0;
     if (kicked) at.addScaledVector(fall, smoothstep(t, 0, 0.35) * smoothstep(g.stagger, 0, 0.7));
-    if (!g.hunting || this.armed < 1) this.armed = clamp(this.armed + (g.hunting ? dt : -dt) / 0.45, 0, 1);
+    const up = g.hunting && g.blind <= 0; this.glare = damp(this.glare, g.blind > 0.3 ? 1 : 0, g.blind > 0 ? 13 : 6, dt); // both hands are needed
+    if (!up || this.armed < 1) this.armed = clamp(this.armed + (up ? dt : -dt) / 0.45, 0, 1);
     this.crouch = towards(this.crouch, g.crouch, 2.6 * dt);
     this.up = damp(this.up, g.phone && g.wait > 0 && g.state === 'patrol' ? 1 : 0, 6, dt);
     this.anger = damp(this.anger, g.mark === '!' ? 1 : g.mark === '?' ? 0.35 : 0, 7, dt);
@@ -372,6 +373,7 @@ export class Person {
       pelvis.premultiply(A.setFromAxisAngle(AXIS, angle * 0.72 * w));
       chest.slerp(A.setFromAxisAngle(AXIS, angle).multiply(B.setFromAxisAngle(UP, b.yaw * 0.9 + twist)), w);
     }
+    if (this.glare > 0.01) { const k = this.glare * (1 - shock), t = time * 1.7 + g.id * 2.3; chest.premultiply(rotation(0.16 * Math.sin(t), -0.2, 0.07 * Math.sin(t * 1.3), A).slerp(NONE, 1 - k)); pelvis.premultiply(rotation(0.05 * Math.sin(t), -0.05, 0, A).slerp(NONE, 1 - k)); hips.y -= 0.03 * k * (1 - g.sit); }
     if (shock) { const wild = Math.sin(time * 9); chest.premultiply(rotation(0.25 * wild, 0.3, 0.16 * Math.sin(time * 7), A).slerp(NONE, 1 - shock)); pelvis.premultiply(rotation(0.1 * wild, 0.1, 0, A).slerp(NONE, 1 - shock)); hips.y -= 0.05 * shock; }
   }
 
@@ -424,6 +426,11 @@ export class Person {
       if (!side && b.weight > 0 && g.sit === 0) {
         if (b.kind === 'throw') mix(hand, b.weight, V.copy(b.dir).multiplyScalar(0.36).add(W.set(0, lerp(0.02, -0.3, b.swing), -0.06)).add(shoulder), POLE.set(-0.2, -0.9, -0.5)); // aims along the other arm
         else { const w = b.weight * smoothstep(b.bend * lerp(0.5, 1, b.down), 0.15, 0.55); mix(hand, w, V.copy(rig.shinL.at).add(W.set(-0.1, 0.115, -0.03)), POLE.set(-0.5, 0.3, -1)); grip(hand, w, handTurn(0, F.set(0.85, -0.4, 0.35), T.set(-0.2, -1, 0), A)); }
+      }
+      if (this.glare > 0.01) { // palms over the eyes, elbows down
+        const k = ease(this.glare), head = rig.head.turn, rub = 0.006 * Math.sin(time * 11 + side);
+        V.addVectors(rig.eyeL.at, rig.eyeR.at).multiplyScalar(0.5).add(W.set(0.078, -0.04 + rub, out * 0.072).applyQuaternion(head));
+        mix(hand, k, V, POLE.set(0.35, -1, out * 0.45)); grip(hand, k, handTurn(side, F.set(-0.05, 1, -out * 0.55).applyQuaternion(head), T.set(-1, 0.1, -out * 0.1).applyQuaternion(head), A));
       }
       if (shock) { const t = time * 13 + side * 2.1; mix(hand, shock, V.set(0.14 + 0.13 * Math.sin(t * 0.8), 0.2 + 0.12 * Math.sin(t), out * (0.3 + 0.08 * Math.cos(t))).add(shoulder), POLE.set(-0.4, -0.8, out * 0.5)); hand.hold *= 1 - 0.6 * shock; }
       if (side && b.weight > 0) this.swingArm(hand, shoulder, hold);

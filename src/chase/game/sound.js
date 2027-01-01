@@ -62,6 +62,10 @@ export function createSound() {
     fresh(near) { tone(880, 1320, 0.13 * near, 0.09, { type: 'triangle' }); tone(1320, 1760, 0.1 * near, 0.12, { type: 'triangle', when: 0.07 }); },
     cough(low) { hiss(1900, 1.1, 0.22, 0.09); tone(low ? 300 : 360, low ? 150 : 210, 0.16, 0.1, { type: 'triangle' }); },
     zap(near) { [0, 0.05, 0.1].forEach((w) => hiss(4200, 1.2, 0.5 * near, 0.045, { when: w, type: 'highpass' })); tone(130, 90, 0.35 * near, 0.18, { type: 'sawtooth' }); }, glue() { hiss(500, 1.5, 0.4, 0.1); tone(210, 120, 0.3, 0.18, { type: 'triangle' }); },
+    // The great light: it gathers for `s` seconds, goes off, and is there again
+    gather(s) { tone(260, 1900, 0.2, 0.06, { type: 'sawtooth', a: s }); tone(390, 2850, 0.14, 0.06, { a: s }); hiss(3400, 0.8, 0.3, 0.06, { a: s }); },
+    flare() { hiss(6000, 0.5, 0.6, 0.9, { type: 'highpass' }); hiss(500, 0.7, 0.6, 0.35); tone(110, 42, 0.6, 0.5); [1568, 2093, 2637, 3136].forEach((f, i) => tone(f, f * 0.985, 0.13, 1.5 - i * 0.2, { when: i * 0.012 })); },
+    bright() { [988, 1319, 1976].forEach((f, i) => tone(f, f, 0.16, 0.2, { type: 'triangle', when: i * 0.07 })); },
     spray(near) { hiss(5200, 0.7, 0.35 * near, 0.7, { a: 0.03 }); }, over() { [392, 330, 262, 196].forEach((f, i) => tone(f, f * 0.97, 0.28, 0.3, { type: 'triangle', when: i * 0.17 })); }, win() { [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, f, 0.24, 0.3, { type: 'triangle', when: i * 0.1 })); },
     // A pulse that gets faster with the stars
     pulse(dt, stars, hunted) { if (!ctx || !stars) { beat = 0; return; } beat -= dt; if (beat < 0) { beat = [1, 0.52, 0.46, 0.41, 0.37, 0.33][stars] * (hunted ? 1 : 1.9); tone(hunted ? 110 : 82, 55, hunted ? 0.3 : 0.16, 0.16, { type: 'triangle' }); } },

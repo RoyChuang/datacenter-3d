@@ -49,7 +49,7 @@ export function createFx(scene, world, things, den) {
     dots.visible = show; if (!show) return;
     dots.count = guards.length * PER;
     for (let k = 0; k < guards.length; k++) {
-      const g = guards[k], e = g.eye, blind = g.stagger > 0 || Math.hypot(g.at.x - near.x, g.at.z - near.z) > 8, from = k * PER; let changed = false;
+      const g = guards[k], e = g.eye, blind = g.stagger > 0 || g.blind > 0 || Math.hypot(g.at.x - near.x, g.at.z - near.z) > 8, from = k * PER; let changed = false;
       color.copy(g.hunting ? ANGRY : CALM).lerp(ODD, g.hunting ? 0 : clamp(g.gauge / SIGHT.curious, 0, 1));
       for (let i = from; i < from + PER; i++) {
         if ((ages[i] -= dt) > 0) continue;
@@ -170,6 +170,19 @@ export function createFx(scene, world, things, den) {
   const sign = beam(0x4de08a, 0.8); sign.scale.set(0.04, 0.6, 1);
   function home(p, open) { sign.position.set(p.x, 0.08, p.z + 0.03); sign.visible = open; glow.material.color.set(open ? 0x4de08a : 0xff9a45); }
 
+  // The great light: k 0..1 while it gathers, beams behind the head p and only at the end a glare before it; then out 0..1 while it goes
+  const beams = draw(256, 256, (g) => { for (let i = 0; i < 14; i++) { const a = (i / 14) * 6.283, w = i % 2 ? 0.045 : 0.1, l = i % 2 ? 127 : 100, r = g.createRadialGradient(128, 128, 6, 128, 128, l * 0.97); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.beginPath(); g.moveTo(128, 128); g.lineTo(128 + Math.cos(a - w) * l, 128 + Math.sin(a - w) * l); g.lineTo(128 + Math.cos(a + w) * l, 128 + Math.sin(a + w) * l); g.fill(); } });
+  const light = [beams, beams, blob, blob].map((map) => sprite(map, 0, false)); for (const s of light) { s.material.blending = THREE.AdditiveBlending; s.material.color.set(s.material.map === blob ? 0xfff2c8 : 0xffd25a); s.renderOrder = 7; }
+  for (const s of light.slice(0, 3)) { s.material.transparent = false; s.renderOrder = 1; } // over everything solid, but before the roach, which is the last of that (see main.js)
+  function flare(p, k, out, time, camera) {
+    const on = k > 0 && out < 1; for (const s of light) s.visible = on; if (!on) return;
+    const big = 1 + 14 * out, fade = (1 - out) * (1 - out), beat = 1 + 0.05 * Math.sin(time * 40), last = smoothstep(k, 0.78, 1); D.subVectors(camera.position, p).normalize();
+    light.forEach((s, i) => {
+      const front = i === 3; s.position.copy(p).addScaledVector(D, front ? 0.014 : -0.03); s.scale.setScalar([0.1 + 0.16 * k, 0.07 + 0.13 * k, 0.05 + 0.1 * k, 0.01 + 0.13 * last][i] * beat * big);
+      s.material.rotation = i > 1 ? 0 : (i ? -1 : 1) * time * 1.4; s.material.opacity = [0.75, 0.75, 0.8, last][i] * (front ? 1 : smoothstep(k, 0, 0.35)) * fade;
+    });
+  }
+
   const cable = new Cable(things.plug); scene.add(cable.group);
   const line = (dt, to, palm) => cable.update(dt, to, palm);
 
@@ -188,7 +201,7 @@ export function createFx(scene, world, things, den) {
     sign.rotation.y = Math.atan2(camera.position.x - sign.position.x, camera.position.z - sign.position.z); glow.material.opacity = 0.45 + 0.2 * Math.sin(time * 3); halo.material.opacity = 0.5 + 0.05 * Math.sin(time * 2.3) + 0.03 * Math.sin(time * 7.1);
     follow(dt, camera);
   }
-  return { shadows, gaze, targets, area, mark, aim, puff, say, burst, clouds, traps, cup, can, flip, get cupFlying() { return !!flying; }, serve, offer, home, line, step };
+  return { shadows, gaze, targets, area, mark, aim, puff, say, burst, clouds, traps, flare, cup, can, flip, get cupFlying() { return !!flying; }, serve, offer, home, line, step };
 }
 
 // Soft dark spots on level ground, all in one mesh
