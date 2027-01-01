@@ -74,7 +74,7 @@ function put(x, z, yaw) { hero.place(V(x, 0, z), UP, V(Math.sin(yaw), 0, Math.co
 function start(day) {
   if (day === 1) { if (game.points > best()) keep(game.points); game.points = game.bill = 0; }
   setup(day); game.time = 0; hud.say('', '', 0); resume(); hud.keys(touch ? '' : KEYS);
-  hud.say(`惹他們來追你，閃過 ${game.need} 次就能回家`, '', 3.6);
+  hud.say(`閃過 ${game.need} 次攻擊就能回家`, '', 3.6);
 }
 function resume() { game.mode = 'play'; if (pilot) pilot.stop(); hud.panel(''); hud.show(true); sound.pause(false); input.setActive(true); if (!touch) input.lock(); }
 function pause() {
@@ -101,7 +101,7 @@ function cover(on = true) {
   if (on) hud.panel(COVER(`<div class="foot"><button class="go press" type="button">${touch ? '點一下開始' : '按任意鍵開始'}</button><button class="more how" type="button">操作說明</button></div>`), (p) => {
     p.querySelector('h1').append(logo); p.firstElementChild.onclick = (e) => { if (e.target.closest('.how')) cover(false); else if (!e.target.closest('#mute')) start(1); };
   });
-  else hud.panel(`<div class="card intro"><h1>怎麼玩</h1><p>惹毛同事，讓他們來追你。圈變紅時閃開，連續閃過分數加倍，被打到就歸零。閃夠次數就能衝回家，也可以留下來繼續拚。</p>${GUIDE}<button class="go" type="button">開始</button><button class="more" type="button">返回</button></div>`, (p) => { p.querySelector('.go').onclick = () => start(1); p.querySelector('.more').onclick = () => cover(); });
+  else hud.panel(`<div class="card intro"><h1>怎麼玩</h1><p>同事發現你就會追殺你。圈變紅時閃開，連續閃過分數加倍，被打到就歸零。閃夠次數就能衝回家，也可以留下來繼續拚。</p>${GUIDE}<button class="go" type="button">開始</button><button class="more" type="button">返回</button></div>`, (p) => { p.querySelector('.go').onclick = () => start(1); p.querySelector('.more').onclick = () => cover(); });
   beside();
 }
 const ALONE = /^(Escape|Tab|Shift|Control|Alt|Meta|CapsLock|NumLock|ScrollLock|ContextMenu|Dead|Process|Unidentified|F\d+|Audio.*|Media.*|Browser.*|Launch.*)$/; // keys that start nothing
@@ -410,8 +410,6 @@ function aiming() {
   goal = can && !hero.line ? hero.seek(eyes.pitch) : null; hud.sight(can ? eyes.mark : null, !!goal);
 }
 
-// Whom to annoy next: a little in front of somebody who stands or walks, or else beside a desk
-const foe = () => { const far = (g) => Math.hypot(g.at.x - hero.position.x, g.at.z - hero.position.z) + (g.busy ? 2 : 0), g = guards.filter((o) => o.blind <= 0).sort((a, b) => far(a) - far(b))[0]; if (!g) return null; const at = g.busy ? g.seat.out : nav.stand(g.at.x + 0.45 * Math.sin(g.yaw), g.at.z + 0.45 * Math.cos(g.yaw)); return { x: at.x, y: 0, z: at.z }; };
 const live = () => game.mode === 'play';
 const top = V(), DOOR = { x: NEST.x, y: -0.09, z: 2.64 }, HOME = { x: NEST.x, y: 0, z: NEST.z - 0.12, next: { x: NEST.x, y: 0, z: NEST.z + 0.2 } };
 function overlay(dt, dashing) {
@@ -422,8 +420,8 @@ function overlay(dt, dashing) {
   if (chase.threat && live()) list.unshift({ p: ndc.copy(rider.object.position).addScaledVector(UP, 0.085).project(camera).clone(), color: '#ff4b3a', label: touch ? '閃！' : '空白鍵 閃！', here: true, says: true });
   if (ray >= 0 && ray < RAY.go + 0.2) list.unshift({ p: ndc.copy(rider.object.position).addScaledVector(UP, 0.085).project(camera).clone(), color: '#fff3df', label: '太陽拳！', here: true, says: true });
   for (const o of bills) list.push({ p: ndc.set(o.p.x, o.p.y + 0.1 + 0.06 * (1.8 - o.left), o.p.z).project(camera).clone(), color: '#ff8d80', label: o.text, here: true });
-  const calm = chase.wanted.state === 'calm', out = touch && !open() && inDen(hero.position), tease = calm && !open() && !out && chase.health >= HERO.health ? foe() : null, go = out ? DOOR : open() ? NEST : tease ?? meals.filter((f) => f.left > 0).sort((a, b) => hero.position.distanceTo(a) - hero.position.distanceTo(b))[0];
-  if (go && (calm || go === NEST)) list.push({ p: ndc.set(go.x, go.y + 0.15, go.z).project(camera).clone(), color: go === NEST || out ? '#4de08a' : tease ? '#ffc043' : '#fff3df', label: out ? '出口' : `${go === NEST ? '回家 ' : tease ? '去惹他 ' : go.y > hero.position.y + 0.3 ? '桌上食物 ' : '食物 '}${hero.position.distanceTo(go).toFixed(1)}m`, alpha: 0.9, here: true, place: out ? null : go === NEST ? HOME : go });
+  const calm = chase.wanted.state === 'calm', out = touch && !open() && inDen(hero.position), hungry = chase.health < HERO.health, go = out ? DOOR : open() ? NEST : hungry ? meals.filter((f) => f.left > 0).sort((a, b) => hero.position.distanceTo(a) - hero.position.distanceTo(b))[0] : null;
+  if (go && (calm || go === NEST)) list.push({ p: ndc.set(go.x, go.y + 0.15, go.z).project(camera).clone(), color: go === NEST || out ? '#4de08a' : '#fff3df', label: out ? '出口' : `${go === NEST ? '回家 ' : go.y > hero.position.y + 0.3 ? '桌上食物 ' : '食物 '}${hero.position.distanceTo(go).toFixed(1)}m`, alpha: 0.9, here: true, place: out ? null : go === NEST ? HOME : go });
   hud.arrows(list);
 }
 
