@@ -50,6 +50,7 @@ const GRAZE = Math.sin(0.436); // on the line, flatter hits than this are slid a
 const WEDGED = 0.25; // s in which it lies still on somebody, who gives no hold, before it slips through,
 const PERCH = 0.08; // before it makes itself thin, and before it stands on what is too steep to stand on
 const SLIP = 0.12; // s in which a new line gets it off the surface it stood on
+const DART = [1.75, 0.55]; // m/s aside and up, out of the way of a blow: 20 cm
 const UNFOLD = 0.16; // s after a hop before the wings open, so that a tap is just a hop
 const UPSWING = 0.12; // s in which it weighs half as much after letting go of the line in the forward upswing
 const THERE = 0.012; // m from the end of a line, at which it gets hold of the person
@@ -746,6 +747,20 @@ export class Crawler {
       this.loose = LOOSE;
     } else a.copy(way).multiplyScalar(pace).addScaledVector(UP, HOP);
     this.leave(a);
+    this.folded = UNFOLD;
+  }
+
+  // Out of the way of a blow, low and fast, whatever it is on. x, z: where to, 1 long
+  dodge(x, z) {
+    a.set(x, 0, z);
+    if (this.grounded && (this.climbing || this.host)) { level(this.hold, b); a.addScaledVector(b, Math.max(0, 0.6 - a.dot(b))); }
+    a.multiplyScalar(DART[0]).setY(this.grounded ? DART[1] : Math.max(DART[1], this.velocity.y));
+    if (this.line) this.letGo();
+    if (this.grounded) this.leave(a); else this.velocity.copy(a);
+    this.path = null;
+    this.kicking = -1;
+    this.delay = this.spent = 0;
+    this.loose = this.shun = LOOSE;
     this.folded = UNFOLD;
   }
 

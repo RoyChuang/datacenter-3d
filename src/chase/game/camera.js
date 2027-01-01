@@ -43,6 +43,7 @@ export class ChaseCamera {
     this.aside = 0; // rad that it stands off a wall
     this.distance = DISTANCE.open;
     this.shake = 0;
+    this.tight = 0; // 0..1: closes in while time goes slowly
     this.idle = 0; // s since the last turn by hand
     this.auto = true; // the view may turn by itself
     this.through = false; // it may look through things,
@@ -203,7 +204,7 @@ export class ChaseCamera {
       if (!calm) camera.position.addScaledVector(up, (Math.random() - 0.5) * this.shake).addScaledVector(look, (Math.random() - 0.5) * this.shake);
       this.shake *= Math.exp(-dt * 11);
     }
-    const fov = this.fov * (1 + (calm ? 0 : 0.14) * this.rush);
+    const fov = this.fov * (1 + (calm ? 0 : 0.14 * this.rush - 0.09 * this.tight));
     if (Math.abs(camera.fov - fov) > 0.02) { camera.fov = fov; camera.updateProjectionMatrix(); }
     camera.updateMatrixWorld();
   }

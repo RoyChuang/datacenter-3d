@@ -39,15 +39,15 @@ const ROUTES = [
   [[13.6, 3.3], [13.4, 2.1], [10, 1.8], [4.2, 2.2], [11.8, 2.2]], // from the meeting room
 ];
 
-// How many sit in the block in the middle, how many across the entrance and how many walk about on each day, and how much
-// food there is: what it takes to be full, what lies around at a time, and what lies across the entrance besides. From the last day
-// on it stays the same
+// How many sit in the block in the middle, how many across the entrance and how many walk about on each day; how many blows
+// have to be dodged until the nest is open; and how much food lies around at a time, and across the entrance besides. From the
+// last day on it stays the same
 const DAYS = [
-  { sit: 3, far: 2, walk: 3, need: 5, food: 10, more: 3 },
-  { sit: 4, far: 2, walk: 4, need: 6, food: 12, more: 3 },
-  { sit: 4, far: 3, walk: 4, need: 8, food: 14, more: 3 },
-  { sit: 5, far: 3, walk: 5, need: 9, food: 15, more: 4 },
-  { sit: 5, far: 4, walk: 5, need: 10, food: 16, more: 4 },
+  { sit: 3, far: 2, walk: 3, need: 10, food: 10, more: 3 },
+  { sit: 4, far: 2, walk: 4, need: 14, food: 12, more: 3 },
+  { sit: 4, far: 3, walk: 4, need: 18, food: 14, more: 3 },
+  { sit: 5, far: 3, walk: 5, need: 22, food: 15, more: 4 },
+  { sit: 5, far: 4, walk: 5, need: 26, food: 16, more: 4 },
 ];
 export const plan = (day) => DAYS[Math.min(day, DAYS.length) - 1];
 export const MOST = { people: FULL.length + Math.max(...DAYS.map((d) => d.sit + d.far + d.walk)), food: Math.max(...DAYS.map((d) => d.food + d.more)) };
@@ -57,7 +57,7 @@ const ELSEWHERE = [ROUTES[4], ROUTES[2], [...ROUTES[4]].reverse()];
 export function crowd(day, nav, poster = false) {
   const { sit, far, walk } = plan(day);
   const seated = [...SEATS.slice(0, sit), ...FAR.slice(0, far), ...FULL].map((s) => ({ seat: { ...s, out: nav.stand(s.gap.x, s.gap.z) } }));
-  const walkers = (poster ? ELSEWHERE : ROUTES).slice(0, walk).map((r) => { const route = r.map(([x, z]) => nav.stand(x, z)); return { route, at: route[0], yaw: 1.57 }; });
+  const walkers = (poster ? ELSEWHERE : ROUTES).slice(0, walk).map((r) => { const route = r.map(([x, z]) => nav.stand(x, z)); return { route, at: route[+(r === ROUTES[0] && !poster)], yaw: 1.57 }; }); // the first one is close to the nest
   return [...seated, ...walkers].map((g, id) => ({ id, ...g }));
 }
 

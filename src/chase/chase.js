@@ -1,4 +1,4 @@
-import { ANGER, CUP, DAMAGE, GEAR, HERO, NOISE, RIDE, SHOUT, SIGHT, STARS, STRIKE, SUN } from './rules.js';
+import { ANGER, CUP, DAMAGE, DODGE, GEAR, HERO, LULL, NOISE, RIDE, SHOUT, SIGHT, STARS, STRIKE, SUN } from './rules.js';
 import { Wanted } from './wanted.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -17,6 +17,8 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
    world.ray(ax, ay, az, bx, by, bz)       // the first thing between them: { y, ny }, or null
    chase.stun, chase.cup, chase.glue       // the roach cannot be steered
    chase.tap()                             // out from under the cup, off the glue
+   chase.threat, chase.tempo                // the blow that is about to hit, or null; how fast time should go meanwhile, 0..1
+   chase.dodge()                           // leaps out of its way: that one misses
    chase.bright, chase.flare()             // whether the great light is ready; blinds everybody */
 export class Chase {
   constructor({ world, nav, guards, random = Math.random }) {
@@ -24,6 +26,8 @@ export class Chase {
     this.wanted = new Wanted();
     this.health = HERO.health; this.armour = HERO.armour; this.stun = 0; this.safe = 0; this.prey = false; this.cup = null; this.escapes = 0; this.over = null; this.dead = false;
     this.clouds = []; this.gas = 0; this.choke = 'spray'; this.cough = 0; this.traps = []; this.glue = null; this.time = 0; this.events = []; this.sound = 0; this.again = 0; this.crash = null; this.blame = 0; this.kicked = false; this.was = {}; this.saw = new Set(); this.calls = []; this.hoarse = 0; this.sun = 1; this.ride = null;
+    this.lull = 0; // s with nobody after it
+    this.threat = null; this.evade = 0; this.chain = this.dodges = this.longest = 0; // evade: s in which nothing hits it; how many blows have missed in a row, in all, and the longest row
   }
 
   emit(type, data = {}) { this.events.push({ type, ...data }); }
@@ -39,17 +43,18 @@ export class Chase {
     if (this.over) return;
     const w = this.wanted;
     this.charge(dt / SUN.wait);
-    this.stun = Math.max(0, this.stun - dt); this.safe = Math.max(0, this.safe - dt);
+    this.stun = Math.max(0, this.stun - dt); this.safe = Math.max(0, this.safe - dt); this.evade = Math.max(0, this.evade - dt);
     // Playing dead only fools those who were not looking just then
     const lie = h.lie && !h.air && !this.stun && !this.cup;
     if (lie && !this.was.lie) { this.dead = w.state !== 'hunted'; this.emit(this.dead ? 'dead' : 'bluff'); }
     if (!lie) this.dead = false;
-    const hero = { ...h, dead: this.dead, stun: this.stun, safe: this.safe, cup: this.cup, glue: !!this.glue };
+    const hero = { ...h, dead: this.dead, stun: this.stun, safe: this.safe, prey: this.prey, cup: this.cup, glue: !!this.glue };
     this.hero = hero;
     this.listen(dt, h, hero);
 
     const c = { hero, world: this.world, nav: this.nav, wanted: w, stars: Math.max(1, w.stars), time: this.time, cups: this.cups, free: (kind, x, z) => this.room(kind, x, z), emit: (t, d) => this.emit(t, d), mayStrike: (g) => this.mayStrike(g), impact: (g, a) => this.impact(g, a), swatted: (g, a) => this.swatted(g, a) };
     for (const g of this.guards) g.step(dt, c);
+    this.loom();
     this.apart(dt);
     if (h.kick && !this.kicked) this.kick(h);
     if (!h.kick) this.kicked = false;
@@ -60,7 +65,7 @@ export class Chase {
     if (news) this.emit(news, { stars: w.stars });
     if (news === 'start' && this.blame > 0) { const up = w.add(this.blame); this.blame = 0; if (up) this.emit(up, { stars: w.stars }); }
     this.orders(dt, news);
-    this.shout(dt, news, h);
+    this.shout(dt, news, h); this.lure(dt, h);
     this.smoke(dt, h); this.stick(dt, h);
     if (this.cup) this.struggle(dt);
     this.was.lie = lie; this.was.air = h.air;
@@ -103,6 +108,18 @@ export class Chase {
     g.angry = ANGER.lasts; g.grudge = { x: p.x, y: p.y, z: p.z, n: { x: 0, y: 1, z: 0 } }; this.again = 0; this.emit('angry', { by: g.id, kind });
   }
 
+  // It has been quiet for too long: the nearest one who walks about has heard something
+  lure(dt, h) {
+    if (this.wanted.state !== 'calm' || h.home || h.host || h.gone || this.blind > 0 || this.guards.some((g) => g.gauge > 0.5)) { this.lull = this.wanted.state !== 'calm' ? -LULL.rest : h.home ? 0 : Math.min(this.lull, LULL.first - 1); return; }
+    for (const o of this.guards) if (o.lured > 0 && o.rate <= 0 && o.know) { o.know.x = h.x; o.know.y = h.y; o.know.z = h.z; } // after the sound of its feet
+    if ((this.lull += dt) < LULL.first) return;
+    this.lull -= LULL.every;
+    const near = (o) => Math.hypot(o.at.x - h.x, o.at.z - h.z), walk = (o) => { const way = this.nav.path(o.at, h); return way.reduce((s, p, i) => s + Math.hypot(p.x - (way[i - 1] ?? o.at).x, p.z - (way[i - 1] ?? o.at).z), !way.length ? Infinity : o.lured > 0 ? -2 : 0); }; // m; rather the one who is on the way already
+    const [, g] = this.guards.filter((o) => !o.seat && o.blind <= 0 && o.stagger <= 0 && !o.hunting).sort((a, b) => near(a) - near(b)).slice(0, 3).map((o) => [walk(o), o]).sort(([a], [b]) => a - b)[0] ?? [];
+    if (!g) return;
+    const fresh = g.lured <= 0; g.lured = LULL.lasts; g.phone = false; g.learn(h, { time: this.time }, 0.3); g.time = 0; if (fresh) this.emit('curious', { by: g.id });
+  }
+
   // Who spots the roach cries out. Those around look where it was just then: they are not after it, but may see it themselves
   shout(dt, news, h) {
     const [soon, late] = SHOUT.delay;
@@ -117,12 +134,45 @@ export class Chase {
 
   // Not all at once: the shadows come one after the other
   mayStrike(g) {
-    const busy = this.guards.filter((o) => o !== g && o.action && !o.action.done), most = this.wanted.stars >= 5 ? 2 : 1;
-    return !this.cup && busy.length < most && busy.every((o) => o.action.t > 0.45);
+    const busy = this.guards.filter((o) => o !== g && o.action && !o.action.done), most = DODGE.strikers[Math.max(1, this.wanted.stars)];
+    return !this.cup && busy.length < most && busy.every((o) => o.action.t > DODGE.gap);
+  }
+
+  // ---------------- dodging ----------------
+  // What is about to hit the roach unless it gets out of the way. Remembers which blows were meant for it
+  loom() {
+    const h = this.hero; this.threat = null;
+    if (this.stun > 0 || this.cup || this.glue || h.gone) return;
+    for (const g of this.guards) for (const a of [g.action, g.swat]) {
+      if (!a?.locked || a.done || !DODGE.kinds.includes(a.kind) || (this.safe > 0 && !(a.kind === 'cup' && this.prey)) || (a.kind === 'cup' && h.host) || (a === g.swat && h.host?.id !== g.id)) continue;
+      a.barred ??= a !== g.swat && this.world.blocked(g.eye.x, g.eye.y, g.eye.z, a.p.x + a.n.x * 0.03, a.p.y + a.n.y * 0.03, a.p.z + a.n.z * 0.03); if (a.barred) continue;
+      const left = a.wind - a.t, r = STRIKE[a.kind].radius + 0.018 + DODGE.near;
+      if (dist(h, a.p) > r && Math.hypot(h.x + h.v.x * left - a.p.x, h.y + h.v.y * left - a.p.y, h.z + h.v.z * left - a.p.z) > r) continue; // it runs on
+      if (!a.meant) { a.meant = true; this.emit('threat', { by: g.id, kind: a.kind }); }
+      if (!a.evaded && !(this.threat?.left < left)) this.threat = { by: g.id, kind: a.kind, p: a.p, left };
+    }
+  }
+
+  // So slow that there is time to react
+  get tempo() { return this.threat ? Math.min(1, STRIKE[this.threat.kind].lock / DODGE.time[Math.max(1, this.wanted.stars)]) : 1; }
+
+  // It leaps aside. Returns what would have hit it, or null: then there was nothing to dodge
+  dodge() {
+    const { threat } = this; if (!threat) return null;
+    for (const g of this.guards) for (const a of [g.action, g.swat]) if (a?.meant && !a.done) { a.evaded = true; a.late = a.wind - a.t < DODGE.late * STRIKE[a.kind].lock; }
+    this.evade = Math.max(DODGE.lasts, threat.left + 0.03); this.threat = null; return threat;
+  }
+
+  // A blow that was meant for it has come down without hitting it
+  missed(g, a) {
+    if (!a.meant || this.stun > 0 || this.cup || this.over) return;
+    const w = this.wanted; this.longest = Math.max(this.longest, ++this.chain); this.dodges++; this.charge(DODGE.sun);
+    this.emit('dodged', { by: g.id, kind: a.kind, p: { ...a.p }, chain: this.chain, late: !!a.late, points: Math.round(DODGE.points * Math.min(this.chain, DODGE.most) * (a.late ? DODGE.shave : 1) * w.bonus) });
+    const up = w.add(STARS.crime.dodge); if (up) this.emit(up, { stars: w.stars });
   }
 
   impact(g, a) {
-    const h = this.hero, r = STRIKE[a.kind].radius, hit = !this.cup && !a.stopped && !(a.kind === 'cup' && h.host) && (this.safe <= 0 || (a.kind === 'cup' && this.prey)) && !h.gone && dist(h, a.p) < r + 0.018;
+    const h = this.hero, r = STRIKE[a.kind].radius, hit = !this.cup && !a.evaded && this.evade <= 0 && !a.stopped && !(a.kind === 'cup' && h.host) && (this.safe <= 0 || (a.kind === 'cup' && this.prey)) && !h.gone && dist(h, a.p) < r + 0.018;
     if (a.kind === 'spray' || a.kind === 'bomb') { this.clouds.push({ ...a.p, kind: a.kind, age: 0, r: 0.1 }); this.emit(a.kind, { by: g.id, p: a.p }); return; }
     // Meant for what sits on a colleague
     const o = a.on !== null && a.on !== undefined && a.on !== g.id && !a.stopped && STRIKE[a.kind].harm ? this.guards.find((k) => k.id === a.on) : null;
@@ -131,19 +181,19 @@ export class Chase {
     this.emit('impact', { by: g.id, kind: a.kind, p: { ...a.p }, n: a.n, hit });
     a.hit = hit;
     if (a.sorry) this.emit('oops', { by: g.id, to: a.on, hit });
-    if (!hit) return;
+    if (!hit) { this.missed(g, a); return; }
     if (a.kind === 'cup') { const at = h.air ? a.p : h; // in the air: pressed down on the surface below
-      this.cup = { by: g.id, p: { x: at.x, y: at.y, z: at.z }, n: h.air ? a.n : h.n, got: 0.25, left: Math.max(CUP.least, CUP.time - CUP.less * this.escapes), whole: Math.max(CUP.least, CUP.time - CUP.less * this.escapes) }; this.stun = 0; this.emit('caught', { by: g.id }); } else this.hurt(a.kind);
+      this.cup = { by: g.id, p: { x: at.x, y: at.y, z: at.z }, n: h.air ? a.n : h.n, got: 0.25, left: Math.max(CUP.least, CUP.time - CUP.less * this.escapes), whole: Math.max(CUP.least, CUP.time - CUP.less * this.escapes) }; this.stun = this.chain = 0; this.emit('caught', { by: g.id }); } else this.hurt(a.kind);
   }
 
   hurt(by) {
     const before = { armour: this.armour, health: this.health }, left = STRIKE[by].harm - this.armour;
     this.armour = Math.max(0, -left); this.health = Math.max(0, this.health - Math.max(0, left));
     if (this.health <= 0) { this.over = by; this.emit('over', { by }); return; }
-    this.stun = HERO.stun; this.safe = HERO.stun + HERO.safe * 0.5; this.prey = true;
+    const { chain } = this; this.stun = before.armour ? HERO.daze : HERO.stun; this.safe = this.stun + HERO.safe * 0.5; this.prey = !before.armour; this.chain = 0;
     if (this.glue) { const { trap } = this.glue; this.traps = this.traps.filter((t) => t !== trap); this.glue = null; } // knocked off the glue as well
     // nobody hits it again while it is down, but the cup may come
-    this.emit('hurt', { armour: this.armour, health: this.health, before, by });
+    this.emit('hurt', { armour: this.armour, health: this.health, before, by, chain });
   }
 
   // ---------------- on somebody ----------------
@@ -176,10 +226,10 @@ export class Chase {
 
   // The hand comes down, or the leg has been shaken for long enough
   swatted(g, a) {
-    const h = this.hero, on = h.host?.id === g.id && !this.cup && !h.gone, hit = on && (a.kind === 'pat' ? this.safe <= 0 && dist(h, a.p) < STRIKE.pat.radius : h.host.limb === 'shin' && h.host.side === a.side);
+    const h = this.hero, on = h.host?.id === g.id && !this.cup && !h.gone, hit = on && (a.kind === 'pat' ? this.safe <= 0 && !a.evaded && this.evade <= 0 && dist(h, a.p) < STRIKE.pat.radius : h.host.limb === 'shin' && h.host.side === a.side);
     g.itch = 0; g.patience = Math.max(RIDE.least, g.patience * RIDE.less);
     this.emit('swat', { by: g.id, kind: a.kind, p: { ...a.p }, n: a.n, hit });
-    if (hit && a.kind === 'pat') this.hurt('pat'); else if (hit) this.emit('shaken', { by: g.id });
+    if (hit && a.kind === 'pat') this.hurt('pat'); else if (hit) this.emit('shaken', { by: g.id }); else this.missed(g, a);
   }
 
   tap() {

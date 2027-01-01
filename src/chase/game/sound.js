@@ -54,7 +54,12 @@ export function createSound() {
     reel() { hiss(1500, 0.8, 0.34, 0.13); tone(500, 1300, 0.09, 0.12, { type: 'triangle' }); },
     land(hard) { const k = unit(hard); hiss(700, 0.8, 0.12 + 0.35 * k, 0.08, { type: 'lowpass' }); tone(150, 60, 0.08 + 0.25 * k, 0.09); },
     step(near) { tone(95, 45, 0.5 * near, 0.14); hiss(300, 0.8, 0.12 * near, 0.07); },
+    stomp(near) { tone(120, 34, 0.9 * near, 0.26); hiss(420, 0.6, 0.55 * near, 0.13, { type: 'lowpass' }); hiss(1400, 0.6, 0.25 * near, 0.05); },
     slap(near) { hiss(1500, 0.5, 0.8 * near, 0.09); tone(170, 60, 0.7 * near, 0.16); }, hurt() { tone(420, 90, 0.4, 0.3, { type: 'square' }); hiss(900, 0.6, 0.5, 0.15); },
+    // The world slows down; a leap aside; a blow that has missed, higher with every one in a row
+    sense() { tone(92, 40, 0.55, 0.5); hiss(240, 0.8, 0.35, 0.45, { type: 'lowpass', a: 0.03 }); },
+    dart() { hiss(1500, 0.7, 0.42, 0.16, { a: 0.015 }); tone(300, 900, 0.1, 0.1, { type: 'triangle' }); },
+    dodged(chain, late) { const f = [523, 587, 659, 784, 880, 1047][Math.min(chain, 6) - 1]; tone(f, f, 0.24, 0.14, { type: 'triangle', when: 0.03 }); tone(f * 1.5, f * 1.5, 0.2, 0.2, { type: 'triangle', when: 0.1 }); if (late) tone(f * 2, f * 2, 0.2, 0.3, { type: 'triangle', when: 0.17 }); },
     wind() { hiss(500, 1.2, 0.1, 0.3, { a: 0.15 }); }, curious() { tone(620, 880, 0.16, 0.16, { type: 'triangle' }); },
     start() { [0, 0.11, 0.22].forEach((w, i) => tone(520 + i * 180, 520 + i * 180, 0.3, 0.16, { type: 'square', when: w })); }, star() { [0, 0.09].forEach((w, i) => tone(780 + i * 260, 780 + i * 260, 0.28, 0.2, { type: 'square', when: w })); },
     lost() { tone(660, 440, 0.16, 0.3, { type: 'triangle' }); }, free() { [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.2, 0.25, { type: 'triangle', when: i * 0.08 })); },

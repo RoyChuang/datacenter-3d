@@ -32,15 +32,15 @@ body.hurt::after { animation: hurt 0.6s ease-out; }
 #hud { position: fixed; z-index: 2; left: var(--l); right: var(--r); top: var(--t); bottom: var(--b); pointer-events: none; display: grid; grid-template-columns: 104px 1fr minmax(104px, auto); column-gap: 6px; align-items: start; text-shadow: 0 0 2px rgb(27 19 13 / 0.9), 0 1px 6px rgb(27 19 13 / 0.9); }
 #map { width: 104px; height: 104px; border-radius: 50%; border: 3px solid var(--ink); background: var(--ink); }
 #wanted { justify-self: center; text-align: center; }
-#stars { display: flex; justify-content: center; gap: 2px; height: 28px; filter: drop-shadow(0 0 1px rgb(255 243 223 / 0.7)); }
-#stars i { width: 28px; height: 28px; background: rgb(27 19 13 / 0.55); clip-path: polygon(50% 3%, 62% 36%, 97% 37%, 69% 58%, 79% 92%, 50% 72%, 21% 92%, 31% 58%, 3% 37%, 38% 36%); }
+#stars { --star: min(28px, (100vw - 250px) / 5 - 2px); display: flex; justify-content: center; align-items: center; gap: 2px; height: 28px; filter: drop-shadow(0 0 1px rgb(255 243 223 / 0.7)); }
+#stars i { width: var(--star); height: var(--star); background: rgb(27 19 13 / 0.55); clip-path: polygon(50% 3%, 62% 36%, 97% 37%, 69% 58%, 79% 92%, 50% 72%, 21% 92%, 31% 58%, 3% 37%, 38% 36%); }
 #stars i.on { background: var(--red); animation: pop 0.35s; }
 #stars.lost i.on { background: var(--amber); animation: blink 0.5s steps(2, jump-none) infinite; }
 @keyframes pop { from { transform: scale(2.2); } }
 @keyframes blink { to { opacity: 0.25; } }
 #state { width: fit-content; margin: 4px auto 0; padding: 2px 10px; border-radius: 0.875rem; background: rgb(27 19 13 / 0.66); font-size: min(0.875rem, 5vw); font-weight: 700; line-height: 1.35; text-wrap: balance; text-shadow: none; }
 #state.good { color: var(--green); } #state.bad { color: #ff8d80; } #state.odd { color: var(--amber); }
-#cool { visibility: hidden; height: 6px; width: 96px; margin: 5px auto 0; border-radius: 3px; background: rgb(27 19 13 / 0.6); overflow: hidden; }
+#cool { visibility: hidden; height: 6px; width: min(96px, 100%); margin: 5px auto 0; border-radius: 3px; background: rgb(27 19 13 / 0.6); overflow: hidden; }
 #cool i { display: block; height: 100%; background: var(--amber); transform-origin: left; }
 #score { justify-self: end; display: grid; justify-items: end; font-weight: 700; font-variant-numeric: tabular-nums; font-size: 0.875rem; }
 #points { font-size: min(1.75rem, 11vw); font-weight: 900; line-height: 1.1; }
@@ -60,6 +60,13 @@ body.hurt::after { animation: hurt 0.6s ease-out; }
 #toast.bad { color: #ff8d80; } #toast.odd { color: var(--amber); } #toast.good { color: var(--green); }
 @keyframes drop { from { transform: translateY(-10px) scale(1.12); } }
 
+/* A blow that has missed: louder the longer the chain is */
+#combo { --hot: 0; position: fixed; z-index: 2; left: 0; right: 0; top: 30%; margin: 0; text-align: center; pointer-events: none; opacity: 0; color: var(--green); text-shadow: 0 0 4px var(--ink), 0 2px 0 var(--ink), 0 0 14px rgb(27 19 13 / 0.8); }
+#combo b { display: block; font-size: calc(min(2.25rem, 11vw) * (1 + 0.35 * var(--hot))); font-weight: 900; line-height: 1.1; }
+#combo span { font-size: 1.1875rem; font-weight: 900; font-variant-numeric: tabular-nums; }
+#combo.on { animation: shave 1.15s ease-out; }
+@keyframes shave { 0% { opacity: 0; transform: scale(1.7) rotate(-4deg); } 12% { opacity: 1; transform: scale(1) rotate(-4deg); } 70% { opacity: 1; transform: rotate(-4deg); } 100% { opacity: 0; transform: translateY(-16px) rotate(-4deg); } }
+
 button { font: inherit; font-weight: 700; color: var(--cream); background: rgb(27 19 13 / 0.72); border: 2px solid rgb(255 243 223 / 0.35); border-radius: 50%; padding: 0; touch-action: none; }
 button:active, button.on { background: var(--amber); color: var(--ink); border-color: var(--amber); }
 button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
@@ -67,6 +74,7 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 #pads { position: fixed; z-index: 2; right: var(--r); bottom: var(--b); }
 #pads button { position: absolute; right: 0; bottom: 0; width: 66px; height: 66px; font-size: min(1.0625rem, 28px); }
 #pads #jump { width: 92px; height: 92px; font-size: min(1.5rem, 38px); } #pads #kick { right: 104px; bottom: 4px; } #pads #lie { right: 82px; bottom: 80px; width: 60px; height: 60px; font-size: min(0.9375rem, 24px); }
+#pads #jump.now { background: var(--red); color: #fff; border-color: #fff; transform: scale(1.18); transform-origin: 100% 100%; box-shadow: 0 0 0 8px rgb(255 75 58 / 0.35); }
 /* The ring fills as the light does; above the jump button, with a mouse in the corner */
 #sun { --sun: 1; position: fixed; z-index: 2; right: calc(var(--r) + 2px); bottom: calc(var(--b) + 104px); width: 68px; height: 68px; display: grid; place-content: center; justify-items: center; border: 0; color: rgb(255 243 223 / 0.75); background: radial-gradient(circle, #3b2a1c 60%, transparent 62%), conic-gradient(var(--amber) calc(var(--sun) * 360deg), rgb(27 19 13 / 0.75) 0); }
 #sun svg { width: 24px; height: 24px; fill: currentColor; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
@@ -133,6 +141,6 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 @media (min-width: 900px) and (min-height: 600px) { #hud { grid-template-columns: 172px 1fr 172px; } .bar i { width: 150px; height: 16px; border-radius: 8px; } }
 @media (max-height: 640px) and (orientation: landscape) { #tap { left: auto; right: calc(var(--r) + 28px); margin: 0; } } /* beside the roach, not over it */
 @media (max-height: 480px) { #toast { top: calc(var(--t) + 52px + 1.625rem); } #tap { left: auto; right: calc(var(--r) + 28px); width: 140px; height: 140px; margin: 0; bottom: calc(var(--b) + 24px); } #panel { place-items: center; } .card { width: min(100%, 560px); padding: 14px 20px 16px; } .card h1 { font-size: 1.625rem; } .card dl { grid-template-columns: auto 1fr auto 1fr; font-size: 0.875rem; } }
-@media (prefers-reduced-motion: reduce) { #tap, #sun.full, #stars i.on, #stars.lost i.on, #toast.on, .bar.low { animation: none; } #toast { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #tap, #sun.full, #stars i.on, #stars.lost i.on, #toast.on, .bar.low { animation: none; } #combo.on { animation-name: show; } @keyframes show { 0%, 80% { opacity: 1; } 100% { opacity: 0; } } #toast { transition: none; } }
 @media (orientation: landscape) { #panel:has(.intro) { place-items: center start; padding-left: max(var(--l), 7vw); background: linear-gradient(90deg, rgb(27 19 13 / 0.45), transparent 70%); } .card.intro { width: min(62vw, 420px); } }
 @media (orientation: landscape) and (max-height: 480px) { .card.intro { width: 62vw; } }

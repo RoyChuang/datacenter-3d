@@ -121,12 +121,14 @@ const CAN = facing(atHand(1, 0, 1), atHand(1, 0, 0, 1), new THREE.Quaternion());
 const HOLD = { slipper: [HEEL_END, TIPS], racket: [new THREE.Vector3(GRIP, 0, 0), PALM], sheet: [new THREE.Vector3(-0.1, 0, 0), TIPS], fogger: [new THREE.Vector3(0, 0.037, 0), PALM] };
 const TOSS = { throw: 'slipper', trap: 'sheet', bomb: 'fogger' }, LIKE = { trap: 'throw', bomb: 'throw', zap: 'slap' };
 
+const TREAD = { up: 0.62, down: 0.13, lift: 0.3, toe: 0.45 }; // s before the end at which the foot goes up, and comes down; m; rad that the toes point up
 const SWING = { slap: 0.24, cup: 0.32, throw: 0.42 }, RELEASE = 0.3; // s the last movement takes; share of it after which the slipper leaves the hand
 const SOLID = { thigh: 0.072, shin: 0.05, upper: 0.045, fore: 0.038, trunk: 0.125, head: 0.105, shoe: 0.04 };
 
 export class Person {
   // world: what buildWorld() gives, to find the seat, room for a step and what is in the way of a blow
   constructor(library, guard, world) {
+    this.tread = this.raised = this.treading = 0; this.trod = null; this.tip = new THREE.Vector3();
     const look = LOOKS[guard.id % LOOKS.length], { root, sole, limbs } = library.models[look.model], size = 0.975 + 0.05 * ((guard.id * 0.618) % 1), model = clone(root), skin = model.getObjectByProperty('isSkinnedMesh', true);
     model.scale.multiplyScalar(size);
     skin.geometry = clothe(library, look); skin.material = library.material; skin.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.6);
@@ -185,6 +187,7 @@ export class Person {
     // Something crawls on them: a hand goes there, or the leg is shaken; or they run about, arms in the air
     const a = g.swat, rid = a && !a.done ? 1 : 0; if (a && this.of !== a) this.patting = a.limb === 'arm' ? 1 - a.side : this.toSelf(a.p, V).z > 0 ? 1 : 0; this.of = a; if (a) this.shaking = a.side; this.slapped = a?.kind === 'pat' ? smoothstep(a.t, a.wind - 0.14, a.wind) : 0;
     this.pat = damp(this.pat, a?.kind === 'pat' ? 1 : 0, a ? 11 : 6, dt); this.shake = damp(this.shake, a?.kind === 'shake' ? rid : 0, 10, dt); this.panic = damp(this.panic, g.panic > 0 ? 1 : 0, 8, dt); this.itch = damp(this.itch, a || g.panic > 0 ? 0 : smoothstep(g.itch, 0.45, 1), 6, dt);
+    this.trample(dt);
     if (!up || this.armed < 1) this.armed = clamp(this.armed + (up ? dt : -dt) / 0.45, 0, 1);
     this.crouch = towards(this.crouch, g.crouch, 2.6 * dt);
     this.up = damp(this.up, g.phone && g.wait > 0 && g.state === 'patrol' ? 1 : 0, 6, dt);
@@ -192,8 +195,18 @@ export class Person {
   }
 
   // ---------------- blows ----------------
+  // The foot goes up over the roach and comes down on it. tread: how much of the leg that has taken over from walking
+  trample(dt) {
+    const a = this.guard.action?.kind === 'stomp' ? this.guard.action : null, left = a ? a.wind - a.t : 0;
+    if (a && left < TREAD.up) {
+      if (this.trod !== a) { this.trod = a; this.treading = this.toSelf(V.set(a.p.x, 0, a.p.z), W).z > 0 ? 1 : 0; this.tip.set(a.p.x, 0, a.p.z); }
+      this.tip.lerp(V.set(a.p.x, 0, a.p.z), 1 - Math.exp(-22 * dt));
+      this.tread = Math.max(damp(this.tread, 0, 7, dt), smoothstep(TREAD.up - left, 0, 0.25)); this.raised = smoothstep(left, 0, TREAD.down) * smoothstep(TREAD.up - left, 0, 0.3);
+    } else if (!a) { this.tread = damp(this.tread, 0, 7, dt); this.raised = 0.25 * Math.sin(Math.PI * this.tread); }
+  }
+
   strike(dt, hold) {
-    const b = this.blow, a = this.guard.action, kind = a && (LIKE[a.kind] ?? a.kind);
+    const b = this.blow, a = this.guard.action?.kind === 'stomp' ? null : this.guard.action, kind = a && (LIKE[a.kind] ?? a.kind);
     if (a && b.of !== a) { if (b.weight > 0 && b.kind !== kind) { const { at, turn } = this.hands[1]; b.last.copy(at); b.way.copy(turn); b.slip = 1; } Object.assign(b, { of: a, kind, thing: a.kind, cut: null, flown: false }); if (b.weight < 0.05) { b.at.copy(a.p); b.n.copy(a.n); b.bend = 0; } }
     if (!a && b.of) { if (b.flown) this.armed = 0; b.of = null; b.flown = false; }
     if (a) {
@@ -337,6 +350,11 @@ export class Person {
       const wild = this.shake > 0.01 && side === this.shaking ? this.shake : 0, t = this.time; // the leg that is shaken, off the floor
       if (wild) { sole.at.x += wild * (0.05 + 0.032 * Math.sin(t * 27)); sole.at.y += wild * (0.1 + 0.02 * Math.sin(t * 19)); sole.at.z += wild * ((side ? 1 : -1) * 0.04 + 0.025 * Math.sin(t * 23)); sole.pitch += wild * 0.25 * Math.sin(t * 21); }
       this.feet[side].set(foot.x + c * 0.06, foot.height + 0.1 * wild, foot.z - s * 0.06);
+      if (this.tread > 0.01 && side === this.treading) {
+        const t = this.toSelf(this.tip, V), l = Math.hypot(t.x, t.z) || 1, k = this.tread, toe = TREAD.toe * this.raised, [ahead, tall] = rig.roll(toe), way = Math.atan2(-t.z, t.x), x = t.x - (t.x / l) * (0.06 - ahead), z = t.z - (t.z / l) * (0.06 - ahead);
+        sole.at.set(lerp(sole.at.x, x, k), lerp(sole.at.y, tall + TREAD.lift * this.raised, k), lerp(sole.at.z, z, k)); sole.yaw += wrap(way - sole.yaw) * k; sole.pitch = lerp(sole.pitch, toe, k); sole.pole.set(Math.cos(sole.yaw), 0, -Math.sin(sole.yaw));
+        this.feet[side].lerp(W.set(this.tip.x, TREAD.lift * this.raised, this.tip.z), k);
+      }
     }
   }
 
@@ -380,6 +398,7 @@ export class Person {
       pelvis.premultiply(A.setFromAxisAngle(AXIS, angle * 0.72 * w));
       chest.slerp(A.setFromAxisAngle(AXIS, angle).multiply(B.setFromAxisAngle(UP, b.yaw * 0.9 + twist)), w);
     }
+    if (this.tread > 0.01) { const t = this.toSelf(this.tip, V), k = this.tread; hips.x += 0.3 * k * t.x; hips.z += 0.3 * k * t.z * (1 - this.raised) - 0.05 * k * this.raised * Math.sign(t.z); chest.premultiply(rotation(0, -0.16 * k, 0, A)); }
     if (this.glare > 0.01) { const k = this.glare * (1 - shock), t = time * 1.7 + g.id * 2.3; chest.premultiply(rotation(0.16 * Math.sin(t), -0.2, 0.07 * Math.sin(t * 1.3), A).slerp(NONE, 1 - k)); pelvis.premultiply(rotation(0.05 * Math.sin(t), -0.05, 0, A).slerp(NONE, 1 - k)); hips.y -= 0.03 * k * (1 - g.sit); }
     if (this.itch > 0.01) { const k = this.itch, t = time * 9; chest.premultiply(rotation(0.07 * k * Math.sin(t), 0, 0.05 * k * Math.sin(t * 1.3), A)); pelvis.premultiply(rotation(-0.05 * k * Math.sin(t), 0, 0, A)); } // wriggles
     if (this.pat > 0.01 && g.swat) { const low = smoothstep(0.85 - g.swat.p.y, 0, 0.35) * (1 - g.sit), out = this.patting ? 1 : -1; chest.premultiply(rotation(out * 0.2 * this.pat, -0.75 * low * this.pat, out * 0.16 * this.pat, A)); }

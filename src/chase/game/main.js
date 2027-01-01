@@ -5,7 +5,7 @@ import { loadRider } from '../../rider/rider.js';
 import { Chase } from '../chase.js';
 import { Guard } from '../guard.js';
 import { Nav } from '../nav.js';
-import { DAMAGE, HERO, NOISE, SUN } from '../rules.js';
+import { DAMAGE, DODGE, HERO, NOISE, SUN } from '../rules.js';
 import navUrl from '../assets/nav.bin?url';
 import { Bodies } from './bodies.js';
 import { ChaseCamera } from './camera.js';
@@ -74,7 +74,7 @@ function put(x, z, yaw) { hero.place(V(x, 0, z), UP, V(Math.sin(yaw), 0, Math.co
 function start(day) {
   if (day === 1) { if (game.points > best()) keep(game.points); game.points = game.bill = 0; }
   setup(day); game.time = 0; hud.say('', '', 0); resume(); hud.keys(touch ? '' : KEYS);
-  tell('food', `吃滿 ${game.need} 份食物就能回巢，多吃多分`, '', 3.4);
+  hud.say(`惹他們來追你，閃過 ${game.need} 次就能回家`, '', 3.6);
 }
 function resume() { game.mode = 'play'; if (pilot) pilot.stop(); hud.panel(''); hud.show(true); sound.pause(false); input.setActive(true); if (!touch) input.lock(); }
 function pause() {
@@ -87,9 +87,9 @@ const tell = (key, t, kind, secs) => { if (game.told.has(key)) return; game.told
 const BEST = 'roach-chase-best';
 const best = () => { try { return Number(localStorage.getItem(BEST)) || 0; } catch { return 0; } }, keep = (n) => { try { localStorage.setItem(BEST, n); } catch { /* private window */ } };
 const CONTROLS = touch
-  ? [['點畫面', '點哪裡就去哪裡：點地上會走過去，點牆、桌子、天花板或同事，線會把你拉過去；輕的東西會被拉下來摔'], ['左邊拖曳', '走路，鏡頭會自己跟；往外拉更遠是衝刺，會有聲音'], ['右邊拖曳', '自己轉視角'], ['跳', '按住會飛；掛在線上時是放手'], ['踢', '踢倒東西，重的多踢幾下；也能踢飛拖鞋，但星星會增加'], ['裝死', '點一下躺下，再動就起來；沒人看著時才有用'], ['太陽拳', `閃瞎所有人 ${SUN.blind} 秒，充滿才能再放，吃東西會加快`], ['吃', '走到食物旁邊放開手，會自己走過去吃']]
-  : [['WASD', '走路，矮縫會自己鑽；加 Shift 衝刺，會有聲音'], ['滑鼠', '轉視角'], ['左鍵或 F', '按住，線射向畫面中間的白點：天花板用來盪，同事會把你拉過去，輕的東西拉下來摔'], ['空白鍵', '跳，按住會飛；跳向隔板或同事會往上爬'], ['右鍵或 K', '踢倒東西，重的多踢幾下；也能踢飛拖鞋，但星星會增加'], ['C', '按住裝死；沒人看著時才有用'], ['Q', `太陽拳：閃瞎所有人 ${SUN.blind} 秒，充滿才能再放`]];
-const KEYS = 'WASD 走　Shift 衝刺　左鍵 射線　空白鍵 跳、飛　右鍵 踢　C 裝死　Q 太陽拳　Esc 暫停', GUIDE = `<dl>${CONTROLS.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
+  ? [['閃！', '圈變紅時「跳」會變成「閃！」：按它，或點想去的方向，越晚閃分數越高'], ['點畫面', '點哪裡就去哪裡：點地上會走過去，點牆、桌子、天花板或同事，線會把你拉過去；輕的東西會被拉下來摔'], ['左邊拖曳', '走路，鏡頭會自己跟；往外拉更遠是衝刺，會有聲音'], ['右邊拖曳', '自己轉視角'], ['跳', '按住會飛；掛在線上時是放手'], ['踢', '踢倒東西，重的多踢幾下；也能踢飛拖鞋，但星星會增加'], ['裝死', '點一下躺下，再動就起來；沒人看著時才有用'], ['太陽拳', `閃瞎所有人 ${SUN.blind} 秒，充滿才能再放，吃東西會加快`], ['吃', '走到食物旁邊放開手，會自己走過去吃，補血']]
+  : [['空白鍵', '圈變紅時是閃開，配合 WASD 選方向，越晚閃分數越高；平常是跳，按住會飛，跳向隔板或同事會往上爬'], ['WASD', '走路，矮縫會自己鑽；加 Shift 衝刺，會有聲音'], ['滑鼠', '轉視角'], ['左鍵或 F', '按住，線射向畫面中間的白點：天花板用來盪，同事會把你拉過去，輕的東西拉下來摔'], ['右鍵或 K', '踢倒東西，重的多踢幾下；也能踢飛拖鞋，但星星會增加'], ['C', '按住裝死；沒人看著時才有用'], ['Q', `太陽拳：閃瞎所有人 ${SUN.blind} 秒，充滿才能再放`]];
+const KEYS = 'WASD 走　Shift 衝刺　空白鍵 閃、跳、飛　左鍵 射線　右鍵 踢　C 裝死　Q 太陽拳　Esc 暫停', GUIDE = `<dl>${CONTROLS.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
 function title() {
   game.mode = 'title'; hud.show(false); setup(1, true); put(NEST.x, 2.05, 1.9);
   cover();
@@ -101,7 +101,7 @@ function cover(on = true) {
   if (on) hud.panel(COVER(`<div class="foot"><button class="go press" type="button">${touch ? '點一下開始' : '按任意鍵開始'}</button><button class="more how" type="button">操作說明</button></div>`), (p) => {
     p.querySelector('h1').append(logo); p.firstElementChild.onclick = (e) => { if (e.target.closest('.how')) cover(false); else if (!e.target.closest('#mute')) start(1); };
   });
-  else hud.panel(`<div class="card intro"><h1>怎麼玩</h1><p>偷吃辦公室的零食，別被看見。被發現就會被通緝，甩掉視線、躲進桌底或回家，星星才會消失。</p>${GUIDE}<button class="go" type="button">開始</button><button class="more" type="button">返回</button></div>`, (p) => { p.querySelector('.go').onclick = () => start(1); p.querySelector('.more').onclick = () => cover(); });
+  else hud.panel(`<div class="card intro"><h1>怎麼玩</h1><p>惹毛同事，讓他們來追你。圈變紅時閃開，連續閃過分數加倍，被打到就歸零。閃夠次數就能衝回家，也可以留下來繼續拚。</p>${GUIDE}<button class="go" type="button">開始</button><button class="more" type="button">返回</button></div>`, (p) => { p.querySelector('.go').onclick = () => start(1); p.querySelector('.more').onclick = () => cover(); });
   beside();
 }
 const ALONE = /^(Escape|Tab|Shift|Control|Alt|Meta|CapsLock|NumLock|ScrollLock|ContextMenu|Dead|Process|Unidentified|F\d+|Audio.*|Media.*|Browser.*|Launch.*)$/; // keys that start nothing
@@ -115,16 +115,16 @@ function beside() { // the hero is below the title or to the right of it, and ab
   const card = panel.firstElementChild.getBoundingClientRect(), wide = w > h;
   camera.setViewOffset(w, h, wide ? -card.right / 2 : 0, wide ? 0 : h * 0.24, w, h);
 }
-const WHY = { slap: '被藍白拖打中', throw: '被飛來的拖鞋打中', spray: '被殺蟲劑噴倒', zap: '被電蚊拍電到', bomb: '被水煙罐熏倒', pat: '被一巴掌拍扁', cup: '沒能掙脫杯子' };
+const WHY = { slap: '被藍白拖打中', stomp: '被一腳踩扁', throw: '被飛來的拖鞋打中', spray: '被殺蟲劑噴倒', zap: '被電蚊拍電到', bomb: '被水煙罐熏倒', pat: '被一巴掌拍扁', cup: '沒能掙脫杯子' };
 const halt = () => { input.setActive(false); for (const g of guards) g.speed = 0; };
 function finish(by) {
   game.mode = 'over'; halt(); sound.over(); const old = best(), record = game.points > old; if (record) keep(game.points);
-  setTimeout(() => { hud.show(false); hud.panel(`<div class="card small"><h1>被抓到了</h1><p>第 ${game.day} 天，${WHY[by]}。</p><p class="big">${game.points} 分</p>${game.bill ? `<p>公司損失 ${money(game.bill)}</p>` : ''}<p>${record ? '新紀錄' : `最高 ${old} 分`}</p><button class="go" type="button">再來一次</button></div>`, (p) => { p.querySelector('.go').onclick = () => start(1); }); }, 1300);
+  setTimeout(() => { hud.show(false); hud.panel(`<div class="card small"><h1>被抓到了</h1><p>第 ${game.day} 天，${WHY[by]}。閃過 ${chase.dodges} 次，最長連閃 ${chase.longest}。</p><p class="big">${game.points} 分</p>${game.bill ? `<p>公司損失 ${money(game.bill)}</p>` : ''}<p>${record ? '新紀錄' : `最高 ${old} 分`}</p><button class="go" type="button">再來一次</button></div>`, (p) => { p.querySelector('.go').onclick = () => start(1); }); }, 1300);
 }
 function home() {
-  game.mode = 'home'; halt(); sound.win(); const extra = 200 * game.day + Math.round(chase.health + chase.armour), pay = Math.round(game.loss / DAMAGE.point); game.points += extra + pay; if (game.points > best()) keep(game.points);
-  hud.show(false); const next = '人更多了，也要吃更多。';
-  hud.panel(`<div class="card small"><h1>第 ${game.day} 天過關</h1><p class="big">${game.points} 分</p><p>過關加 ${extra} 分。${pay ? `公司損失 ${money(game.loss)}，再加 ${pay} 分。` : ''}${next}</p><button class="go" type="button">第 ${game.day + 1} 天</button></div>`, (p) => { p.querySelector('.go').onclick = () => start(game.day + 1); });
+  game.mode = 'home'; halt(); sound.win(); const chased = 150 * chase.wanted.stars, extra = 200 * game.day + Math.round(chase.health + chase.armour) + chased, pay = Math.round(game.loss / DAMAGE.point); game.points += extra + pay; if (game.points > best()) keep(game.points);
+  hud.show(false); const next = '明天人更多，出手也更快。';
+  hud.panel(`<div class="card small"><h1>第 ${game.day} 天過關</h1><p class="big">${game.points} 分</p><p>閃過 ${chase.dodges} 次，最長連閃 ${chase.longest}。</p><p>過關加 ${extra} 分${chased ? `，其中被追著衝回家 ${chased} 分` : ''}。${pay ? `公司損失 ${money(game.loss)}，再加 ${pay} 分。` : ''}${next}</p><button class="go" type="button">第 ${game.day + 1} 天</button></div>`, (p) => { p.querySelector('.go').onclick = () => start(game.day + 1); });
 }
 
 // ---------------- events of the chase ----------------
@@ -162,13 +162,19 @@ function react(e) {
     case 'found': sound.start(); says(nearest((o) => o.sure), 'again'); hud.say('又被看到了！', 'bad', 1.2); break;
     case 'lost': if (chase.blind > 0) break; sound.lost(); says(nearest((o) => o.hunting), 'lost', 1, 0.5); hud.say('甩掉了，躲好別動', 'odd'); break;
     case 'free': sound.free(); says(nearest((o) => o.state === 'back'), 'calm', 0.8, 0.4); hud.say('通緝解除', 'good'); break;
-    case 'wind': sound.wind(); if (e.kind === 'zap') tell('zap', '電蚊拍：圈比較大，飛在空中也會被打到', 'bad', 2.6); else if (e.kind !== 'cup') tell('wind', '看地上的圈，跑出去就打不到', '', 2.6); else tell('cup', '杯子要蓋下來了，快跑！', 'bad', 1.6); break;
+    case 'threat': sound.sense(); if (!game.told.has('dodged')) hud.say(touch ? '圈變紅了！按「閃！」，或點想去的方向' : '圈變紅了！按空白鍵閃開', 'bad', 2.4); break;
+    case 'dodged': {
+      const n = near(g); game.told.add('dodged'); game.points += e.points; sound.dodged(e.chain, e.late); hitch = HITCH[+e.late]; jolt(0.5 + 0.7 * n); hud.dodged(e);
+      if (e.chain === 3) tell('chain', `連閃越多分數越高，最多 ${DODGE.most} 倍；被打到就歸零`, 'good', 2.8);
+      if (chase.dodges === game.need) game.full = 1.2; break;
+    }
+    case 'wind': sound.wind(); if (e.kind === 'zap') tell('zap', '電蚊拍：圈比較大，飛在空中也會被打到', 'bad', 2.6); else if (e.kind !== 'cup') tell('wind', '圈圈會跟著你，變紅那一刻才閃', '', 2.6); else tell('cup', '杯子要蓋下來了，快跑！', 'bad', 1.6); break;
     case 'impact': {
-      const n = near(g), P = V(e.p.x, e.p.y, e.p.z); if (e.kind !== 'cup') says(g, e.hit ? 'hit' : 'miss', e.hit ? 0.8 : 0.3, 0.45); (e.kind === 'cup' ? sound.cup : e.kind === 'zap' ? () => sound.zap(0.35 + 0.65 * n) : () => sound.slap(0.35 + 0.65 * n))(); jolt(e.hit ? 1 : 0.6 * n);
+      const n = near(g), P = V(e.p.x, e.p.y, e.p.z); if (e.kind !== 'cup') says(g, e.hit ? 'hit' : 'miss', e.hit ? 0.8 : 0.3, 0.45); (e.kind === 'cup' ? sound.cup : e.kind === 'stomp' ? () => sound.stomp(0.4 + 0.6 * n) : e.kind === 'zap' ? () => sound.zap(0.35 + 0.65 * n) : () => sound.slap(0.35 + 0.65 * n))(); jolt(e.hit ? 1 : 0.6 * n);
       const hit = BLOW[e.kind] ? loose.blow(P, e.n, BLOW[e.kind][0], BLOW[e.kind][1] * (e.hit ? 0.6 : 1), e.by) : []; if (hit.some((i) => i.broken && i.breaks)) says(g, 'wrecked', 0.8, 1.1);
       if (!e.hit || e.kind !== 'cup') fx.say(e.hit ? 'hit' : e.kind, P); for (let i = 0; i < 7; i++) { const a = (i / 7) * TAU; fx.puff(P.clone().addScaledVector(V(e.n.x, e.n.y, e.n.z), 0.01), V(Math.sin(a) * 0.25, 0.06, Math.cos(a) * 0.25), 0.5, 0.07, 0xe9dcc8, 0.45); } break;
     }
-    case 'hurt': hero.shed(); sound.hurt(); if (e.by === 'zap') for (let i = 0; i < 2; i++) fx.burst(big, hero.normal, i ? 0xffffff : 0xb48cff, 8, 1.5); hud.flash(); rider.armour = plates(e.armour); fx.burst(big, hero.normal, e.before.armour ? 0x3f6b41 : 0xc8472f, 14, 1); jolt(1.4); hud.say(hurtBy(e), 'bad', 2); break;
+    case 'hurt': hero.shed(); sound.hurt(); if (e.by === 'zap') for (let i = 0; i < 2; i++) fx.burst(big, hero.normal, i ? 0xffffff : 0xb48cff, 8, 1.5); hud.flash(); rider.armour = plates(e.armour); fx.burst(big, hero.normal, e.before.armour ? 0x3f6b41 : 0xc8472f, 14, 1); jolt(1.4); hud.say(hurtBy(e) + (e.chain > 1 ? `，連閃 ${e.chain} 斷了` : ''), 'bad', 2); break;
     case 'aboard': sound.aboard(); tell('aboard', '抓住他了！他不會發現，但旁邊的人看得到', 'good', 3.4); break;
     case 'itch': sound.rustle(0.9); says(g, 'itch', 0.8); if (e.kind === 'shake') tell('shake', '他要甩腳了！往大腿上爬，或跳走', 'bad', 2.6); else tell('itch', '他要拍了！圈圈收完前換個位置', 'bad', 2.6); break;
     case 'swat': {
@@ -224,7 +230,7 @@ function thing() { // in front of the roach, or where one looks, first of all wh
 }
 function target() { // what a kick goes for: the hand that strikes, a thing, or the nearest shin
   let d = 1.3, found = null; if (!guards.some((g) => g.action && Math.hypot(g.at.x - hero.position.x, g.at.z - hero.position.z) < d + 0.4) && (found = thing())) return found;
-  guards.forEach((g, i) => { const l = Math.hypot(g.at.x - hero.position.x, g.at.z - hero.position.z) - (g.action ? 0.4 : 0); if (l < d && g.stagger <= 0) { d = l; found = g.action && !['throw', 'trap', 'bomb'].includes(g.action.kind) ? chosen.copy(actors[i].held) : chosen.set(g.at.x, clamp(hero.position.y, 0.3, 1.3), g.at.z); } });
+  guards.forEach((g, i) => { const l = Math.hypot(g.at.x - hero.position.x, g.at.z - hero.position.z) - (g.action ? 0.4 : 0); if (l < d && g.stagger <= 0) { d = l; found = g.action && !['throw', 'trap', 'bomb', 'stomp'].includes(g.action.kind) ? chosen.copy(actors[i].held) : chosen.set(g.at.x, clamp(hero.position.y, 0.3, 1.3), g.at.z); } });
   return found;
 }
 function move(dt, c, meal) {
@@ -241,7 +247,7 @@ function move(dt, c, meal) {
   state = { on: hero.prone ? 'wall' : hero.on, speed: hero.grounded ? hero.speed : hero.line ? 0 : Math.hypot(hero.velocity.x, hero.velocity.z), turn: hero.turning, rise: hero.grounded ? 0 : hero.velocity.y, fly: hero.flying, kick: hero.kicking >= 0, eat: !!meal && hero.grounded, line: hero.line?.pivot ?? null, glide: aloft.slung && !hero.line };
 }
 // The roach against what stands about: a kick, a dash into it, or a hard landing. kicks, rush: its kick and velocity before this step
-const BLOW = { slap: [0.15, 1.7], throw: [0.14, 1.9], zap: [0.18, 1.3] }, FORCE = { kick: 1.7, dash: 0.55, fly: 0.36, again: 0.35 }; // m round where it comes down and kg m/s; the same for the roach, s between two
+const BLOW = { slap: [0.15, 1.7], throw: [0.14, 1.9], stomp: [0.16, 1.5], zap: [0.18, 1.3] }, FORCE = { kick: 1.7, dash: 0.55, fly: 0.36, again: 0.35 }; // m round where it comes down and kg m/s; the same for the roach, s between two
 const bills = []; let bumped = 0, hush = 0; // bills: what has just been broken, { p, text, left }
 function barge(dt, kicks, rush) {
   bumped -= dt; const speed = rush.length(); if (game.mode !== 'play' || hero.host || bumped > 0 || (!kicks && speed < (hero.grounded && !aloft.time ? 0.8 : 1.9))) return;
@@ -301,16 +307,18 @@ function play(dt, c) {
     if (ray > RAY.go + RAY.hold) ray = -1; else c = { ...STILL, turn: c.turn, tilt: c.tilt };
   }
   game.time += dt; restock(dt);
-  if (game.full > 0 && (game.full -= dt) <= 0) hud.say('吃飽了，回巢穴', 'good', 2.6);
+  if (game.full > 0 && (game.full -= dt) <= 0) hud.say('夠本了！衝回家，或留下來繼續拚', 'good', 3.2);
   const stuck = chase.stun > 0 || chase.cup || chase.glue, lie = c.lie && !stuck, p = hero.position;
   if ((chase.cup || chase.glue) && (c.jump || c.kick)) chase.tap();
   const idle = hero.grounded && !stuck && !lie && (Math.hypot(c.x, c.y) < 0.25 || (touch && hero.speed < 0.1)) && !c.jump, meal = idle ? meals.find((f) => f.left > 0 && p.y > f.y - 0.015 && p.distanceTo(f) < 0.062) : null;
+  if (chase.threat && (c.jump || c.tap)) { sidestep(c); c = { ...c, jump: false, tap: null }; }
+  if (!c.fly) leapt = false; else if (leapt) c = { ...c, fly: false }; // held down since then, it does not take off
   if (c.tap) c = { ...c, tap: pick(c.tap) };
   if (pilot) c = pilot.steer(dt, c, { meals, meal, stuck, calm: chase.wanted.state === 'calm' }); if (pilot?.lost) hud.say(pilot.lost === 'far' ? '太遠了，走近一點再點' : '那裡過不去，點別的地方試試', 'odd', 1.4);
   move(dt, stuck || lie ? { ...STILL, turn: c.turn, tilt: c.tilt } : c, meal);
   if (meal) {
     const was = meal.left; meal.left -= dt / 1.5; if (Math.floor(was * 6) !== Math.floor(meal.left * 6)) { sound.bite(); fx.burst(V(meal.x, meal.y + 0.01, meal.z), hero.normal, 0xd9964a, 3, 0.35); }
-    if (meal.left <= 0) { const { bonus: k, healed } = chase.eat(), n = Math.round(100 * k); game.points += n; game.eaten++; sound.done(); hud.say(`+${n}${k > 1 ? `（通緝中 ×${k}）` : ''}${healed >= 0.5 ? `　補血 +${Math.round(healed)}` : ''}`, 'good', 1.5); if (game.eaten === game.need) game.full = 1.4; }
+    if (meal.left <= 0) { const { bonus: k, healed } = chase.eat(), n = Math.round(100 * k); game.points += n; game.eaten++; sound.done(); hud.say(`+${n}${k > 1 ? `（通緝中 ×${k}）` : ''}${healed >= 0.5 ? `　補血 +${Math.round(healed)}` : ''}`, 'good', 1.5); }
   } else if (hero.grounded && meals.some((f) => f.left > 0 && p.y > f.y - 0.015 && p.distanceTo(f) < 0.1)) tell('eat', touch ? '放開手就會自己吃' : '停下來就會開始吃', '', 2.4);
   if (hero.grounded && !hero.host && chase.wanted.state === 'calm' && guards.some((g) => Math.hypot(g.at.x - p.x, g.at.z - p.z) < 0.5)) tell('climb', '跳向他的腿，可以爬到他身上搭便車', '', 3);
   if (touch && game.time > 4) tell('tap', '點哪裡就去哪裡，也可以點食物', 'good', 3.6);
@@ -325,13 +333,24 @@ function play(dt, c) {
   return lie;
 }
 // On a touch screen: food that is tapped, itself or its label, stands for the place it is at
-const BITE = 40, spotted = V(); // px
+const BITE = 40, spotted = V(), hit = {}; // px
 function pick({ x, y }) {
   const px = ((x + 1) / 2) * innerWidth, py = ((1 - y) / 2) * innerHeight; let least = BITE, place = hud.touches(px, py);
   if (!place) for (const f of meals) if (f.left > 0) { spotted.set(f.x, f.y + 0.01, f.z).project(camera); const l = Math.hypot(((spotted.x + 1) / 2) * innerWidth - px, ((1 - spotted.y) / 2) * innerHeight - py); if (spotted.z < 1 && l < least && hero.position.distanceTo(f) < 4) { least = l; place = f; } }
   return { x, y, place };
 }
-const open = () => game.eaten >= game.need && chase.wanted.state === 'calm';
+// Out of a red ring: where the stick or the finger points, or else to the side with more room
+let leapt = false;
+function sidestep(c) {
+  const { p: blow } = chase.threat, { look, position: p } = hero, g = guards[chase.dodge().by]; let { x, y } = c;
+  if (c.tap) { spotted.copy(p).project(camera); x = (c.tap.x - spotted.x) * camera.aspect; y = c.tap.y - spotted.y; }
+  const d = there.set(look.x * y - look.z * x, 0, look.z * y + look.x * x);
+  if (d.length() < (c.tap ? 0.02 : 0.2)) d.set(p.x - blow.x, 0, p.z - blow.z);
+  if (d.length() < 0.02) { d.set(p.z - g.at.z, 0, g.at.x - p.x).normalize(); const room = (k) => (world.raycast(p.x, p.y + 0.02, p.z, k * d.x, 0, k * d.z, 0.4, hit) ? hit.t : 0.4); if (room(-1) > room(1) + 0.02) d.negate(); }
+  d.normalize(); hero.dodge(d.x, d.z); if (pilot) pilot.stop(); leapt = true; eyes.idle = -0.8; sound.dart();
+  for (let i = 0; i < 6; i++) fx.puff(V(p.x, p.y + 0.01 + 0.006 * i, p.z), V(-d.x * 0.3 * Math.random(), 0.05, -d.z * 0.3 * Math.random()), 0.45, 0.06, 0xf4f8ff, 0.5);
+}
+const open = () => chase.dodges >= game.need; // also while they are after it: the last dash home
 
 // ---------------- picture ----------------
 const ndc = V(), palm = V(), way = V(), X = V(), M = new THREE.Matrix4(), face = new THREE.Quaternion();
@@ -373,7 +392,7 @@ function draw(dt, lie, now) {
   if (rattle) { const s = rattle * 0.006; rider.object.position.x += Math.sin(t * 60) * s; rider.object.position.z += Math.cos(t * 47) * s; }
   rider.update(dt, { ...state, dead: lie, hit: chase.stun > 0 || !!chase.over, speed: cup ? 0 : chase.glue ? 0.5 * rattle : state.speed, ...(posing ? { on: hero.prone ? 'wall' : hero.on === 'floor' ? 'floor' : 'air', speed: 0, turn: 0, rise: 0, kick: false, line: null, look: [0, 0], sun: hero.prone ? null : ray < RAY.gather ? 'sunGather' : 'sun', glow: smoothstep(ray, 0.1, RAY.go) } : null), ...(poster ? { look: [0.3, 0.08], glow: 0.35, wind: BREEZE } : null) });
   rider.fade.value = posing ? 1 : smoothstep(rider.bones.head.getWorldPosition(palm).distanceTo(camera.position), 0.014, 0.034); // not in the way of the view
-  const bright = Math.exp(-3.2 * after); const [room, lamp] = poster ? LIGHTS.cover : LIGHTS.play; sun.intensity = lamp; renderer.toneMappingExposure = after < 2 ? 1 + (gentle ? 0.4 : 2.4) * bright : room; hud.glare(posing * (freeze ? 0.6 : 0), after < 1.2 ? (gentle ? 0.45 : 1) * (1 - smoothstep(after, 0.1, 1.1)) : 0);
+  const bright = Math.exp(-3.2 * after); const [room, lamp] = poster ? LIGHTS.cover : LIGHTS.play; sun.intensity = lamp; renderer.toneMappingExposure = after < 2 ? 1 + (gentle ? 0.4 : 2.4) * bright : room; hud.glare(Math.max(posing * (freeze ? 0.6 : 0), 0.75 * (1 - tempo)), after < 1.2 ? (gentle ? 0.45 : 1) * (1 - smoothstep(after, 0.1, 1.1)) : 0);
   rider.bones.head.getWorldPosition(palm); fx.flare(palm, freeze ? clamp((ray - 0.25) / (RAY.go - 0.25), 0, 1) : after < 0.7 ? 1 : 0, after < 0.7 ? after / 0.7 : 0, t, camera);
   rider.object.visible = !(chase.safe > 0 && chase.stun <= 0 && !cup && Math.sin(t * 38) > 0.35);
   if (cup) { fx.cup.visible = true; fx.cup.position.set(cup.p.x, cup.p.y, cup.p.z); fx.cup.quaternion.setFromUnitVectors(V(0, 1, 0), V(cup.n.x, cup.n.y, cup.n.z)); fx.cup.position.x += Math.sin(t * 60) * 0.006 * rattle; } else if (!fx.cupFlying) fx.cup.visible = inHand;
@@ -391,33 +410,46 @@ function aiming() {
   goal = can && !hero.line ? hero.seek(eyes.pitch) : null; hud.sight(can ? eyes.mark : null, !!goal);
 }
 
+// Whom to annoy next: a little in front of somebody who stands or walks, or else beside a desk
+const foe = () => { const far = (g) => Math.hypot(g.at.x - hero.position.x, g.at.z - hero.position.z) + (g.busy ? 2 : 0), g = guards.filter((o) => o.blind <= 0).sort((a, b) => far(a) - far(b))[0]; if (!g) return null; const at = g.busy ? g.seat.out : nav.stand(g.at.x + 0.45 * Math.sin(g.yaw), g.at.z + 0.45 * Math.cos(g.yaw)); return { x: at.x, y: 0, z: at.z }; };
+const live = () => game.mode === 'play';
 const top = V(), DOOR = { x: NEST.x, y: -0.09, z: 2.64 }, HOME = { x: NEST.x, y: 0, z: NEST.z - 0.12, next: { x: NEST.x, y: 0, z: NEST.z + 0.2 } };
 function overlay(dt, dashing) {
-  hud.status(dt, { chase, guards, points: game.points, loss: game.loss, eaten: game.eaten, need: game.need, dashing, home: open() });
+  hud.status(dt, { chase, guards, points: game.points, loss: game.loss, need: game.need, dashing, home: open() });
   hud.chart({ hero: { x: hero.position.x, z: hero.position.z, yaw: view.hero }, yaw: view.yaw, guards, wanted: chase.wanted, meals, home: open(), time: game.time });
-  if (touch) hud.hanging(!!hero.line);
+  hud.act(chase.threat ? 'dodge' : hero.line ? 'hang' : 'jump');
   const list = []; guards.forEach((g, i) => { const { line } = actors[i]; if (!g.sign && !line) return; actors[i].top(top); if (line) top.y += 0.06; list[line ? 'unshift' : 'push']({ p: ndc.copy(top).project(camera).clone(), color: line ? '#fff3df' : g.hunting || g.sign === '怒' ? '#ff4b3a' : '#ffc043', label: line?.text ?? g.sign, here: !!line, says: !!line }); });
+  if (chase.threat && live()) list.unshift({ p: ndc.copy(rider.object.position).addScaledVector(UP, 0.085).project(camera).clone(), color: '#ff4b3a', label: touch ? '閃！' : '空白鍵 閃！', here: true, says: true });
   if (ray >= 0 && ray < RAY.go + 0.2) list.unshift({ p: ndc.copy(rider.object.position).addScaledVector(UP, 0.085).project(camera).clone(), color: '#fff3df', label: '太陽拳！', here: true, says: true });
   for (const o of bills) list.push({ p: ndc.set(o.p.x, o.p.y + 0.1 + 0.06 * (1.8 - o.left), o.p.z).project(camera).clone(), color: '#ff8d80', label: o.text, here: true });
-  const out = touch && game.eaten < game.need && inDen(hero.position), go = out ? DOOR : game.eaten >= game.need ? NEST : meals.filter((f) => f.left > 0).sort((a, b) => hero.position.distanceTo(a) - hero.position.distanceTo(b))[0];
-  if (go && chase.wanted.state === 'calm') list.push({ p: ndc.set(go.x, go.y + 0.15, go.z).project(camera).clone(), color: go === NEST || out ? '#4de08a' : '#fff3df', label: out ? '出口' : `${go.y > hero.position.y + 0.3 ? '桌上 ' : ''}${hero.position.distanceTo(go).toFixed(1)}m`, alpha: 0.9, here: true, place: out ? null : go === NEST ? HOME : go });
+  const calm = chase.wanted.state === 'calm', out = touch && !open() && inDen(hero.position), tease = calm && !open() && !out && chase.health >= HERO.health ? foe() : null, go = out ? DOOR : open() ? NEST : tease ?? meals.filter((f) => f.left > 0).sort((a, b) => hero.position.distanceTo(a) - hero.position.distanceTo(b))[0];
+  if (go && (calm || go === NEST)) list.push({ p: ndc.set(go.x, go.y + 0.15, go.z).project(camera).clone(), color: go === NEST || out ? '#4de08a' : tease ? '#ffc043' : '#fff3df', label: out ? '出口' : `${go === NEST ? '回家 ' : tease ? '去惹他 ' : go.y > hero.position.y + 0.3 ? '桌上食物 ' : '食物 '}${hero.position.distanceTo(go).toFixed(1)}m`, alpha: 0.9, here: true, place: out ? null : go === NEST ? HOME : go });
   hud.arrows(list);
 }
 
-let ratio = Math.min(devicePixelRatio, 2), pace = 16, slow = 0;
+let ratio = Math.min(devicePixelRatio, 2), pace = 16, lags = 0;
 function resize() { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight); eyes.resize(innerWidth / innerHeight); hud.resize(); beside(); }
 addEventListener('resize', resize); resize();
+
+// Time goes slowly while a red ring is on the roach, until it is out, and stands still for a moment as the blow comes down
+// beside it. Until the first one is dodged there is time to read what to do
+let tempo = 1, hitch = 0; const HITCH = [0.07, 0.16], FIRST = 0.35, STOP = 0.06; // s, the second for a close shave; share of the tempo; tempo
+function warp(dt) {
+  hitch -= dt; const goal = game.mode !== 'play' || ray >= 0 ? 1 : hitch > 0 ? STOP : chase.tempo * (chase.threat && !game.told.has('dodged') ? FIRST : 1);
+  tempo += (goal - tempo) * (1 - Math.exp(-dt / (goal < tempo ? 0.025 : 0.05))); eyes.tight = clamp(1.6 * (1 - tempo), 0, 1);
+  return dt * tempo;
+}
 
 let last = performance.now();
 function frame(now) {
   const raw = now - last, dt = clamp(raw / 1000, 0.001, 0.04); last = now;
   // Fewer pixels when the phone cannot keep up
-  if (raw < 200) pace += (raw - pace) * 0.03; if (((pace > 25 && ratio > 1) || (touch && pace > 20 && ratio > 1.3)) && ++slow > (touch ? 45 : 90)) { slow = 0; ratio = Math.max(1, ratio - 0.35); resize(); }
+  if (raw < 200) pace += (raw - pace) * 0.03; if (((pace > 25 && ratio > 1) || (touch && pace > 20 && ratio > 1.3)) && ++lags > (touch ? 45 : 90)) { lags = 0; ratio = Math.max(1, ratio - 0.35); resize(); }
   if (game.mode === 'pause') { renderer.render(scene, camera); return; }
-  const c = input.read(dt), live = game.mode === 'play'; let lie = false;
-  if (live) lie = play(dt, c); else { move(dt, STILL, null); if (game.mode !== 'title') clutter(dt); if (game.mode === 'title') { for (const g of guards) g.hunting = false; chase.step(dt, { ...info(false), gone: true }); } }
-  stir(dt); follow(dt, now); draw(dt, lie, now); renderer.localClippingEnabled = eyes.cut && game.mode !== 'title'; if (live || game.mode === 'over') { talk(dt); overlay(dt, c.dash); }
-  sound.move(dt, { air: hero.grounded ? 0 : smoothstep(hero.speed, 0.8, 4.5), speed: hero.speed, flying: hero.flying, wings: hero.wings, walking: hero.grounded && hero.speed > 0.05 }); sound.pulse(dt, live ? chase.wanted.stars : 0, chase.wanted.state === 'hunted');
+  const c = input.read(dt), playing = live(), slow = warp(dt); let lie = false;
+  if (playing) lie = play(slow, c); else { move(dt, STILL, null); if (game.mode !== 'title') clutter(dt); if (game.mode === 'title') { for (const g of guards) g.hunting = false; chase.step(dt, { ...info(false), gone: true }); } }
+  stir(slow); follow(dt, now); draw(slow, lie, now); renderer.localClippingEnabled = eyes.cut && game.mode !== 'title'; if (playing || game.mode === 'over') { talk(dt); overlay(dt, c.dash); }
+  sound.move(dt, { air: hero.grounded ? 0 : smoothstep(hero.speed, 0.8, 4.5), speed: hero.speed, flying: hero.flying, wings: hero.wings, walking: hero.grounded && hero.speed > 0.05 }); sound.pulse(dt, playing ? chase.wanted.stars : 0, chase.wanted.state === 'hunted');
   renderer.render(scene, camera);
 }
 const tap = document.querySelector('#tap'); tap.addEventListener('pointerdown', (e) => { e.preventDefault(); chase.tap(); }); tap.addEventListener('click', (e) => { if (e.detail === 0) chase.tap(); });

@@ -23,13 +23,17 @@ export const SHOUT = { reach: 3, every: 4, delay: [0.25, 0.8] }; // whoever spot
 export const STARS = {
   top: 5, // from the first day on: few play for long, and nobody should miss half of it
   hunters: [0, 1, 2, 3, 4, 5], // how many people are after the roach; each new star brings one more, with the next of GEAR
-  rise: [0, 0.1, 0.09, 0.08, 0.07, 0], // heat per second in plain view
-  crime: { eat: 0.35, kick: 0.7, escape: 0.5, witness: 0.12, head: 0.7 },
+  rise: [0, 0.065, 0.06, 0.055, 0.05, 0], // heat per second in plain view
+  crime: { eat: 0.35, kick: 0.7, escape: 0.5, witness: 0.12, head: 0.7, dodge: 0.08 },
   cool: [0, 6, 8, 10, 12, 14], // s out of sight until they give up
   hidden: 1.7, outside: 1.5, dead: 2.2, // faster under cover, outside the searched area, playing dead
   area: [0, 1.6, 2, 2.4, 2.8, 3.1], grow: 0.1, // radius of the searched area
   bonus: [1, 1.5, 2, 2.5, 3, 4], // what food is worth
 };
+
+// Nobody has to look for trouble: so many s out of the nest with nobody after it, and somebody who walks about comes to see,
+// again every `every` s, and `rest` s later than that after a hunt; how long they keep at it, at which pace (m/s) from afar and from 3 m on, and how near they come (m)
+export const LULL = { first: 3, every: 5, rest: 7, lasts: 12, pace: [1.7, 1.1], near: 1 };
 
 // What those who take part bring along, in the order in which they join. All have a slipper as well, only the racket takes its place
 export const GEAR = ['slipper', 'spray', 'trap', 'zap', 'bomb'];
@@ -44,21 +48,35 @@ export const PEOPLE = {
 
 // An attack shows its shadow first, follows the roach until `lock` before it lands, then stays where it is
 export const STRIKE = {
-  slap: { wind: [0, 1.0, 0.92, 0.86, 0.8, 0.75], lock: 0.3, radius: 0.085, rest: 0.85, harm: 50 },
+  slap: { wind: [0, 1.0, 0.92, 0.86, 0.8, 0.75], lock: 0.36, radius: 0.085, rest: 0.85, harm: 50 },
+  stomp: { wind: [0, 1.05, 0.96, 0.9, 0.84, 0.78], lock: 0.36, radius: 0.1, rest: 0.6, to: 0.95, leg: 0.5, harm: 50, share: 0.5 }, // on the floor, `share` of the times instead of the slipper; leg: how far the foot gets, until then they run on
   throw: { wind: [0, 1.2, 1.12, 1.05, 1, 0.95], lock: 0.42, radius: 0.075, rest: 2.4, from: 0.9, to: 3.6, harm: 40 },
-  cup: { wind: [0, 1.15, 1.08, 1, 0.92, 0.85], lock: 0.3, radius: 0.06, rest: 0.9, within: 1.5 },
+  cup: { wind: [0, 1.15, 1.08, 1, 0.92, 0.85], lock: 0.36, radius: 0.06, rest: 0.9, within: 1.5 },
   spray: { wind: 0.8, lock: 0.1, radius: 0.34, rest: 1.2, every: 9, to: 2.4, lasts: 4.5, grow: 1.1, drain: 8 }, // a cloud: s it stays, its growth, what it takes per s
   trap: { wind: 1, lock: 0.45, radius: 0.15, rest: 1.4, every: 7, from: 0.8, to: 3.4, lasts: 24, most: 4, half: [0.13, 0.085], tap: 0.18, drop: 0.25 }, // a sheet of glue that stays on the floor; half its sides; what a tap does to get off, and what is lost per s
-  zap: { wind: [0, 1.05, 1, 0.95, 0.9, 0.85], lock: 0.3, radius: 0.15, rest: 2.8, reach: 1.25, harm: 60 }, // a racket under current: wide, and the only thing that hits in the air
+  zap: { wind: [0, 1.05, 1, 0.95, 0.9, 0.85], lock: 0.36, radius: 0.15, rest: 2.8, reach: 1.25, harm: 60 }, // a racket under current: wide, and the only thing that hits in the air
   bomb: { wind: 1.15, lock: 0.42, radius: 0.9, rest: 2, every: 18, from: 0.9, to: 3.6, lasts: 7.5, grow: 0.25, drain: 8 }, // a can of fog: slow to spread, but far
-  pat: { wind: 0.95, lock: 0.3, radius: 0.07, harm: 20 }, // by the one it crawls on, see RIDE
+  pat: { wind: 0.95, lock: 0.36, radius: 0.07, harm: 20 }, // by the one it crawls on, see RIDE
   shake: { wind: 1.1, lock: 0, radius: 0 }, // the leg
   lead: [0, 0.7, 0.78, 0.86, 0.93, 1], // share of the roach's movement that is foreseen: running straight on gets it hit, a turn saves it
 };
 
+// The thrill of it. Once the ring is red, the blow comes down there, and who is in it has `time` s to get out: nobody reacts
+// within its `lock`, so the world slows down until that much has passed. One leap aside then always saves it; a blow that was
+// meant for the roach and missed counts as dodged, however it got away. Hits in a row that missed are a chain, which one hit breaks
+export const DODGE = {
+  kinds: ['slap', 'stomp', 'throw', 'zap', 'cup', 'pat'], near: 0.012, // m round the ring that still count as in it
+  time: [0, 1, 0.88, 0.78, 0.7, 0.62], // s, real ones, by stars
+  lasts: 0.2, // s in which nothing hits it, at least
+  late: 0.45, // share of the time that is left, below which it is a close shave, worth `shave` times as much
+  points: 20, shave: 2, most: 5, // times the length of the chain, up to `most`, and STARS.bonus
+  sun: 0.05, // what it gives to the great light
+  strikers: [0, 1, 1, 2, 2, 3], gap: 0.5, // how many strike at a time, and s between them
+};
+
 // Blows (`harm` above) go to the armour first, and only what is left of them to the health; fog creeps under the armour.
 // A `meal` gives some health back, never armour
-export const HERO = { health: 100, armour: 100, low: 30, meal: 15, stun: 1.2, safe: 1.6 }; // the cup comes just after the stun: one star leaves time to run, three do not. s without control after a hit, s nothing can hurt it afterwards
+export const HERO = { health: 100, armour: 100, low: 30, meal: 15, stun: 1.2, daze: 0.55, safe: 1.6 }; // s without control after a hit, `daze` while there is armour left, and s nothing can hurt it afterwards. The cup only comes once the armour is gone, just after the stun: one star leaves time to run, three do not
 
 // On somebody's body. They neither see nor feel it there, wherever it climbs; those around them see it well. Once one of
 // these has called out, and for `knows` s after the last look, it itches: they pat the place, or shake the leg if it is below
