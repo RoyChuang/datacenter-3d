@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <title>小強騎士試玩</title>
+    <meta name="claude:search" content="Playable 3D motion test of an armoured cockroach hero in a masked-rider style, on a desk between partitions. Drive it with a thumb stick or WASD: run, climb walls and the ceiling, jump, fly, swing on a network cable and do a flying kick. Plays a showcase by itself until touched." />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" />
+    <link rel="stylesheet" href="./src/rider/demo/demo.css" />
+  </head>
+  <body>
+    <main id="scene" aria-label="小強騎士 3D 試玩，可用搖桿或鍵盤操作"></main>
+    <header>
+      <h1>小強騎士</h1>
+      <p id="state" role="status">載入模型中</p>
+    </header>
+    <div id="stick" aria-hidden="true"><i></i></div>
+    <div id="pads">
+      <button id="henshin" type="button">變身</button>
+      <button id="eat" type="button">吃</button>
+      <button id="slow" type="button" aria-pressed="false">慢動作</button>
+      <button id="line" type="button">線</button>
+      <button id="kick" type="button">踢</button>
+      <button id="jump" type="button">跳</button>
+    </div>
+    <p id="keys"><b>WASD</b> 移動　<b>Shift</b> 衝刺　<b>空白鍵</b> 跳，空中按住飛　<b>K</b> 飛踢　<b>F</b> 按住盪線　<b>H</b> 變身　<b>E</b> 吃　拖曳轉視角</p>
+    <script type="module" src="./src/rider/demo/main.js"></script>
+  </body>
+</html>
