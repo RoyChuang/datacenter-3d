@@ -49,7 +49,8 @@ export function createSound() {
       const pace = walking ? unit(speed / 1.2) : 0; stride = pace ? stride - dt * (5 + 8 * pace) : 0.5;
       if (stride < 0) { stride += 1; hiss(2300 + Math.random() * 1500, 2.2, 0.03 + 0.24 * pace * pace, 0.022); }
     },
-    shoot() { hiss(2600, 0.9, 0.34, 0.09); tone(1500, 420, 0.12, 0.08, { type: 'triangle' }); hiss(3500, 0.7, 0.34, 0.03, { type: 'highpass', when: 0.07 }); }, // the plug clicks in at the end
+    // The plug clicks in at the end, if it meets something, and a burst of air throws the roach after it
+    shoot(holds, dart) { hiss(2600, 0.9, 0.34, 0.09); tone(1500, 420, 0.12, 0.08, { type: 'triangle' }); if (holds) hiss(3500, 0.7, 0.34, 0.03, { type: 'highpass', when: 0.07 }); if (dart) hiss(950, 0.6, 0.3, 0.26, { when: 0.07 }); },
     reel() { hiss(1500, 0.8, 0.34, 0.13); tone(500, 1300, 0.09, 0.12, { type: 'triangle' }); },
     land(hard) { const k = unit(hard); hiss(700, 0.8, 0.12 + 0.35 * k, 0.08, { type: 'lowpass' }); tone(150, 60, 0.08 + 0.25 * k, 0.09); },
     step(near) { tone(95, 45, 0.5 * near, 0.14); hiss(300, 0.8, 0.12 * near, 0.07); },

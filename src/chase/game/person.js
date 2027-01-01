@@ -188,7 +188,7 @@ export class Person {
     if (!up || this.armed < 1) this.armed = clamp(this.armed + (up ? dt : -dt) / 0.45, 0, 1);
     this.crouch = towards(this.crouch, g.crouch, 2.6 * dt);
     this.up = damp(this.up, g.phone && g.wait > 0 && g.state === 'patrol' ? 1 : 0, 6, dt);
-    this.anger = damp(this.anger, g.mark === '!' ? 1 : g.mark === '?' ? 0.35 : 0, 7, dt);
+    this.anger = damp(this.anger, g.mark === '!' || g.sign === '怒' ? 1 : g.mark === '?' ? 0.35 : 0, 7, dt);
   }
 
   // ---------------- blows ----------------

@@ -47,7 +47,7 @@ class Item {
 
   reset() {
     this.o.home.decompose(this.at, this.turn, V); this.at.copy(this.middle).applyMatrix4(this.o.home);
-    this.v.set(0, 0, 0); this.w.set(0, 0, 0); this.state = 'set'; this.broken = this.moved = false; this.knocks = this.still = this.time = this.rock = this.hits = 0; this.lean = new Vector3(); this.ground = null;
+    this.v.set(0, 0, 0); this.w.set(0, 0, 0); this.state = 'set'; this.broken = this.moved = false; this.knocks = this.still = this.time = this.rock = this.hits = 0; this.lean = new Vector3(); this.ground = null; this.by = YOU;
     this.matrix.copy(this.o.home);
   }
 

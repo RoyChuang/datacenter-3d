@@ -2,15 +2,16 @@
 <html lang="zh-Hant">
   <head>
     <meta charset="UTF-8" />
-    <title>小強通緝中</title>
+    <title>進擊的卡克洛奇</title>
     <meta name="claude:search" content="Playable 3D stealth and chase prototype: a 5 cm armoured cockroach steals snacks in a life-size office while giant colleagues hunt it under a five-star wanted system. Break their line of sight, hide, dodge the slipper, the electric racket, glue sheets and insect spray, tap your way out from under a cup. Thumb stick and buttons on a phone, or WASD." />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" />
   </head>
   <body>
-    <main id="scene" aria-label="小強通緝中，3D 追逐遊戲原型"></main>
+    <main id="scene" aria-label="進擊的卡克洛奇，3D 追逐遊戲原型"></main>
     <div id="flash" aria-hidden="true"></div>
     <div id="marks" aria-hidden="true" hidden></div>
+    <i id="sight" aria-hidden="true" hidden></i>
     <div id="hud" hidden>
       <canvas id="map" width="232" height="232" aria-hidden="true"></canvas>
       <div id="wanted">
@@ -18,7 +19,7 @@
         <p id="state" role="status"></p>
         <div id="cool"><i></i></div>
       </div>
-      <div id="score"><b id="points">0</b><span id="food"></span><span id="health" class="bar" role="img" aria-label="血量"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17.5 2.9 10.3a4.3 4.3 0 0 1 6.1-6.1l1 1 1-1a4.3 4.3 0 0 1 6.1 6.1z" /></svg><i></i></span><span id="armour" class="bar" role="img" aria-label="護甲"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m10 1.5 7.5 2.7c0 6.800-1.700 11.300-7.500 14.300-5.800-3-7.500-7.500-7.500-14.300z" /></svg><i></i></span></div>
+      <div id="score"><b id="points">0</b><span id="food"></span><span id="loss" hidden><small>公司損失</small><b></b></span><span id="health" class="bar" role="img" aria-label="血量"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17.5 2.9 10.3a4.3 4.3 0 0 1 6.1-6.1l1 1 1-1a4.3 4.3 0 0 1 6.1 6.1z" /></svg><i></i></span><span id="armour" class="bar" role="img" aria-label="護甲"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m10 1.5 7.5 2.7c0 6.800-1.700 11.300-7.500 14.300-5.800-3-7.500-7.500-7.500-14.300z" /></svg><i></i></span></div>
       <p id="keys"></p>
     </div>
     <p id="toast" role="status"></p>

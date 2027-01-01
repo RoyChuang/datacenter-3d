@@ -70,6 +70,13 @@ export const RIDE = {
   oops: 0.36, sorry: 2, // m round the middle of who is hit instead; s in which the one who did it does not strike
 };
 
+// Something breaks. What is dearer than `dear` (NT$) raises the wanted level, by `least` up to `most` stars at `top`; done
+// unseen it is remembered, no more than `blame`, and counts as soon as the roach is found. `point`: NT$ for one point at the end of the day
+export const DAMAGE = { dear: 2500, least: 0.25, most: 1, top: 30000, blame: 1.5, point: 100 };
+// Whose it was gets up, looks there, and is the first after the roach, besides those who would be anyway. s it lasts; s they
+// look round; m from which they notice; how much faster they run; how many more that makes
+export const ANGER = { lasts: 25, look: 6, hears: 6, pace: 1.12, more: 1 };
+
 // The great light: nobody sees anything for `blind` s. Ready at the start of a day, then it fills again in `wait` s, and by `meal` with everything eaten
 export const SUN = { blind: 5, wait: 75, meal: 0.1 };
 

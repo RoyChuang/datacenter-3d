@@ -106,17 +106,18 @@ export const land = {
   feet: [{ p: [0.3, 0, 0.42], r: [0, 0.3, 0] }, { p: [-0.34, 0.02, -0.36], r: [0.55, -0.5, 0] }],
   hands: [{ v: [0.72, 0.3, -0.52], pole: [0.3, 0.6, -1], palm: [0, -1, 0], curl: open }, { v: [-0.25, -0.9, 0.32], pole: [-1, 0.2, -0.2], palm: [0, 0, 1] }], flutter: 0.1, cape: 0.15,
 };
-// On the line, held in the right hand: legs trailing on the way down, thrown ahead on the way up
-const line = { v: [-0.22, 0.97, 0.08], pole: [-1, 0, 0], palm: [0, 0, 1] };
+// On the lines, which come from the belt: both arms spread like wings, chest first with the legs folded behind on the way
+// there, and still so when it has let go at speed; legs and arms thrown ahead on the way up, where the lines pass behind
+const wide = (s, y, z) => ({ v: [s * 0.87, y, z], pole: [s * 0.15, -1, -0.5], palm: [0, -1, 0.15], curl: 0.35 });
 export const swingDown = {
-  hip: [0, 1, 0], hipR: [0.35, 0.15, 0.06], chestR: [-0.1, 0.25, 0.1], headR: [-0.35, -0.2, 0], stretch: 1.06,
-  feet: [{ rel: [0.06, -0.62, -0.2], r: [1.0, 0, 0] }, { rel: [-0.08, -0.86, -0.42], r: [0.9, 0, 0] }],
-  hands: [{ v: [0.72, -0.2, -0.45], pole: [0, -1, -0.3], palm: [0, -1, 0], curl: open }, line], flutter: 0.12, cape: 0.25,
+  hip: [0, 1, 0], hipR: [-0.05, 0.06, 0.04], chestR: [-0.36, 0.04, 0], headR: [-0.4, -0.06, 0], stretch: 1.06,
+  feet: [{ rel: [-0.07, -0.68, -0.44], r: [1.25, 0, 0] }, { rel: [0.07, -0.82, -0.36], r: [1.15, 0, 0] }],
+  hands: [wide(1, 0.36, -0.3), wide(-1, 0.3, -0.34)], flutter: 0.24, cape: 0.5,
 };
 export const swingUp = {
-  ...swingDown, hipR: [-0.45, 0.1, 0.06], chestR: [0.3, 0.2, 0.1], headR: [0.05, -0.2, 0],
+  ...swingDown, hipR: [-0.4, 0.06, 0.04], chestR: [0.14, 0, 0], headR: [0.06, 0, 0],
   feet: [{ rel: [0.06, -0.72, 0.62], r: [0.4, 0, 0] }, { rel: [-0.08, -0.5, 0.5], r: [0.5, 0, 0] }],
-  hands: [{ v: [0.7, -0.3, 0.5], pole: [0.3, -1, -0.3], palm: [0, -1, 0], curl: open }, line], flutter: 0.2, cape: 0.4,
+  hands: [wide(1, 0.2, 0.4), wide(-1, 0.12, 0.44)], flutter: 0.28, cape: 0.45,
 };
 export const eat = (t) => { // crouched over the food, both hands bringing it up in turns
   const a = 0.5 + 0.5 * sin(t * 9), b = 1 - a, hand = (s, k) => ({ v: [-s * 0.1, lerp(-0.3, 0.02, k), lerp(0.66, 0.56, k)], pole: [s, -0.5, -0.3], palm: [-s * 0.6, 0.6, -0.5], curl: 0.55 });

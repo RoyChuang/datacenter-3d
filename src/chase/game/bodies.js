@@ -6,17 +6,21 @@ const NEAR = 1.8; // m, people further away do not matter
 const STRIDE = 7; // numbers per capsule: both ends of its axis, radius
 export const MOST = 8; // contacts at a time
 const FOOD = 0.026; // m, radius
+const ARM = 0.95; // m from the middle of a person that they reach
+const FIRST = { t: Infinity, person: null };
 
 export class Bodies {
   constructor() {
     this.people = [];
     this.food = [];
     this.owners = []; // who each capsule of `people` belongs to
+    this.crowd = []; this.solid = new Map(); // everybody, and the capsules of those somebody has aimed at in this frame
     this.met = []; // the people that the last touch() found, in the order of their contacts
   }
 
   update(people, meals, focus) {
     this.people.length = this.food.length = this.owners.length = 0;
+    this.crowd = people; this.solid.clear();
     for (const person of people) if (Math.hypot(person.object.position.x - focus.x, person.object.position.z - focus.z) < NEAR) { person.solid(this.people); while (this.owners.length * STRIDE < this.people.length) this.owners.push(person); }
     for (const { x, y, z, left } of meals) if (left > 0) this.food.push(x, y, z, x, y + 0.01, z, FOOD * (0.35 + 0.65 * left));
   }
@@ -37,6 +41,22 @@ export class Bodies {
       out[o] = d - r; out[o + 1] = V.x; out[o + 2] = V.y; out[o + 3] = V.z;
     }
     return n;
+  }
+
+  // The first person along a ray, however far away: { t, person }, or t Infinity. Not `but`
+  reach(from, direction, reach, but) {
+    FIRST.t = Infinity; FIRST.person = null;
+    for (const person of this.crowd) {
+      const { x, z } = person.object.position, k = Math.max(0, Math.min(reach, ((x - from.x) * direction.x + (z - from.z) * direction.z) / (direction.x ** 2 + direction.z ** 2 || 1)));
+      if (person === but || Math.hypot(from.x + direction.x * k - x, from.z + direction.z * k - z) > ARM) continue;
+      let list = this.solid.get(person);
+      if (!list) { this.solid.set(person, list = []); person.solid(list); }
+      for (let i = 0; i < list.length; i += STRIDE) {
+        const t = enter(list, i, from, direction);
+        if (t >= 0 && t < Math.min(reach, FIRST.t)) { FIRST.t = t; FIRST.person = person; }
+      }
+    }
+    return FIRST;
   }
 
   // Way to the first person along a ray that starts outside of them

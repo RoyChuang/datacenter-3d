@@ -16,6 +16,7 @@ const RIDE = 9; // 1/s in which the view follows the swing of the leg it rides o
 const FAST = 4.5; // m/s
 const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const FOV = 56;
+const AIM = 0.26; // rad above the middle
 const SLIPS = [[0, 0.17], [0.17, 0], [-0.17, 0], [0, -0.17], [0, 0.35], [0.35, 0], [-0.35, 0], [0, -0.35]]; // rad round the roach, and up
 const CLEAR = 0.007; // kept free behind the camera
 const AHEAD = [0.06, 0.13, 0.2]; // s: the camera comes closer before the roach is under an edge, or the view behind one, not at once
@@ -189,6 +190,16 @@ export class ChaseCamera {
     if (Math.abs(camera.fov - fov) > 0.02) { camera.fov = fov; camera.updateProjectionMatrix(); }
     camera.updateMatrixWorld();
   }
+
+  // The line goes where one aims: a little above the middle of the picture, where the roach is not in the way
+  sight({ from, way }) {
+    const { elements: e } = this.camera.matrixWorld;
+    from.copy(this.camera.position);
+    way.set(-e[8], -e[9], -e[10]).multiplyScalar(Math.cos(AIM)).addScaledVector(V.set(e[4], e[5], e[6]), Math.sin(AIM)).normalize();
+  }
+
+  // How far down the picture that is, 0..1
+  get mark() { return 0.5 - Math.tan(AIM) / Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2) / 2; }
 
   // No surface may come closer than the corners of the near plane, or the picture shows what is behind it
   keepOut({ position: p, near, fov, aspect }) {

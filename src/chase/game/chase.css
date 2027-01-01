@@ -24,6 +24,10 @@ body.hurt::after { animation: hurt 0.6s ease-out; }
 .mark.here b::after { content: ''; position: absolute; left: 50%; top: 100%; margin-left: -5px; border: 5px solid transparent; border-bottom: 0; border-top-color: rgb(27 19 13 / 0.86); }
 .mark.says.here b::after { border-top-color: var(--cream); }
 
+/* Where the line goes: bright when it would hold there */
+#sight { position: fixed; z-index: 1; left: 50%; width: 8px; height: 8px; margin: -4px; border: 2px solid var(--ink); border-radius: 50%; background: var(--cream); opacity: 0.4; pointer-events: none; }
+#sight.on { opacity: 0.95; }
+
 /* Leaves the edges free that the arrows keep clear of as well */
 #hud { position: fixed; z-index: 2; left: var(--l); right: var(--r); top: var(--t); bottom: var(--b); pointer-events: none; display: grid; grid-template-columns: 104px 1fr minmax(104px, auto); column-gap: 6px; align-items: start; text-shadow: 0 0 2px rgb(27 19 13 / 0.9), 0 1px 6px rgb(27 19 13 / 0.9); }
 #map { width: 104px; height: 104px; border-radius: 50%; border: 3px solid var(--ink); background: var(--ink); }
@@ -40,6 +44,7 @@ body.hurt::after { animation: hurt 0.6s ease-out; }
 #cool i { display: block; height: 100%; background: var(--amber); transform-origin: left; }
 #score { justify-self: end; display: grid; justify-items: end; font-weight: 700; font-variant-numeric: tabular-nums; font-size: 0.875rem; }
 #points { font-size: min(1.75rem, 11vw); font-weight: 900; line-height: 1.1; }
+#loss:not([hidden]) { display: flex; flex-wrap: wrap; justify-content: end; align-items: baseline; column-gap: 5px; color: #ff8d80; line-height: 1.25; } #loss small { font-size: 0.75rem; color: var(--cream); }
 /* How much is left, and for a moment behind it what has just been lost */
 .bar { --left: 1; display: flex; align-items: center; gap: 4px; margin-top: 5px; }
 .bar svg { width: 18px; height: 18px; fill: var(--hue); stroke: var(--ink); stroke-width: 1.5; paint-order: stroke; }
@@ -87,8 +92,27 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 @keyframes beat { to { transform: scale(1.06); } }
 
 #panel { position: fixed; inset: 0; z-index: 4; display: grid; place-items: end center; padding: 16px var(--r) calc(var(--b) + 8px) var(--l); background: linear-gradient(transparent 20%, rgb(27 19 13 / 0.55)); overflow: auto; touch-action: pan-y; }
+/* The cover: dark all round, with light only on the roach. On a wide screen the title is on the left and the roach on the right */
+.cover { --spray: #b6ee3a; position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; padding: max(20px, 5vh) var(--r) calc(var(--b) + 16px) var(--l); cursor: pointer; text-align: center; background: linear-gradient(rgb(9 6 4 / 0.82), transparent 46%), linear-gradient(transparent 76%, rgb(9 6 4 / 0.85)), radial-gradient(75vw 34vh at 50% 62%, transparent 30%, rgb(9 6 4 / 0.8)); }
+.cover h1 { margin: 0; width: min(94vw, 72vh, 760px); line-height: 0; } .cover h1 canvas { width: 100%; height: auto; }
+.slogan { position: relative; margin: 10px 0 0; padding: 12px 1.5em 0; font-size: clamp(1rem, 4.4vw, 1.375rem); font-weight: 700; letter-spacing: 0.18em; text-indent: 0.18em; text-shadow: 0 1px 6px #000; }
+.slogan::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: linear-gradient(90deg, transparent, var(--spray), transparent); box-shadow: 0 0 14px 1px rgb(150 224 40 / 0.55); }
+.foot { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.cover .press { width: auto; min-height: 54px; margin: 0; padding: 0 28px; border: 0; border-radius: 27px; background: none; color: var(--cream); font-size: 1.25rem; font-weight: 700; letter-spacing: 0.3em; text-indent: 0.3em; text-shadow: 0 0 12px #000, 0 1px 3px #000; animation: breathe 2.6s ease-in-out infinite; }
+.cover .press.wait { margin-top: auto; line-height: 54px; letter-spacing: 0.1em; animation: none; font-variant-numeric: tabular-nums; }
+.cover .press:focus-visible { outline: none; text-decoration: underline 2px var(--spray); text-underline-offset: 8px; }
+.cover .how { width: auto; min-height: 44px; margin: 0; padding: 0 22px; background: rgb(9 6 4 / 0.55); font-size: 0.9375rem; }
+.cover #mute { position: absolute; z-index: 1; right: var(--r); bottom: calc(var(--b) + 16px); }
+@keyframes breathe { 50% { opacity: 0.45; } }
+@media (orientation: landscape) {
+  .cover { align-items: flex-start; text-align: left; padding-left: max(var(--l), 5vw); background: linear-gradient(90deg, rgb(9 6 4 / 0.9) 20%, rgb(9 6 4 / 0.45) 56%, transparent 66%), radial-gradient(44vw 78vh at 75% 50%, transparent 40%, rgb(9 6 4 / 0.82)); }
+  .cover h1 { width: min(52vw, 104vh, 900px); } .slogan { margin-left: 1vw; font-size: clamp(0.9375rem, 1.9vw, 1.5rem); }
+  .foot { flex-direction: row; gap: 14px; } .cover .press { padding: 0 14px; } .cover .press.wait { margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .cover .press { animation: none; } }
+
 .card { width: min(100%, 420px); padding: 20px 22px 22px; border-radius: 18px; background: rgb(27 19 13 / 0.9); }
-.card h1 { margin: 0 0 6px; font-size: 2.125rem; font-weight: 900; line-height: 1.15; }
+.card h1 { margin: 0 0 6px; font-size: min(2.125rem, 8vw); font-weight: 900; line-height: 1.15; text-wrap: balance; }
 .card p { margin: 0 0 12px; text-wrap: pretty; }
 .card .big { font-size: 2.5rem; font-weight: 900; line-height: 1.1; color: var(--amber); font-variant-numeric: tabular-nums; }
 .card dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; margin: 0 0 18px; font-size: 0.9375rem; line-height: 1.4; }

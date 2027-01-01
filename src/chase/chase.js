@@ -1,4 +1,4 @@
-import { CUP, GEAR, HERO, NOISE, RIDE, SHOUT, SIGHT, STARS, STRIKE, SUN } from './rules.js';
+import { ANGER, CUP, DAMAGE, GEAR, HERO, NOISE, RIDE, SHOUT, SIGHT, STARS, STRIKE, SUN } from './rules.js';
 import { Wanted } from './wanted.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -23,7 +23,7 @@ export class Chase {
     Object.assign(this, { world, nav, guards, random });
     this.wanted = new Wanted();
     this.health = HERO.health; this.armour = HERO.armour; this.stun = 0; this.safe = 0; this.prey = false; this.cup = null; this.escapes = 0; this.over = null; this.dead = false;
-    this.clouds = []; this.gas = 0; this.choke = 'spray'; this.cough = 0; this.traps = []; this.glue = null; this.time = 0; this.events = []; this.sound = 0; this.again = 0; this.crash = null; this.kicked = false; this.was = {}; this.saw = new Set(); this.calls = []; this.hoarse = 0; this.sun = 1; this.ride = null;
+    this.clouds = []; this.gas = 0; this.choke = 'spray'; this.cough = 0; this.traps = []; this.glue = null; this.time = 0; this.events = []; this.sound = 0; this.again = 0; this.crash = null; this.blame = 0; this.kicked = false; this.was = {}; this.saw = new Set(); this.calls = []; this.hoarse = 0; this.sun = 1; this.ride = null;
   }
 
   emit(type, data = {}) { this.events.push({ type, ...data }); }
@@ -58,6 +58,7 @@ export class Chase {
     if (w.state === 'calm') this.saw = new Set(); else for (const g of this.guards) if (g.sure && !this.saw.has(g.id)) { this.saw.add(g.id); const up = this.saw.size > 1 ? w.add(STARS.crime.witness) : null; if (up) this.emit(up, { stars: w.stars }); }
     const news = this.cup ? null : w.step(dt, seen, h, { hidden: h.hidden, dead: this.dead });
     if (news) this.emit(news, { stars: w.stars });
+    if (news === 'start' && this.blame > 0) { const up = w.add(this.blame); this.blame = 0; if (up) this.emit(up, { stars: w.stars }); }
     this.orders(dt, news);
     this.shout(dt, news, h);
     this.smoke(dt, h); this.stick(dt, h);
@@ -65,15 +66,15 @@ export class Chase {
     this.was.lie = lie; this.was.air = h.air;
   }
 
-  // Who takes part: those who see it, then those who are closest
+  // Who takes part: whose things it has broken, those who see it, then those who are closest
   orders(dt, news) {
     const w = this.wanted;
     this.again -= dt;
-    if (w.state === 'calm') { if (news === 'free') for (const g of this.guards) { if (g.hunting) { g.state = 'back'; g.path = []; } g.hunting = false; g.know = null; g.gauge = 0; g.crouch = 0; g.action = null; g.wait = 0; g.gear = null; } return; }
+    if (w.state === 'calm') { if (news === 'free') for (const g of this.guards) { if (g.hunting) { g.state = 'back'; g.path = []; } g.hunting = false; g.know = g.grudge = null; g.angry = 0; g.gauge = 0; g.crouch = 0; g.action = null; g.wait = 0; g.gear = null; } return; }
     if (this.again > 0 && !news) return;
     this.again = 1.5;
-    const far = (g) => Math.hypot(g.at.x - w.last.x, g.at.z - w.last.z) - (g.sure ? 100 : 0) - (g.hunting ? 1.5 : 0) - (g.action ? 200 : 0), list = [...this.guards].sort((a, b) => far(a) - far(b));
-    list.forEach((g, i) => { const on = i < STARS.hunters[w.stars]; if (on && !g.hunting) { g.plan = 0; g.path = []; g.wait = 0; g.know = null; this.emit('joins', { by: g.id }); } if (!on && g.hunting) { g.state = 'back'; g.path = []; g.crouch = 0; } g.hunting = on; if (on) g.rank = i; else g.gear = null; });
+    const far = (g) => Math.hypot(g.at.x - w.last.x, g.at.z - w.last.z) - (g.sure ? 100 : 0) - (g.hunting ? 1.5 : 0) - (g.action ? 200 : 0) - (g.angry > 0 ? 150 : 0), most = STARS.hunters[w.stars] + (this.guards.some((g) => g.angry > 0) ? ANGER.more : 0), list = [...this.guards].sort((a, b) => far(a) - far(b));
+    list.forEach((g, i) => { const on = i < most; if (on && !g.hunting) { g.plan = 0; g.path = []; g.wait = 0; g.know = g.grudge && { ...g.grudge, time: this.time }; g.grudge = null; this.emit('joins', { by: g.id }); } if (!on && g.hunting) { g.state = 'back'; g.path = []; g.crouch = 0; } g.hunting = on; if (on) g.rank = i; else g.gear = null; });
     for (const g of list) if (g.hunting && !g.gear) { g.gear = GEAR.find((kind) => !list.some((o) => o.gear === kind)) ?? GEAR[0]; g.ready = 1; } // whoever comes instead of another one brings what is missing
   }
 
@@ -90,6 +91,17 @@ export class Chase {
 
   // Something has fallen down: those around look there. The loudest of a moment counts
   clatter(p, reach) { if (reach > (this.crash?.reach ?? 0)) this.crash = { p: { x: p.x, y: p.y, z: p.z, n: { x: 0, y: 1, z: 0 } }, reach }; }
+
+  // Something is broken. p: where; price: NT$; owner: the id of whose it was, or null; yours: the roach did it, not a colleague
+  wreck({ p, price = 0, owner = null, yours = true, kind }) {
+    if (this.over) return;
+    if (yours && price >= DAMAGE.dear) {
+      const heat = DAMAGE.least + (DAMAGE.most - DAMAGE.least) * Math.min(1, price / DAMAGE.top);
+      if (this.wanted.state === 'calm') this.blame = Math.min(DAMAGE.blame, this.blame + heat); else { const up = this.wanted.add(heat); if (up) this.emit(up, { stars: this.wanted.stars }); }
+    }
+    const g = this.guards.find((o) => o.id === owner); if (!g || Math.hypot(g.at.x - p.x, g.at.z - p.z) > ANGER.hears) return;
+    g.angry = ANGER.lasts; g.grudge = { x: p.x, y: p.y, z: p.z, n: { x: 0, y: 1, z: 0 } }; this.again = 0; this.emit('angry', { by: g.id, kind });
+  }
 
   // Who spots the roach cries out. Those around look where it was just then: they are not after it, but may see it themselves
   shout(dt, news, h) {

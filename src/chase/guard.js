@@ -1,4 +1,4 @@
-import { PEOPLE as P, RIDE, SIGHT as S, STRIKE } from './rules.js';
+import { ANGER, PEOPLE as P, RIDE, SIGHT as S, STRIKE } from './rules.js';
 import { notice, wrap } from './sight.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), towards = (v, to, step) => (Math.abs(to - v) <= step ? to : v + Math.sign(to - v) * step);
@@ -19,6 +19,7 @@ export class Guard {
     this.action = null; this.rest = 0; this.gear = null; this.ready = 1; // gear: see GEAR; ready: s until it can be used again
     this.stagger = 0; this.blind = 0; this.hunting = false; // blind: s it lasts, hands before the eyes
     this.rank = 0;
+    this.angry = 0; this.grudge = null; // s it lasts that something of theirs was broken; where that was, until they have looked
     this.itch = 0; this.patience = RIDE.itch; this.swat = null; // what crawls on them, 0..1; s it takes; how they get rid of it: { kind, t, wind, p, n, limb, side }
     this.panic = 0; this.scare = 0; this.dash = null; // s they still run about; s until they can be scared like that again; where to
     this.base = this.yaw; this.since = 0; // what they look round from while they stand
@@ -26,6 +27,7 @@ export class Guard {
   }
 
   get mark() { return this.stagger > 0 || this.blind > 0 ? '' : this.hunting ? '!' : this.state === 'suspect' || this.gauge >= S.curious ? '?' : ''; }
+  get sign() { return this.mark && this.angry > 0 ? '怒' : this.mark; } // what is over the head
   get busy() { return !!this.seat && this.state === 'work'; } // sits at the desk and works
   get close() { return this.busy ? S.desk : S.close; } // m, see sight.js
   get sure() { return this.rate > 0.1 && this.gauge >= 1; } // has the roach in view and knows what it is
@@ -37,7 +39,7 @@ export class Guard {
   // c: { hero, world, nav, wanted, stars, emit, mayStrike }
   step(dt, c) {
     this.time += dt; this.scan += dt * (this.rate > 0.08 ? 0.12 : 1); this.rest -= dt; this.ready -= dt; // the eyes stay where something moved
-    this.scare -= dt;
+    this.scare -= dt; this.angry = Math.max(0, this.angry - dt);
     if (this.blind > 0 || this.stagger > 0) { this.swat = null; this.panic = 0; }
     if (this.blind > 0) { this.grope(dt, c); return; }
     this.perceive(dt, c);
@@ -66,7 +68,7 @@ export class Guard {
     const e = this.eye, ahead = (e.x - h.x) * h.n.x + (e.y - h.y) * h.n.y + (e.z - h.z) * h.n.z, covered = h.host && (h.host.id === this.id || ahead < -0.15 * Math.hypot(e.x - h.x, e.y - h.y, e.z - h.z));
     let r = h.gone || covered ? 0 : notice(this.eye, this.gaze.yaw, this.gaze.pitch, h, h, this.close);
     if (r > 0 && c.world.blocked(this.eye.x, this.eye.y, this.eye.z, h.x + h.n.x * 0.025, h.y + h.n.y * 0.025, h.z + h.n.z * 0.025)) r = 0;
-    this.rate = r * (alert && !h.dead ? S.alert : 1);
+    this.rate = r * ((alert || this.angry > 0) && !h.dead ? S.alert : 1);
     const before = this.gauge;
     this.gauge = clamp(this.gauge + (this.rate > 0 ? this.rate : -S.forget * (this.hunting ? 2 : 1)) * S.check, 0, 1.3);
     if (this.rate > 0 && this.gauge >= S.curious) this.learn(h, c);
@@ -80,10 +82,13 @@ export class Guard {
 
   // ---------------- not after anybody ----------------
   live(dt, c) {
+    const cross = this.angry > 0, most = cross ? ANGER.look : P.suspect;
+    if (cross && this.grudge) { this.learn(this.grudge, c, 0.2); this.grudge = null; this.time = 0; }
     if (this.state === 'suspect') {
-      if (this.rate > 0) this.time = Math.min(this.time, P.suspect - 1);
-      if (!this.know || this.time > P.suspect) { this.state = 'back'; this.path = []; this.know = null; return [null, 0]; }
+      if (this.rate > 0) this.time = Math.min(this.time, most - 1);
+      if (!this.know || this.time > most) { this.state = 'back'; this.path = []; this.know = null; return [null, 0]; }
       this.watch(this.know);
+      if (cross) return [flat(this.at, this.know) > 1.1 ? this.know : this.seat?.out ?? null, P.chase[1]]; // also up from the desk
       if (this.time > 1 && !this.seat && flat(this.at, this.know) > 1.5) return [this.know, P.walk * 0.8];
       return [null, 0];
     }
@@ -124,7 +129,7 @@ export class Guard {
       }
       // A little apart from each other instead of all in one place
       const turn = this.rank * 2.4, goal = { x: k.x + Math.sin(turn) * 0.35 * Math.min(1, this.rank), z: k.z + Math.cos(turn) * 0.35 * Math.min(1, this.rank) };
-      return [d > 0.6 || this.rate <= 0 ? goal : null, P.chase[c.stars]];
+      return [d > 0.6 || this.rate <= 0 ? goal : null, P.chase[c.stars] * (this.angry > 0 ? ANGER.pace : 1)];
     }
     // Out of sight: first to where it was, then from place to place within the area
     this.state = 'search';

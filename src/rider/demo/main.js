@@ -25,8 +25,8 @@ const mover = createMover(desk.solids);
 const START = [-5, 0, 0.5];
 mover.reset(...START);
 const view = { yaw: 0.35, pitch: 0.16, at: mover.at.clone().add(new THREE.Vector3(0, 0.55, 0)), far: 3.4, idle: 0 };
-const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 1, 8).translate(0, 0.5, 0).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x2f6df0, roughness: 0.45 }));
-cable.visible = false; cable.castShadow = true; scene.add(cable);
+const cables = [1, -1].map((side) => { const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 1, 8).translate(0, 0.5, 0).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x8b9299, metalness: 0.6, roughness: 0.4 }));
+cable.visible = false; cable.castShadow = true; scene.add(cable); return { side, cable }; });
 
 // Until someone takes over: [seconds, name, side the camera stands on, controls]; x is to the right and y into the room
 const SHOW = [
@@ -59,8 +59,7 @@ function frame(now) {
   rider.object.position.copy(mover.shown); rider.object.quaternion.copy(mover.facing);
   rider.update(dt, state);
 
-  cable.visible = state.on === 'line';
-  if (cable.visible) { const a = rider.hand(new THREE.Vector3()); cable.position.copy(a); cable.lookAt(state.line); cable.scale.z = a.distanceTo(state.line); }
+  for (const { side, cable } of cables) if ((cable.visible = state.on === 'line')) { const a = rider.waist(side, undefined, state.line); cable.position.copy(a); cable.lookAt(state.line); cable.scale.z = a.distanceTo(state.line); }
   const pace = state.speed < 0.15 ? 0 : state.speed < 2.6 ? 1 : 2;
   label.textContent = show >= 0 ? `自動展示：${SHOW[show][1]}。碰一下換你操作` : state.eat ? NAMES.eat : state.kick ? NAMES.kick : state.fly ? NAMES.fly : Array.isArray(NAMES[state.on]) ? NAMES[state.on][pace] : NAMES[state.on];
 

@@ -1,7 +1,7 @@
 import { Quaternion, Vector3 } from 'three';
 import { CEILING, ROOM } from '../../office/layout.js';
 import { MAX_CONTACTS } from './world.js';
-import { GRAVITY, Line, beat, findAnchor, tire } from './aerial.js';
+import { GRAVITY, Line, ahead, astray, beat, findAnchor, tire } from './aerial.js';
 import { MOST } from './bodies.js';
 import { PLAY } from './place.js';
 import { place as somewhere } from './skin.js';
@@ -52,6 +52,8 @@ const PERCH = 0.08; // before it makes itself thin, and before it stands on what
 const SLIP = 0.12; // s in which a new line gets it off the surface it stood on
 const UNFOLD = 0.16; // s after a hop before the wings open, so that a tap is just a hop
 const UPSWING = 0.12; // s in which it weighs half as much after letting go of the line in the forward upswing
+const THERE = 0.012; // m from the end of a line, at which it gets hold of the person
+const FLICK = { miss: 0.1, tug: 0.28 }; // s that a line is out which finds nothing, or has hold of something light
 const HANG = 0.87; // rad: how far it leans towards the line
 const AIR_TURN = 0.1; // s in which the posture changes in the air
 const SKY = [[0, 1, 0], [0.5, 0.87, 0], [-0.5, 0.87, 0], [0, 0.87, 0.5], [0, 0.87, -0.5]]; // where it looks for cover,
@@ -125,6 +127,10 @@ export class Crawler {
     this.line = null;
     this.target = null; // where a line would stick, after seek()
     this.aimed = {};
+    this.sight = null; // { from, way }: where one aims, see camera.js
+    this.coarse = false; // with a finger
+    this.lures = this.tug = null; // (object) => whether the line pulls it here, instead of the roach there; (target) => pulls it, returns the Vector3 that it is at
+    this.flick = null; // a line that does not hold: { points, left }, s until it is reeled in again
     this.missed = false; // the button was pressed in this step, but there was nothing to shoot at
     this.pulling = false; // the button is held
     this.wings = 1;
@@ -158,7 +164,7 @@ export class Crawler {
     this.centre.copy(position).addScaledVector(this.hold, this.radius + SKIN);
     this.velocity.set(0, 0, 0);
     this.slack.set(0, 0, 0);
-    this.line = this.host = null;
+    this.line = this.host = this.flick = null;
     this.drift.set(0, 0, 0);
     this.shun = 0;
     this.flying = this.sunk = this.perched = this.walking = this.thin = this.low = false;
@@ -201,6 +207,7 @@ export class Crawler {
     if (kick) this.kick();
     const time = Math.min(dt, 0.1);
     this.shun -= time;
+    if (this.flick && (this.flick.left -= time) <= 0) this.flick = null;
     if (this.thin) this.thin = !this.roomy();
     for (let left = time; left > 1e-6;) {
       const h = Math.min(left, 1 / 120);
@@ -779,12 +786,14 @@ export class Crawler {
 
   // Looks for the best place for a line, into `target`
   seek(tilt) {
-    this.target = findAnchor(this.world, this.centre, this.look, tilt, this.aimed) ? this.aimed : null;
+    this.target = findAnchor(this, this.sight ?? ahead(this.centre, this.look, tilt), this.aimed) ? this.aimed : null;
     return this.target;
   }
 
   shoot(tilt) {
-    if (!this.seek(tilt)) return false;
+    if (!this.seek(tilt)) { this.flick = { points: [astray(this, this.sight ?? ahead(this.centre, this.look, tilt))], left: FLICK.miss }; return false; }
+    const thing = this.target.object && this.lures?.(this.target.object) ? this.tug(this.target) : null;
+    if (thing) { this.flick = { points: [thing], left: FLICK.tug }; return true; }
     if (this.grounded) this.leave(a.copy(this.way).multiplyScalar(this.pace).addScaledVector(this.hold, PUSH_OFF));
     this.line = new Line(this.world, this.target, this.centre, this.velocity, this.look);
     this.kicking = -1;
@@ -848,6 +857,8 @@ export class Crawler {
     }
     if (line) {
       if (!line.follow(h, centre, velocity, !free)) this.letGo();
+      // There: what one sees of a person may reach further than what is solid of them
+      else if (line.person && line.age > SLIP && centre.distanceTo(line.points[0]) < this.radius + THERE && this.board(line.person)) return;
     } else if (!this.flying && this.kicking < 0) velocity.y -= gravity * h / 2;
     this.poise(h);
   }
@@ -870,7 +881,7 @@ export class Crawler {
             this.land(n);
             return false;
           }
-          if (i >= this.fenced && !(line && (closing < GRAZE || line.age < SLIP)) && this.clutches(n, closing * speed, this.bodies.met[i - this.fenced])) return false;
+          if (i >= this.fenced && !(line && ((closing < GRAZE && line.person !== this.bodies.met[i - this.fenced]) || line.age < SLIP)) && this.clutches(n, closing * speed, this.bodies.met[i - this.fenced])) return false;
           way.copy(velocity).normalize(); // `next` has been used
           if (this.kicking > KICK.aim) {
             this.recoil();
@@ -900,7 +911,7 @@ export class Crawler {
   // A person, in the same way; not when it is there to kick them
   clutches(n, impact, person) {
     if (!person || this.shun > 0 || this.kicking >= 0 || this.delay > 0 || n.y < HOLDS) return false;
-    return (n.y > WALL || impact > GRAB || this.steer.dot(level(n, a)) < -0.3) && this.board(person);
+    return (n.y > WALL || impact > GRAB || this.line?.person === person || this.steer.dot(level(n, a)) < -0.3) && this.board(person);
   }
 
   // Upright in the air, or leaning towards the line

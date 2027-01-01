@@ -1,25 +1,30 @@
 import { Vector3 } from 'three';
 import { CEILING, ROOM } from '../../office/layout.js';
 import { PLAY } from './place.js';
+import { place as somewhere } from './skin.js';
 
 // What moves the roach through the air besides falling: a network cable that works as winch and pendulum, and its wings.
 // The crawler owns position, velocity and collisions; everything here only changes the velocity it is about to move with.
 export const GRAVITY = 9.81;
 export const TOP_SPEED = 4.5; // m/s on the line
 
-// Where a line can stick
-const RANGE = 4.5;
-const LIFT = 0.785; // rad above the horizontal at which it shoots
-const SPAN = 2.5; // m: under the ceiling it shoots flatter, for a line of this length; otherwise every swing ends higher than the last
-const LEVEL = 0.36; // view pitch for which that holds; every radian the view looks up or down moves the shot by one
-const LIFTS = [0.1, 1.35];
-const FAN_UP = [0, 0.24, -0.24];
-const FAN_SIDE = [0, 0.26, -0.26, 0.52, -0.52];
-const HIGHER = 0.2; // m
-const STICKY = [0.25, 0.2]; // m from the last target, and what that is worth, so that the aim does not flicker
+// Where a line goes: where one aims, and no further than this. Just beside it will do as well, in rings round the middle:
+// rad and how many, wider for a finger, and while there is no time to aim
+export const RANGE = 5.5; // m
+const NEAREST = 0.15;
+const RINGS = { mouse: [[0, 1], [0.05, 6], [0.1, 8]], touch: [[0, 1], [0.08, 6], [0.16, 8], [0.24, 8]] };
+const IN_AIR = 1.5;
+const ASTRAY = 10; // what a radian beside the middle costs,
+const LURE = { person: 0.8, thing: 0.6 }; // what these are worth,
+const STICKY = [0.25, 0.3]; // and what is at most so many m from the last target, so that the aim does not flicker
+const LIFT = 1.145, LIFTS = [0.1, 1.35]; // rad above the horizontal without a camera, less by how far the view looks down
 
 // Winch
-const PULL = 2.5; // m/s
+const PULL = 2.5; // m/s,
+const DART = [0.45, 0.3]; // and this much more at first, for so many s,
+const PULL_TO = 3.6; // and to a person, who may be walking away
+const BELOW = 0.35; // m: to what is not higher than that it goes straight, there is nothing to swing on
+const ROUND = 0.5; // steered this much aside, it swings round a person instead
 const STRAIGHT = 0.75; // share of the gravity that is taken off at full pull
 const ASIDE = 5; // 1/s: how fast it stops drifting aside on the straight way to a wall
 const CREEP = 0.15; // m/s that it always winds in
@@ -50,44 +55,85 @@ const REST_SWINGING = 7;
 const TIRED = 0.12; // below this strength the climb turns into a glide
 
 const UP = new Vector3(0, 1, 0);
-const beam = new Vector3(), aside = new Vector3(), radial = new Vector3(), want = new Vector3(), free = new Vector3(), cut = new Vector3(), edge = new Vector3(), out = new Vector3(), n1 = new Vector3(), n2 = new Vector3();
-const hit = {};
+const beam = new Vector3(), aside = new Vector3(), radial = new Vector3(), want = new Vector3(), free = new Vector3(), cut = new Vector3(), edge = new Vector3(), out = new Vector3(), above = new Vector3(), eye = new Vector3(), n1 = new Vector3(), n2 = new Vector3();
+const hit = {}, found = {};
 const clamp = (v, low, high) => Math.min(Math.max(v, low), high);
 const ease = (h, time) => 1 - Math.exp(-h / time);
 
 const inside = ({ x, z }) => x > PLAY.x[0] && x < ROOM.far + 0.1 && z < ROOM.door + 0.05 && z > (x < -0.3 ? ROOM.annexWindow : ROOM.window) - 0.15;
 
+// The same for who has no camera: `look` is horizontal
+export function ahead(from, look, tilt) {
+  const lift = clamp(LIFT - tilt, ...LIFTS);
+  return { from, way: eye.copy(look).multiplyScalar(Math.cos(lift)).addScaledVector(UP, Math.sin(lift)) };
+}
+
 // Where a line shot now would stick, into `target` (which holds the last one); false when there is nothing.
-// `heading`: horizontal unit vector
-export function findAnchor(world, from, heading, tilt, target) {
-  aside.crossVectors(heading, UP);
-  const lift = clamp(Math.min(LIFT, Math.asin(clamp((CEILING - from.y) / SPAN, 0, 1))) + LEVEL - tilt, ...LIFTS);
+// sight: { from, way }, from the camera to what one aims at; the line itself starts at the roach, which may have something else before it
+export function findAnchor({ world, bodies, centre, position, hold, grounded, host, coarse, lures }, { from, way }, target) {
+  aside.crossVectors(way, UP);
+  if (aside.lengthSq() < 1e-6) aside.set(1, 0, 0);
+  above.crossVectors(aside.normalize(), way);
+  const start = Math.max(0, free.subVectors(centre, from).dot(way)); // not what is between the camera and the roach
   let best = -Infinity;
-  for (const turn of FAN_SIDE) for (let i = 0; i < 3; i++) {
-    const raise = lift + FAN_UP[i];
-    beam.copy(heading).multiplyScalar(Math.cos(turn)).addScaledVector(aside, Math.sin(turn)).multiplyScalar(Math.cos(raise)).addScaledVector(UP, Math.sin(raise));
-    if (!world.raycast(from.x, from.y, from.z, beam.x, beam.y, beam.z, RANGE, hit) || hit.t < 0.15 || !inside(hit)) continue;
-    const rise = hit.y - from.y;
-    if (rise < 0) continue;
-    let score = -Math.abs(turn) - i * 0.1 - Math.max(0, 0.4 - hit.t) * 5 - Math.max(0, hit.t - 3) * 0.5 - Math.max(0, HIGHER - rise) * 8;
-    if (Math.hypot(hit.x - target.x, hit.y - target.y, hit.z - target.z) < STICKY[0]) score += STICKY[1];
-    if (score <= best) continue;
-    best = score;
-    n1.set(hit.x, hit.y, hit.z);
-    n2.set(hit.nx, hit.ny, hit.nz);
+  for (const [ring, count] of coarse ? RINGS.touch : RINGS.mouse) {
+    const off = ring * (grounded ? 1 : IN_AIR);
+    if (best >= LURE.person + STICKY[1] - ASTRAY * off) break;
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2 + Math.PI / 2;
+      beam.copy(way).addScaledVector(aside, Math.tan(off) * Math.cos(a)).addScaledVector(above, Math.tan(off) * Math.sin(a)).normalize();
+      cut.copy(from).addScaledVector(beam, start);
+      let t = world.raycast(cut.x, cut.y, cut.z, beam.x, beam.y, beam.z, RANGE, hit) ? hit.t : Infinity;
+      t = Math.min(t, bodies?.reach(cut, beam, Math.min(t, RANGE), host).t ?? Infinity);
+      if (t === Infinity) continue;
+      beam.subVectors(cut.addScaledVector(beam, t), centre);
+      const length = Math.min(beam.length() + 0.03, RANGE);
+      beam.normalize();
+      const solid = world.raycast(centre.x, centre.y, centre.z, beam.x, beam.y, beam.z, length, hit), by = bodies?.reach(centre, beam, solid ? hit.t : length, host), person = by?.person ?? null;
+      if (!person && (!solid || !inside(hit))) continue;
+      t = person ? by.t : hit.t;
+      if (t < NEAREST) continue;
+      edge.copy(centre).addScaledVector(beam, t);
+      // Not along the ground it stands on
+      if (!person && grounded && hit.nx * hold.x + hit.ny * hold.y + hit.nz * hold.z > 0.7 && Math.abs(out.subVectors(edge, position).dot(hold)) < 0.02) continue;
+      const object = person ? null : hit.object;
+      let score = (person ? LURE.person : object && lures?.(object) ? LURE.thing : 0) - ASTRAY * off;
+      if (Math.hypot(edge.x - target.x, edge.y - target.y, edge.z - target.z) < STICKY[0]) score += STICKY[1];
+      if (score <= best) continue;
+      best = score;
+      n1.copy(edge); n2.set(hit.nx, hit.ny, hit.nz);
+      found.person = person; found.object = object;
+    }
   }
   if (best === -Infinity) return false;
+  target.person = target.object = target.seat = null;
+  if (found.person) {
+    const seat = somewhere();
+    if (!found.person.surface.settle(n1, null, seat)) return false;
+    target.person = found.person; target.seat = seat; n1.copy(seat.spot); n2.copy(seat.normal);
+  } else target.object = found.object;
   target.x = n1.x; target.y = n1.y; target.z = n1.z;
   target.nx = n2.x; target.ny = n2.y; target.nz = n2.z;
   return true;
 }
 
+// Where a line ends that finds nothing
+export function astray({ world, centre }, { from, way }) {
+  beam.copy(from).addScaledVector(way, RANGE).sub(centre).normalize();
+  const t = world.raycast(centre.x, centre.y, centre.z, beam.x, beam.y, beam.z, RANGE, hit) ? hit.t : RANGE;
+  return new Vector3().copy(centre).addScaledVector(beam, t);
+}
+
 export class Line {
-  constructor(world, { x, y, z, nx, nz }, centre, velocity, heading) {
+  // target: see findAnchor()
+  constructor(world, { x, y, z, nx, nz, person = null, seat = null, object = null }, centre, velocity, heading) {
     this.world = world;
+    this.person = person; this.seat = seat; this.object = object; // what it sticks to, if that can move
+    this.winch = person ? PULL_TO : PULL;
     this.points = [new Vector3(x, y, z)]; // the anchor, then the bends
     this.sides = [null]; // for every bend the direction away from the edge
-    this.zip = heading.x * nx + heading.z * nz < -0.5; // straight to a wall ahead instead of swinging into it
+    this.direct = heading.x * nx + heading.z * nz < -0.5 || y - centre.y < BELOW; // straight to a wall ahead instead of swinging into it
+    this.zip = this.direct || !!person;
     this.gravity = GRAVITY; // less while it is pulled in quickly, for a straight way up
     this.age = 0;
     this.length = centre.distanceTo(this.points[0]);
@@ -105,6 +151,13 @@ export class Line {
   pull(h, centre, velocity, steer) {
     const p = this.pivot, wish = steer.length();
     this.age += h;
+    if (this.person) {
+      // It goes where they go
+      this.points[0].copy(this.person.surface.place(this.seat).spot);
+      const round = wish > 0 && Math.abs((centre.x - p.x) * steer.z - (centre.z - p.z) * steer.x) > ROUND * Math.hypot(centre.x - p.x, centre.z - p.z);
+      if (round && this.zip) this.reach = centre.distanceTo(p);
+      this.zip = !round;
+    }
     if (wish > 0) {
       const speed = Math.hypot(velocity.x, velocity.z), along = (velocity.x * steer.x + velocity.z * steer.z) / wish;
       const due = (velocity.lengthSq() + 2 * GRAVITY * (centre.y - p.y + this.end)) / TOP_SPEED ** 2; // kinetic energy at the lowest point, 1 = top speed
@@ -118,7 +171,7 @@ export class Line {
       }
     } else velocity.multiplyScalar(1 - FADE * h);
     this.energy = velocity.lengthSq() + 2 * GRAVITY * centre.y;
-    this.gravity = GRAVITY * (1 - STRAIGHT * clamp(-this.rate / PULL, 0, 1));
+    this.gravity = GRAVITY * (1 - STRAIGHT * clamp(-this.rate / this.winch, 0, 1));
     velocity.y -= this.gravity * h / 2;
 
     const d = radial.subVectors(centre, p).length();
@@ -126,8 +179,8 @@ export class Line {
     if (radial.x * velocity.x + radial.z * velocity.z > 0) this.reach = Math.min(this.reach, d);
     this.reach = Math.max(this.reach - CREEP * h, 0);
     this.end = this.zip ? 0 : Math.min(this.reach, this.clearance(centre, velocity));
-    const spare = this.end - d;
-    const rate = spare < 0 ? -Math.min(PULL, CREEP - spare * 6) : Math.min(spare * GIVE, GIVE_MOST);
+    const spare = this.end - d, most = this.winch * (1 + DART[0] * Math.max(0, 1 - this.age / DART[1]));
+    const rate = spare < 0 ? -Math.min(most, CREEP - spare * 6) : Math.min(spare * GIVE, GIVE_MOST);
     this.rate += (rate - this.rate) * ease(h, SMOOTH);
 
     this.before.copy(centre);

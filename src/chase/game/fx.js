@@ -99,10 +99,10 @@ export function createFx(scene, world, things, den) {
   }
 
   // ---------------- marks above heads ----------------
-  const MARK = { '?': word('?', '#ffc043', 210), '!': word('!', '#ff4b3a', 210) }, marks = new Map();
+  const MARK = { '?': word('?', '#ffc043', 210), '!': word('!', '#ff4b3a', 210), '怒': word('怒', '#ff4b3a', 170) }, marks = new Map();
   function mark(person, g, camera) {
     if (!marks.has(g.id)) marks.set(g.id, { s: sprite(MARK['?'], 1, false), was: '', pop: 1, age: 0 });
-    const o = marks.get(g.id), { s } = o, k = g.mark; o.age = 0; s.visible = !!k;
+    const o = marks.get(g.id), { s } = o, k = g.sign; o.age = 0; s.visible = !!k;
     if (k && k !== o.was) { s.material.map = MARK[k]; o.pop = 1.6; } o.was = k; if (!k) return;
     person.top(s.position); s.scale.setScalar(clamp(s.position.distanceTo(camera.position) * 0.13, 0.05, 0.5) * o.pop); s.material.opacity = k === '?' ? 0.45 + 0.55 * clamp(g.gauge, 0, 1) : 1;
   }
@@ -110,9 +110,10 @@ export function createFx(scene, world, things, den) {
   // ---------------- where a cable would stick ----------------
   // Lies half on the surface and half towards the camera, so that it shows the slant and is never just a line. The offset
   // brings all of it in front of the surface, but not in front of the roach
-  const RING = 26, reticle = new THREE.Mesh(flat, new THREE.MeshBasicMaterial({ map: draw(64, 64, drawReticle), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetUnits: -3e4 })), spot = V(), slant = V(); let goal = null, swell = 1; // px
+  // Blue where it pulls the roach there, red on people, yellow on what it pulls down
+  const RING = 26, RINGS = Object.fromEntries([['wall', '#1f62ee'], ['person', '#f0432f'], ['thing', '#ffb020']].map(([k, c]) => [k, draw(64, 64, (g) => drawReticle(g, c))])), reticle = new THREE.Mesh(flat, new THREE.MeshBasicMaterial({ map: RINGS.wall, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetUnits: -3e4 })), spot = V(), slant = V(); let goal = null, swell = 1; // px
   reticle.visible = false; reticle.renderOrder = 6; scene.add(reticle);
-  const aim = (target) => { goal = target; };
+  const aim = (target, kind = 'wall') => { goal = target; reticle.material.map = RINGS[kind]; };
   function follow(dt, camera) {
     if (!goal) { reticle.visible = false; return; }
     const k = reticle.visible ? 1 - Math.exp(-16 * dt) : 1; if (!reticle.visible) swell = 1.7;
@@ -191,8 +192,9 @@ export function createFx(scene, world, things, den) {
     });
   }
 
-  const cable = new Cable(things.plug); scene.add(cable.group);
-  const line = (dt, to, palm) => cable.update(dt, to, palm);
+  // One from each side of the belt, to nearly the same place
+  const cables = [-1, 1].map((side) => { const cable = new Cable(side < 0 ? things.plug.clone() : things.plug); scene.add(cable.group); return { side, cable, from: V() }; });
+  const line = (dt, to, rider, eye, apart = 0.008) => { for (const { side, cable, from } of cables) cable.update(dt, to, rider.waist(side, from, to?.points.at(-1)), -side * apart, eye); };
 
   // Last of all in a frame
   function step(dt, time, camera) {
@@ -225,10 +227,10 @@ function createPools(count) {
   return { mesh, clear, set(i, x, y, z, yaw, width, length, k) { mesh.setMatrixAt(i, k > 0 ? m.compose(P.set(x, y, z), q.setFromAxisAngle(UP, yaw), S.set(width, 1, length)) : AWAY); strength.setX(i, k); mesh.instanceMatrix.needsUpdate = strength.needsUpdate = true; } };
 }
 
-// Blue like the cable, with a thin light rim for dark surfaces
-function drawReticle(g) {
-  const arc = (r, w, c) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.arc(32, 32, r, 0, 7); g.stroke(); }, dot = (r, c) => { g.fillStyle = c; g.beginPath(); g.arc(32, 32, r, 0, 7); g.fill(); }, RIM = 'rgba(255,255,255,0.75)', BLUE = '#1f62ee';
-  arc(25, 11.5, RIM); arc(25, 7, BLUE); dot(7.5, RIM); dot(5, BLUE);
+// With a thin light rim for dark surfaces
+function drawReticle(g, hue) {
+  const arc = (r, w, c) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.arc(32, 32, r, 0, 7); g.stroke(); }, dot = (r, c) => { g.fillStyle = c; g.beginPath(); g.arc(32, 32, r, 0, 7); g.fill(); }, RIM = 'rgba(255,255,255,0.75)';
+  arc(25, 11.5, RIM); arc(25, 7, hue); dot(7.5, RIM); dot(5, hue);
 }
 
 function drawNotice(g, w, h) { // the roach itself, wanted

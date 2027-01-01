@@ -1,4 +1,5 @@
 import { HERO, SIGHT } from '../rules.js';
+import { money } from './damage.js';
 import { NEST } from './place.js';
 
 // What is drawn over the picture: stars, map, arrows, messages, panels
@@ -6,7 +7,7 @@ const $ = (s) => document.querySelector(s);
 const RED = '#ff4b3a', AMBER = '#ffc043', GREEN = '#4de08a', CREAM = '#fff3df';
 
 export function createHud(nav) {
-  const el = { hud: $('#hud'), marks: $('#marks'), stars: [...$('#stars').children], box: $('#stars'), state: $('#state'), cool: $('#cool'), points: $('#points'), food: $('#food'), health: $('#health'), armour: $('#armour'), keys: $('#keys'), toast: $('#toast'), pads: $('#pads'), stick: $('#stick'), tap: $('#tap'), sun: $('#sun'), flash: $('#flash'), from: $('#tap span'), panel: $('#panel'), tools: $('#tools'), pause: $('#pause'), mute: $('#mute') };
+  const el = { hud: $('#hud'), marks: $('#marks'), stars: [...$('#stars').children], box: $('#stars'), state: $('#state'), cool: $('#cool'), points: $('#points'), food: $('#food'), loss: $('#loss'), sum: $('#loss b'), health: $('#health'), armour: $('#armour'), keys: $('#keys'), toast: $('#toast'), pads: $('#pads'), stick: $('#stick'), tap: $('#tap'), sun: $('#sun'), flash: $('#flash'), sight: $('#sight'), from: $('#tap span'), panel: $('#panel'), tools: $('#tools'), pause: $('#pause'), mute: $('#mute') };
   const map = $('#map').getContext('2d'), SIZE = 232, VIEW = 4.6, scale = SIZE / 2 / VIEW;
   const text = (node, t) => { if (node.textContent !== t) node.textContent = t; };
   const bar = (node, name, share) => { const v = share.toFixed(3); if (node.was === v) return; node.was = v; node.style.setProperty('--left', v); set(node, 'none', share <= 0); node.setAttribute('aria-label', `${name} ${Math.ceil(share * 100)}%`); };
@@ -94,7 +95,7 @@ export function createHud(nav) {
   }
 
   // ---------------- the rest ----------------
-  let quiet = 0, hints = 0, opened = 0, focus = 0; const CALM = 400; // ms in which a new panel does not react: that tap was meant for the game
+  let bill = 0, quiet = 0, hints = 0, opened = 0, focus = 0; const CALM = 400; // ms in which a new panel does not react: that tap was meant for the game
   el.panel.addEventListener('click', (e) => { if (performance.now() - opened < CALM) { e.preventDefault(); e.stopPropagation(); } }, true);
   for (const b of [el.pause, el.mute]) b.addEventListener('mousedown', (e) => e.preventDefault()); // or the space bar would press them again
   const keys = (t) => { text(el.keys, t); hints = 20; due = 0; };
@@ -102,7 +103,8 @@ export function createHud(nav) {
     chart, arrows, keys, pauseButton: el.pause, muteButton: el.mute,
     resize() { due = 0; for (const o of marks) o.text = ''; },
     show(on) { el.hud.hidden = el.sun.hidden = el.pads.hidden = el.stick.hidden = el.tools.hidden = el.marks.hidden = !on; due = 0; if (!on) { el.tap.hidden = true; set(el.toast, 'on', false); } },
-    status(dt, { chase, guards, points, eaten, need, dashing, home }) {
+    status(dt, { chase, guards, points, loss, eaten, need, dashing, home }) {
+      bill = loss - bill > 5 ? bill + (loss - bill) * (1 - Math.exp(-6 * dt)) : loss; el.loss.hidden = !loss; text(el.sum, money(bill === loss ? loss : Math.round(bill / 10) * 10)); // it runs up
       const w = chase.wanted, n = w.stars, odd = guards.some((g) => g.mark === '?');
       el.stars.forEach((s, i) => { set(s, 'on', i < n); s.hidden = i >= w.top; }); set(el.box, 'lost', w.state === 'lost'); el.box.setAttribute('aria-label', `通緝 ${n} 顆星`);
       const blind = chase.blind, on = chase.ride && guards[chase.ride.by], swat = on?.swat && !on.swat.done ? on.swat : null, near = chase.glue ? '被黏住了！' : swat ? (swat.kind === 'shake' ? '他在甩腳，往上爬！' : '他要拍了，快換位置！') : chase.inside ? '毒霧！快離開' : blind > 0 ? `全員閃瞎 ${Math.ceil(blind)} 秒` : chase.dead ? '裝死中' : on && w.state !== 'hunted' ? (on.panic > 0 ? '他嚇壞了，抓緊！' : on.itch > 0.6 ? '他開始癢了…' : '搭便車中') : w.state === 'hunted' ? '被盯上了，甩掉視線！' : w.state === 'lost' ? (chase.hero?.hidden ? '躲得好，別出去' : '他們在找你，躲起來') : odd ? '有人起疑了' : home ? '回巢穴' : '沒人注意';
@@ -117,6 +119,8 @@ export function createHud(nav) {
     say(t, kind = '', secs = 1.8) { el.toast.textContent = t; el.toast.className = `on ${kind}`; el.toast.style.animation = 'none'; void el.toast.offsetWidth; el.toast.style.animation = ''; quiet = secs; due = 0; },
     // Around the great light: dark at the rim while it gathers, then white. Both 0..1
     glare(dark, white) { const v = `${dark.toFixed(2)} ${white.toFixed(2)}`; if (el.flash.was === v) return; el.flash.was = v; el.flash.style.setProperty('--dark', dark.toFixed(2)); el.flash.style.setProperty('--white', white.toFixed(2)); },
+    // Where the line goes: y 0..1 down the picture, null when there is nothing to aim at; on: it would hold
+    sight(y, on) { el.sight.hidden = y === null; if (y === null) return; const v = `${(100 * y).toFixed(1)}%`; if (el.sight.was !== v) el.sight.style.top = el.sight.was = v; set(el.sight, 'on', on); },
     flash() { document.body.classList.remove('hurt'); void document.body.offsetWidth; document.body.classList.add('hurt'); },
     setMuted(on) { el.mute.setAttribute('aria-pressed', String(!on)); },
     // html: one .card; its main button (.go) has the focus as soon as the panel reacts, a second one may be .more
