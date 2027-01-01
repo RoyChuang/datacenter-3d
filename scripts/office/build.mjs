@@ -4,17 +4,11 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { findBlender } from './blender.mjs';
 
 const here = import.meta.dirname;
 const work = path.join(os.tmpdir(), 'office-bake');
 const assets = path.resolve(here, '../../src/office/assets');
-
-function findBlender() {
-  if (process.env.BLENDER) return process.env.BLENDER;
-  const folder = 'C:/Program Files/Blender Foundation';
-  const installed = fs.existsSync(folder) ? fs.readdirSync(folder).sort().reverse().map((d) => path.join(folder, d, 'blender.exe')) : [];
-  return [...installed, '/Applications/Blender.app/Contents/MacOS/Blender'].find((f) => fs.existsSync(f)) ?? 'blender';
-}
 
 function run(command, args) {
   const { status, error } = spawnSync(command, args, { stdio: 'inherit' });

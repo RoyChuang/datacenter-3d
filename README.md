@@ -28,6 +28,15 @@ npm run build      # 正式打包（驗證失敗會中止）
 
 改了 `layout.js` 或 `scripts/office/` 之後，執行 `npm run office` 重新產生。需要 Blender 5.3 以上；沒裝在預設位置時，用環境變數 `BLENDER` 指定執行檔。只看頁面或打包不需要 Blender。
 
+## 小強通緝中（`chase.html`）
+
+用辦公室場景做的遊戲：操作一隻穿裝甲的小強偷吃零食，別被同事看見。被發現就會被通緝，星星越多，來抓的人越多；甩掉視線、躲進桌底，星星才會消失。吃夠了回到柱子下的洞就過關。
+
+- 電腦：WASD 走、Shift 衝刺、滑鼠轉視角、左鍵（或 F）射網路線、空白鍵跳（按住會飛）、右鍵（或 K）踢、C 裝死、Esc 暫停
+- 手機：左邊拖曳走路、右邊拖曳轉視角，加上「線」「跳」「踢」「裝死」四顆按鈕
+
+規則和程式說明在 [src/chase/README.md](src/chase/README.md)，主角在 [src/rider/README.md](src/rider/README.md)（`rider.html` 可以單獨試玩主角）。
+
 ## 結構
 
 ```

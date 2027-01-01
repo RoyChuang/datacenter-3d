@@ -7,16 +7,18 @@ import modelsUrl from '../../office/assets/light_models.webp?url';
 import outsideUrl from '../../office/assets/outside.webp?url';
 import officeUrl from '../assets/office.bin?url';
 import { load } from './pack.js';
+import { unpackOffice } from './world.js';
 
 // The light version of the office: all light is baked, so everything is drawn without lamps, and all furniture that
-// stands in one slice of the room is one mesh
+// stands in one slice of the room is one mesh. `parts` is the same once more for buildWorld(): one crawls on exactly what
+// one sees
 const EXPOSURE = 1.4, SLICE = 4.6, LO = -10.8;
 const SPECIAL = /^(m_pic|m_snack|m_pouch|m_weave|m_film)$/;
 
 export async function loadOffice(progress) {
   const textures = new THREE.TextureLoader(), light = async (url, channel = 1) => { const t = await textures.loadAsync(url); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.channel = channel; t.anisotropy = 4; return t; };
   const [{ meta, arrays }, arch, props, models, outside] = await Promise.all([load(officeUrl, progress), light(archUrl), light(propsUrl), light(modelsUrl), light(outsideUrl), loadScreens(textures)]);
-  const maps = { arch, props, outside }, intensity = placements.lightScale * Math.PI * EXPOSURE, office = new THREE.Group(), cache = new Map(), heaps = new Map();
+  const maps = { arch, props, outside }, intensity = placements.lightScale * Math.PI * EXPOSURE, office = new THREE.Group(), parts = unpackOffice({ meta, arrays }), cache = new Map(), heaps = new Map();
 
   // The look of a material of the office page, without its reflections: those need more than a phone has to spare
   const plain = (name, layer, color) => {
@@ -33,13 +35,11 @@ export async function loadOffice(progress) {
   meta.meshes.forEach((m, id) => {
     const p = arrays[`${id}p`], n = p.length / 3, k = m.scale / 65535, color = arrays[`${id}c`], l = arrays[`${id}l`], u = arrays[`${id}u`], index = arrays[`${id}i`];
     if (!m.places) {
-      const g = new THREE.BufferGeometry(), at = new Float32Array(p.length); for (let i = 0; i < p.length; i++) at[i] = m.lo[i % 3] + p[i] * k;
-      g.setAttribute('position', new THREE.BufferAttribute(at, 3));
+      const g = parts[id].geometry;
       if (u) g.setAttribute('uv', new THREE.BufferAttribute(u, 2));
-      if (l) g.setAttribute('uv1', new THREE.BufferAttribute(l, 2, true));
       if (color) g.setAttribute('color', new THREE.BufferAttribute(Float32Array.from(color, (v) => (v / 255) ** 2), 3));
-      g.setIndex(new THREE.BufferAttribute(index, 1)); g.computeBoundingSphere();
-      office.add(new THREE.Mesh(g, plain(m.material, m.layer === 'outside' || m.layer === 'outsideLeaves' ? m.layer : m.layer, m.color)));
+      g.computeBoundingSphere();
+      office.add(new THREE.Mesh(g, plain(m.material, m.layer, m.color)));
       return;
     }
     const own = SPECIAL.test(m.material), tinted = /^m_(tint|pouch|film)$/.test(m.material);
@@ -62,5 +62,5 @@ export async function loadOffice(progress) {
     const mat = plain(h.name, 'models', [1, 1, 1]); mat.vertexColors = true; office.add(new THREE.Mesh(g, mat));
   }
   for (const o of office.children) { o.matrixAutoUpdate = false; if (o.material.transparent) o.renderOrder = 2; }
-  return office;
+  return { office, parts };
 }

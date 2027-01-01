@@ -28,7 +28,7 @@ export default defineConfig({
   plugins: [sitesPlugin()],
   build: {
     rollupOptions: {
-      input: { main: path.resolve('index.html'), equipment: path.resolve('equipment.html'), office: path.resolve('office.html') },
+      input: { main: path.resolve('index.html'), equipment: path.resolve('equipment.html'), office: path.resolve('office.html'), chase: path.resolve('chase.html'), rider: path.resolve('rider.html') },
     },
   },
 });

@@ -1,0 +1,241 @@
+import * as THREE from 'three';
+import './chase.css';
+import { createPageNav } from '../../ui/page-nav/index.js';
+import { loadRider } from '../../rider/rider.js';
+import { Chase } from '../chase.js';
+import { Guard } from '../guard.js';
+import { Nav } from '../nav.js';
+import navUrl from '../assets/nav.bin?url';
+import { Bodies } from './bodies.js';
+import { ChaseCamera } from './camera.js';
+import { Crawler, PACE } from './crawler.js';
+import { createFx } from './fx.js';
+import { createHud } from './hud.js';
+import { createInput } from './input.js';
+import { loadOffice } from './office.js';
+import { load } from './pack.js';
+import { loadPeople, Person } from './person.js';
+import { crowd, larder, NEST, PLAY } from './place.js';
+import { createSound } from './sound.js';
+import { loadThings } from './things.js';
+import { buildWorld } from './world.js';
+
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), { clamp, smoothstep } = THREE.MathUtils, TAU = Math.PI * 2, BYTES = 3.4e6;
+const panel = document.querySelector('#panel');
+const loading = (t) => { panel.innerHTML = `<div class="card small"><h1>小強通緝中</h1><p>${t}</p></div>`; };
+loading('載入辦公室…');
+createPageNav();
+
+const renderer = new THREE.WebGLRenderer({ antialias: devicePixelRatio < 2, powerPreference: 'high-performance' });
+renderer.toneMapping = THREE.LinearToneMapping; document.querySelector('#scene').append(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xcfd6da);
+scene.add(new THREE.HemisphereLight(0xfff6e8, 0x8a7a68, 2.3)); const sun = new THREE.DirectionalLight(0xfff2dc, 1.5); sun.position.set(0.5, 1, -0.7); scene.add(sun);
+
+let world, nav, rider, people, things;
+try {
+  const [{ office, parts }, map, r, [t, p]] = await Promise.all([loadOffice((n) => loading(`載入辦公室… ${Math.min(99, Math.round((n / BYTES) * 100))}%`)), load(navUrl), loadRider({ renderer, height: 0.053 }), loadThings().then(async (t) => [t, await loadPeople(t.slipper)])]);
+  loading('就快好了…'); await new Promise((done) => setTimeout(done, 30));
+  scene.add(office); world = buildWorld(parts); nav = new Nav(map.meta, map.arrays.open); rider = r; people = p; things = t;
+} catch (e) { loading('載入失敗，請重新整理。'); throw e; }
+scene.add(rider.object); for (const o of rider.body.children) o.castShadow = o.receiveShadow = false;
+
+const input = createInput(renderer.domElement), hud = createHud(nav), fx = createFx(scene, world, things), sound = createSound(), hero = new Crawler(world), eyes = new ChaseCamera(world), { camera } = eyes, bodies = new Bodies();
+hero.bodies = eyes.bodies = bodies;
+addEventListener('pointerdown', () => sound.wake()); addEventListener('keydown', () => sound.wake());
+
+// ---------------- rounds ----------------
+const game = { mode: 'title', day: 1, points: 0, eaten: 0, need: 4, time: 0, told: new Set() };
+let chase, guards = [], actors = [], meals = [], state = {}, aloft = { time: 0, line: null };
+const NEEDS = [0, 4, 5, 6], view = { yaw: 0, hero: 0 }; // compass directions for the map: from the roach to the camera, and of the roach
+
+function setup(day) {
+  for (const a of actors) { scene.remove(a.object); a.dispose(); }
+  game.day = day; game.eaten = game.full = 0; game.need = NEEDS[Math.min(3, day)];
+  guards = crowd(day, nav).map((g) => new Guard(g)); chase = new Chase({ world, nav, guards, day });
+  actors = guards.map((g) => { const a = new Person(people, g, world); scene.add(a.object); return a; });
+  const away = (f) => Math.hypot(f.x - NEST.x, f.z - NEST.z);
+  meals = fx.serve(larder(world, Math.random, 12).sort((a, b) => away(a) - away(b)).slice(0, game.need)); game.need = meals.length;
+  const first = meals.reduce((a, b) => (away(b) < away(a) ? b : a)); // along the aisle, to the side of the nearest food
+  put(NEST.x, NEST.z - 0.3, first.x < NEST.x ? -Math.PI / 2 : Math.PI / 2); rider.armour = 3;
+}
+function put(x, z, yaw) { hero.place(V(x, 0, z), UP, V(Math.sin(yaw), 0, Math.cos(yaw))); eyes.pitch = 0.3; eyes.snap(hero); }
+function start(day) {
+  if (day === 1) { if (game.points > best()) keep(game.points); game.points = 0; }
+  setup(day); game.time = 0; hud.say('', '', 0); resume(); hud.keys(touch ? '' : KEYS);
+  tell('food', `找到 ${game.need} 份食物，吃完回巢`, '', 3);
+}
+function resume() { game.mode = 'play'; hud.panel(''); hud.show(true); sound.pause(false); input.setActive(true); if (!touch) input.lock(); }
+function pause() {
+  if (game.mode !== 'play') return;
+  game.mode = 'pause'; input.setActive(false); sound.pause(true);
+  hud.panel(`<div class="card"><h1>暫停</h1>${GUIDE}<button class="go" type="button">繼續</button><button class="more" type="button">重新開始</button></div>`, (p) => { p.querySelector('.go').onclick = resume; p.querySelector('.more').onclick = () => start(1); });
+}
+const tell = (key, t, kind, secs) => { if (game.told.has(key)) return; game.told.add(key); hud.say(t, kind, secs); };
+
+const UP = V(0, 1, 0), touch = matchMedia('(pointer: coarse)').matches, BEST = 'roach-chase-best';
+const best = () => { try { return Number(localStorage.getItem(BEST)) || 0; } catch { return 0; } }, keep = (n) => { try { localStorage.setItem(BEST, n); } catch { /* private window */ } };
+const CONTROLS = touch
+  ? [['左邊拖曳', '走路；往外拉更遠是衝刺，會有聲音'], ['右邊拖曳', '轉視角'], ['跳', '按住會飛'], ['線', '按住射出網路線，往上盪'], ['踢', '踢飛拖鞋，但星星會增加'], ['裝死', '按住；沒人看著時才有用']]
+  : [['WASD', '走路；加 Shift 衝刺，會有聲音'], ['滑鼠', '轉視角'], ['左鍵或 F', '按住射出網路線，往上盪'], ['空白鍵', '跳，按住會飛'], ['右鍵或 K', '踢飛拖鞋，但星星會增加'], ['C', '按住裝死；沒人看著時才有用']];
+const KEYS = 'WASD 走　Shift 衝刺　左鍵 射線　空白鍵 跳、飛　右鍵 踢　C 裝死　Esc 暫停', GUIDE = `<dl>${CONTROLS.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
+function title() {
+  game.mode = 'title'; hud.show(false); setup(1); put(NEST.x, 2.05, 1.9);
+  hud.panel(`<div class="card intro"><h1>小強通緝中</h1><p>偷吃辦公室的零食，別被看見。被發現就會被通緝，甩掉視線、躲進桌底，星星才會消失。</p>${GUIDE}<button class="go" type="button">開始</button></div>`, (p) => { p.querySelector('.go').onclick = () => start(1); });
+  beside();
+}
+function beside() { // the hero stands above the card, or to the right of it
+  if (game.mode !== 'title') return;
+  const w = innerWidth, h = innerHeight, card = panel.firstElementChild.getBoundingClientRect(), wide = w > h;
+  camera.setViewOffset(w, h, wide ? -card.right / 2 : 0, wide ? 0 : h * 0.24, w, h);
+}
+const WHY = { slap: '被藍白拖打中', throw: '被飛來的拖鞋打中', spray: '被殺蟲劑噴倒', cup: '沒能掙脫杯子' };
+const halt = () => { input.setActive(false); for (const g of guards) g.speed = 0; };
+function finish(by) {
+  game.mode = 'over'; halt(); sound.over(); const old = best(), record = game.points > old; if (record) keep(game.points);
+  setTimeout(() => { hud.show(false); hud.panel(`<div class="card small"><h1>被抓到了</h1><p>第 ${game.day} 天，${WHY[by]}。</p><p class="big">${game.points} 分</p><p>${record ? '新紀錄' : `最高 ${old} 分`}</p><button class="go" type="button">再來一次</button></div>`, (p) => { p.querySelector('.go').onclick = () => start(1); }); }, 1300);
+}
+function home() {
+  game.mode = 'home'; halt(); sound.win(); const extra = 200 * game.day + 100 * chase.armour; game.points += extra; if (game.points > best()) keep(game.points);
+  hud.show(false); const next = ['', '第 2 天起會升到 3 顆星：他們會叫人，還會噴殺蟲劑。', '人更多了，食物也更遠。'][Math.min(2, game.day)];
+  hud.panel(`<div class="card small"><h1>第 ${game.day} 天過關</h1><p class="big">${game.points} 分</p><p>過關加 ${extra} 分。${next}</p><button class="go" type="button">第 ${game.day + 1} 天</button></div>`, (p) => { p.querySelector('.go').onclick = () => start(game.day + 1); });
+}
+
+// ---------------- events of the chase ----------------
+const near = (g) => clamp(1 - Math.hypot(g.at.x - hero.position.x, g.at.z - hero.position.z) / 5, 0, 1);
+const jolt = (k) => { eyes.shake = Math.max(eyes.shake, 0.014 * k); };
+function react(e) {
+  const g = guards[e.by], p = hero.position, big = V(p.x, p.y, p.z);
+  switch (e.type) {
+    case 'curious': sound.curious(); tell('curious', '有人起疑了，離開他的視線', 'odd', 2.4); break;
+    case 'start': sound.start(); hud.say('被發現了！', 'bad'); tell('last', '他們只知道最後看到你的地方', '', 3); break;
+    case 'up': sound.star(); hud.say(e.stars === 3 ? '★★★ 他們叫人來了' : '★★ 他認真了', 'bad'); break;
+    case 'found': sound.start(); hud.say('又被看到了！', 'bad', 1.2); break;
+    case 'lost': sound.lost(); hud.say('甩掉了，躲好別動', 'odd'); break;
+    case 'free': sound.free(); hud.say('通緝解除', 'good'); break;
+    case 'wind': sound.wind(); if (e.kind !== 'cup') tell('wind', '看地上的圈，跑出去就打不到', '', 2.6); else tell('cup', '杯子要蓋下來了，快跑！', 'bad', 1.6); break;
+    case 'impact': {
+      const n = near(g), P = V(e.p.x, e.p.y, e.p.z); (e.kind === 'cup' ? sound.cup : () => sound.slap(0.35 + 0.65 * n))(); jolt(e.hit ? 1 : 0.6 * n);
+      if (!e.hit || e.kind !== 'cup') fx.say(e.hit ? 'hit' : e.kind, P); for (let i = 0; i < 7; i++) { const a = (i / 7) * TAU; fx.puff(P.clone().addScaledVector(V(e.n.x, e.n.y, e.n.z), 0.01), V(Math.sin(a) * 0.25, 0.06, Math.cos(a) * 0.25), 0.5, 0.07, 0xe9dcc8, 0.45); } break;
+    }
+    case 'hurt': sound.hurt(); hud.flash(); rider.armour = e.armour; fx.burst(big, hero.normal, 0xc8472f, 14, 1); jolt(1.4); hud.say(e.armour ? `護甲掉了，剩 ${e.armour} 片` : '護甲全掉了，再中一次就完了', 'bad', 2); break;
+    case 'caught': sound.cup(); hud.say('', '', 0); hero.place(V(chase.cup.p.x, chase.cup.p.y, chase.cup.p.z), chase.cup.n, hero.forward); break;
+    case 'tap': sound.tap(chase.cup?.got ?? 1); jolt(0.35); break;
+    case 'escape': sound.out(); fx.flip(e.p, V(0.5, 1.5, 0.3)); fx.say('kick', big); jolt(1); hud.say('掙脫了！快跑', 'good'); break;
+    case 'kicked': sound.kick(); hero.spent = 0.1; fx.say('kick', big); jolt(1); for (let i = 0; i < 6; i++) fx.puff(big, V(Math.random() - 0.5, Math.random() * 0.5, Math.random() - 0.5), 0.5, 0.09, 0xffe3a0, 0.5); hud.say('踢退了一個，他們更生氣了', 'good'); break;
+    case 'spray': sound.spray(0.4 + 0.6 * near(g)); tell('spray', '殺蟲劑：待在霧裡會掉護甲', 'bad', 2.6); break;
+    case 'dead': hud.say('裝死：別放開', '', 1.4); break;
+    case 'bluff': hud.say('他看著你，裝死沒用', 'bad', 1.4); break;
+    case 'over': hud.flash(); jolt(2); rider.armour = 0; finish(e.by); break;
+  }
+}
+
+// ---------------- one step ----------------
+const info = (lie) => ({ x: hero.position.x, y: hero.position.y, z: hero.position.z, n: (hero.grounded ? hero.hold : hero.normal).clone(), v: hero.grounded ? hero.forward.clone().multiplyScalar(hero.speed) : hero.velocity.clone(), speed: hero.speed, light: hero.light, hidden: hero.hidden, air: !hero.grounded, fly: hero.flying, dash: hero.grounded && hero.speed > 0.8, swing: !!hero.line, kick: hero.kicking > 0.3, lie, gone: false });
+const STILL = { x: 0, y: 0, turn: 0, tilt: 0 }, chosen = V();
+function target() { // what a kick goes for: the hand that strikes, or the nearest shin
+  let d = 1.3, found = null;
+  guards.forEach((g, i) => { const l = Math.hypot(g.at.x - hero.position.x, g.at.z - hero.position.z) - (g.action ? 0.4 : 0); if (l < d && g.stagger <= 0) { d = l; found = g.action && g.action.kind !== 'throw' ? chosen.copy(actors[i].held) : chosen.set(g.at.x, clamp(hero.position.y, 0.3, 1.3), g.at.z); } });
+  return found;
+}
+function move(dt, c, meal) {
+  const push = Math.min(1, Math.hypot(c.x, c.y)), pace = (push < 0.55 ? PACE.walk * Math.max(0.35, push / 0.55) : c.dash ? PACE.dash : PACE.run) * (hero.on === 'wall' ? 0.85 : 1), was = hero.grounded, fall = hero.velocity.y;
+  bodies.update(actors, meals, hero.position);
+  hero.turn(eyes.steer(dt, c.turn, c.tilt, hero));
+  hero.step(dt, push > 0.08 ? { ahead: c.y, side: c.x, pace: pace / push, ...act(c) } : act(c));
+  if (meal) hero.attend(meal, dt);
+  if (hero.line !== aloft.line) { if (hero.line) sound.shoot(); else sound.reel(); aloft.line = hero.line; }
+  if (hero.grounded && !was && aloft.time > 0.2) sound.land(clamp(-fall / 4, 0.15, 1));
+  aloft.time = hero.grounded ? 0 : aloft.time + dt;
+  state = { on: hero.on, speed: hero.grounded ? hero.speed : hero.line ? 0 : Math.hypot(hero.velocity.x, hero.velocity.z), turn: hero.turning, rise: hero.grounded ? 0 : hero.velocity.y, fly: hero.flying, kick: hero.kicking >= 0, eat: !!meal && hero.grounded, line: hero.line?.pivot ?? null };
+}
+const act = (c) => ({ jump: c.jump, fly: c.fly, line: c.line, kick: c.kick, aim: c.kick || hero.kicking >= 0 || hero.delay > 0 ? target() : null, tilt: eyes.pitch });
+function play(dt, c) {
+  game.time += dt;
+  if (game.full > 0 && (game.full -= dt) <= 0) hud.say('吃飽了，回巢穴', 'good', 2.6);
+  const stuck = chase.stun > 0 || chase.cup, lie = c.lie && !stuck, p = hero.position;
+  if (chase.cup && (c.jump || c.kick)) chase.tap();
+  const idle = hero.grounded && !stuck && !lie && Math.hypot(c.x, c.y) < 0.25 && !c.jump, meal = idle ? meals.find((f) => f.left > 0 && p.y > f.y - 0.015 && p.distanceTo(f) < 0.062) : null;
+  move(dt, stuck || lie ? { ...STILL, turn: c.turn, tilt: c.tilt } : c, meal);
+  if (meal) {
+    const was = meal.left; meal.left -= dt / 1.5; if (Math.floor(was * 6) !== Math.floor(meal.left * 6)) { sound.bite(); fx.burst(V(meal.x, meal.y + 0.01, meal.z), hero.normal, 0xd9964a, 3, 0.35); }
+    if (meal.left <= 0) { const k = chase.eat(), n = Math.round(100 * k); game.points += n; game.eaten++; sound.done(); hud.say(k > 1 ? `+${n}（通緝中 ×${k}）` : `+${n}`, 'good', 1.5); if (game.eaten === game.need) game.full = 1.4; }
+  } else if (hero.grounded && meals.some((f) => f.left > 0 && p.y > f.y - 0.015 && p.distanceTo(f) < 0.1)) tell('eat', touch ? '放開搖桿就會開始吃' : '停下來就會開始吃', '', 2.4);
+  if (hero.grounded && meals.some((f) => f.left > 0 && f.y > p.y + 0.3 && Math.hypot(f.x - p.x, f.z - p.z) < 0.9)) tell('above', touch ? '食物在桌上：到走道按住「跳」飛上去，或用「線」盪上去' : '食物在桌上：到走道按住空白鍵飛上去，或按左鍵盪上去', '', 4);
+  if (p.x < PLAY.x[0] + 0.04) tell('edge', '那邊沒有零食，往回走', '', 2);
+  for (const e of chase.step(dt, info(lie))) react(e);
+  if (game.mode === 'play' && open() && Math.hypot(p.x - NEST.x, p.z - NEST.z) < 0.09 && p.y < 0.05) home();
+  return lie;
+}
+const open = () => game.eaten >= game.need && chase.wanted.state === 'calm';
+
+// ---------------- picture ----------------
+const ndc = V(), palm = V(), way = V(), X = V(), M = new THREE.Matrix4(), face = new THREE.Quaternion();
+function follow(dt, now) {
+  if (game.mode === 'title') eyes.update(dt, hero, { orbit: Math.PI - 0.4 + 0.35 * Math.sin(now / 4000), pitch: 0.06, distance: 0.24 }); // its face, with the aisle behind it
+  else eyes.update(dt, hero, { cup: !!chase.cup });
+  camera.getWorldDirection(way); if (Math.hypot(way.x, way.z) > 0.25) view.yaw = Math.atan2(-way.x, -way.z);
+  if (Math.hypot(hero.forward.x, hero.forward.z) > 0.25) view.hero = Math.atan2(hero.forward.x, hero.forward.z);
+  if (game.mode !== 'title' && camera.view) camera.clearViewOffset();
+}
+
+function draw(dt, lie, now) {
+  const t = now / 1000, cup = chase.cup, rattle = chase.over ? 0 : cup?.shake ?? 0;
+  X.crossVectors(hero.normal, hero.forward);
+  rider.object.position.copy(hero.position); rider.object.quaternion.copy(face.setFromRotationMatrix(M.makeBasis(X, hero.normal, hero.forward)));
+  if (cup) { const s = rattle * 0.006; rider.object.position.x += Math.sin(t * 60) * s; rider.object.position.z += Math.cos(t * 47) * s; }
+  rider.update(dt, { ...state, dead: lie, hit: chase.stun > 0 || !!chase.over, speed: cup ? 0 : state.speed });
+  rider.object.visible = !(chase.safe > 0 && chase.stun <= 0 && !cup && Math.sin(t * 38) > 0.35);
+  let inHand = false, can = false;
+  actors.forEach((a, i) => {
+    const g = guards[i], f = a.phase, p = a.update(dt, cup?.by === g.id ? { p: cup.p, shake: rattle } : null); fx.mark(a, g, camera);
+    if (g.speed > 0.3 && Math.floor(f * 2) !== Math.floor(a.phase * 2)) { const n = near(g); sound.step(n * n * 0.8); if (n > 0.8) jolt((n - 0.8) * 1.2); }
+    if (a.tool === 'cup' && !cup) { inHand = true; fx.cup.position.copy(p); fx.cup.position.y -= 0.1; fx.cup.rotation.set(0, 0, 0); }
+    if (a.tool === 'can') { can = true; fx.can.position.copy(p); fx.can.quaternion.copy(a.grip); const k = g.action; if (k && k.t > k.wind * 0.6) { const d = V(k.p.x, k.p.y, k.p.z).sub(p), l = d.length(); fx.puff(p.clone().addScaledVector(d, 0.08 / l), d.multiplyScalar(3 / l), 0.45, 0.16, 0xcfe9a8, 0.35); } }
+  });
+  if (cup) { fx.cup.visible = true; fx.cup.position.set(cup.p.x, cup.p.y, cup.p.z); fx.cup.quaternion.setFromUnitVectors(V(0, 1, 0), V(cup.n.x, cup.n.y, cup.n.z)); fx.cup.position.x += Math.sin(t * 60) * 0.006 * rattle; } else if (!fx.cupFlying) fx.cup.visible = inHand;
+  fx.can.visible = can;
+  fx.line(dt, hero.line, rider.hand(palm)); fx.aim(game.mode === 'play' && !hero.line && !chase.cup && !chase.stun ? hero.seek(eyes.pitch) : null, t); fx.shadows(hero, actors); fx.gaze(dt, guards, true, hero.position); fx.targets(guards); fx.area(chase.wanted, t); fx.clouds(chase.clouds, t); fx.home(NEST, open()); fx.step(dt, t, camera);
+}
+
+const top = V();
+function overlay(dt, dashing) {
+  hud.status(dt, { chase, guards, points: game.points, eaten: game.eaten, need: game.need, dashing, home: open() });
+  hud.chart({ hero: { x: hero.position.x, z: hero.position.z, yaw: view.hero }, yaw: view.yaw, guards, wanted: chase.wanted, meals, home: open(), time: game.time });
+  const list = []; guards.forEach((g, i) => { if (!g.mark) return; actors[i].top(top); list.push({ p: ndc.copy(top).project(camera).clone(), color: g.hunting ? '#ff4b3a' : '#ffc043', label: g.mark }); });
+  const go = game.eaten >= game.need ? NEST : meals.filter((f) => f.left > 0).sort((a, b) => hero.position.distanceTo(a) - hero.position.distanceTo(b))[0];
+  if (go && chase.wanted.state === 'calm') list.push({ p: ndc.set(go.x, go.y + 0.15, go.z).project(camera).clone(), color: go === NEST ? '#4de08a' : '#fff3df', label: `${go.y > hero.position.y + 0.3 ? '桌上 ' : ''}${hero.position.distanceTo(go).toFixed(1)}m`, alpha: 0.9, here: true });
+  hud.arrows(list);
+}
+
+let ratio = Math.min(devicePixelRatio, 2), pace = 16, slow = 0;
+function resize() { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight); eyes.resize(innerWidth / innerHeight); hud.resize(); beside(); }
+addEventListener('resize', resize); resize();
+
+let last = performance.now();
+function frame(now) {
+  const raw = now - last, dt = clamp(raw / 1000, 0.001, 0.04); last = now;
+  // Fewer pixels when the phone cannot keep up
+  if (raw < 200) pace += (raw - pace) * 0.03; if (pace > 25 && ratio > 1 && ++slow > 90) { slow = 0; ratio = Math.max(1, ratio - 0.35); resize(); }
+  if (game.mode === 'pause') { renderer.render(scene, camera); return; }
+  const c = input.read(dt), live = game.mode === 'play'; let lie = false;
+  if (live) lie = play(dt, c); else { move(dt, STILL, null); if (game.mode === 'title') { for (const g of guards) g.hunting = false; chase.step(dt, { ...info(false), gone: true }); } }
+  follow(dt, now); draw(dt, lie, now); if (live || game.mode === 'over') overlay(dt, c.dash);
+  sound.move(dt, { air: hero.grounded ? 0 : smoothstep(hero.speed, 0.8, 4.5), speed: hero.speed, flying: hero.flying, wings: hero.wings, walking: hero.grounded && hero.speed > 0.05 }); sound.pulse(dt, live ? chase.wanted.stars : 0, chase.wanted.state === 'hunted');
+  renderer.render(scene, camera);
+}
+const tap = document.querySelector('#tap'); tap.addEventListener('pointerdown', (e) => { e.preventDefault(); chase.tap(); }); tap.addEventListener('click', (e) => { if (e.detail === 0) chase.tap(); });
+renderer.domElement.addEventListener('pointerdown', (e) => { if (e.button !== 2) chase.tap(); }); // the right button taps as a kick
+
+// Not `click`: that never comes while another finger is down
+hud.pauseButton.addEventListener('pointerdown', (e) => { e.preventDefault(); pause(); });
+hud.pauseButton.addEventListener('click', (e) => { if (e.detail === 0) pause(); }); // by keyboard
+const MUTED = 'roach-chase-muted';
+const quiet = (on) => { sound.mute(on); hud.setMuted(on); try { localStorage.setItem(MUTED, on ? 1 : ''); } catch { /* private window */ } };
+let muted = false; try { muted = !!localStorage.getItem(MUTED); } catch { /* private window */ } quiet(muted);
+hud.muteButton.addEventListener('click', () => quiet(muted = !muted));
+let held = false; document.addEventListener('pointerlockchange', () => { const now = input.locked(); if (held && !now) pause(); held = now; });
+addEventListener('keydown', (e) => { if (e.code === 'Escape') pause(); }); addEventListener('blur', pause);
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+
+title(); renderer.setAnimationLoop(frame);
+if (import.meta.env.DEV) window.demo = { game, get chase() { return chase; }, get guards() { return guards; }, get actors() { return actors; }, get meals() { return meals; }, hero, rider, eyes, view, renderer, camera, scene, world, nav, start, pause, resume, frame, fx, hud, input, sound, things, stop: () => renderer.setAnimationLoop(null) };

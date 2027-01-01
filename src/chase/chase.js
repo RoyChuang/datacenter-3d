@@ -26,9 +26,11 @@ export class Chase {
   emit(type, data = {}) { this.events.push({ type, ...data }); }
   get cups() { return this.guards.some((g) => g.action?.kind === 'cup'); }
 
-  step(dt, h) {
-    this.events = []; this.time += dt;
-    if (this.over) return this.events;
+  // Returns what has happened since the last step, also through tap() and eat()
+  step(dt, h) { this.advance(dt, h); const events = this.events; this.events = []; return events; }
+  advance(dt, h) {
+    this.time += dt;
+    if (this.over) return;
     const w = this.wanted;
     this.stun = Math.max(0, this.stun - dt); this.safe = Math.max(0, this.safe - dt);
     // Playing dead only fools those who were not looking just then
@@ -53,7 +55,6 @@ export class Chase {
     this.smoke(dt, h);
     if (this.cup) this.struggle(dt);
     this.was.lie = lie; this.was.air = h.air;
-    return this.events;
   }
 
   // Who takes part: those who see it, then those who are closest
@@ -89,7 +90,8 @@ export class Chase {
     this.emit('impact', { by: g.id, kind: a.kind, p: { ...a.p }, n: a.n, hit });
     a.hit = hit;
     if (!hit) return;
-    if (a.kind === 'cup') { this.cup = { by: g.id, p: { x: h.x, y: h.y, z: h.z }, n: h.n, got: 0.25, left: Math.max(CUP.least, CUP.time - CUP.less * this.escapes), whole: Math.max(CUP.least, CUP.time - CUP.less * this.escapes) }; this.stun = 0; this.emit('caught', { by: g.id }); } else this.hurt(a.kind);
+    if (a.kind === 'cup') { const at = h.air ? a.p : h; // in the air: pressed down on the surface below
+      this.cup = { by: g.id, p: { x: at.x, y: at.y, z: at.z }, n: h.air ? a.n : h.n, got: 0.25, left: Math.max(CUP.least, CUP.time - CUP.less * this.escapes), whole: Math.max(CUP.least, CUP.time - CUP.less * this.escapes) }; this.stun = 0; this.emit('caught', { by: g.id }); } else this.hurt(a.kind);
   }
 
   hurt(by) {

@@ -1,12 +1,12 @@
 // node scripts/chase/build.mjs — prepares the office (npm run office) for the chase prototype:
 //   src/chase/assets/office.bin  a light version of the model for phones, lightmap coordinates kept
-//   src/chase/assets/world.bin   the surfaces to crawl on and to hide behind, and the map people walk by
-// Both are gzipped containers, see src/chase/demo/pack.js.
+//   src/chase/assets/nav.bin     the map people walk by
+// Both are gzipped containers, see src/chase/game/pack.js.
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { MeshoptSimplifier as S } from 'three/addons/libs/meshopt_simplifier.module.js';
-import { PLAY } from '../../src/chase/demo/place.js';
+import { PLAY } from '../../src/chase/game/place.js';
 import { readOffice } from './office.mjs';
 
 const out = path.resolve(import.meta.dirname, '../../src/chase/assets'), started = Date.now();
@@ -65,27 +65,18 @@ for (const p of office) {
 console.log(`drawn: ${Math.round(kept / 1000)}k triangles of ${Math.round(drawn / 1000)}k`);
 pack('office.bin', { meshes }, arrays);
 
-// ---------------- what is solid ----------------
-const IGNORE = /^(slab|cut|daylight|outside|leaves|hall|hallGlow|wire|glow|louver|louverOff|vent|m_film|m_weave)$/, points = [], faces = [], seen = new Map();
-const vertex = (x, y, z) => { const a = place(x, 0), b = place(y, 1), c = place(z, 2), key = a * 4294967296 + b * 65536 + c; if (!seen.has(key)) { seen.set(key, points.length / 3); points.push(a, b, c); } return seen.get(key); };
+// ---------------- where people can walk ----------------
+const IGNORE = /^(slab|cut|daylight|outside|leaves|hall|hallGlow|wire|glow|louver|louverOff|vent|m_film|m_weave)$/, triangles = [];
 for (const p of office) {
   if (IGNORE.test(p.material)) continue;
   const [index] = S.simplify(p.index, p.position, 3, 0, p.places ? 0.009 : 0.006, ['ErrorAbsolute', 'Prune']);
   for (const [, px, py, pz, yaw, size] of p.places ?? [[0, 0, 0, 0, 0, 1]]) {
     if (p.places && px < PLAY.x[0] - 1) continue;
     const c = Math.cos(yaw) * size, s = Math.sin(yaw) * size;
-    for (let i = 0; i < index.length; i += 3) {
-      const t = [0, 1, 2].map((k) => { const q = index[i + k] * 3, x = p.position[q], z = p.position[q + 2]; return [px + x * c + z * s, py + p.position[q + 1] * size, pz - x * s + z * c]; });
-      if (Math.max(t[0][0], t[1][0], t[2][0]) < PLAY.x[0] - 0.5) continue;
-      const f = t.map((v) => vertex(...v));
-      if (f[0] !== f[1] && f[1] !== f[2] && f[0] !== f[2]) faces.push(...f);
-    }
+    for (let i = 0; i < index.length; i += 3) triangles.push([0, 1, 2].map((k) => { const q = index[i + k] * 3, x = p.position[q], z = p.position[q + 2]; return [px + x * c + z * s, py + p.position[q + 1] * size, pz - x * s + z * c]; }));
   }
 }
-
-// ---------------- where people can walk ----------------
 const CELL = 0.1, nx = Math.ceil((PLAY.x[1] - PLAY.x[0]) / CELL), nz = Math.ceil((PLAY.z[1] - PLAY.z[0]) / CELL), blocked = new Uint8Array(nx * nz), BODY = 0.21;
-const real = (i, k) => LO[k] + (points[i * 3 + k] / 65535) * SPAN;
 function clip(poly, k, limit, side) { const r = []; poly.forEach((a, i) => { const b = poly[(i + 1) % poly.length], da = (a[k] - limit) * side, db = (b[k] - limit) * side; if (da >= 0) r.push(a); if (da >= 0 !== db >= 0) { const t = da / (da - db); r.push(a.map((v, j) => v + (b[j] - v) * t)); } }); return r; }
 function near(px, pz, poly) { // distance of a point to a flat polygon seen from above
   let inside = true, sign = 0, best = 1e9;
@@ -96,9 +87,8 @@ function near(px, pz, poly) { // distance of a point to a flat polygon seen from
   }
   return inside && sign ? 0 : best;
 }
-for (let f = 0; f < faces.length; f += 3) {
-  let poly = [0, 1, 2].map((c) => [0, 1, 2].map((k) => real(faces[f + c], k)));
-  poly = clip(poly, 1, 0.14, 1); if (poly.length) poly = clip(poly, 1, 1.8, -1);
+for (const triangle of triangles) {
+  let poly = clip(triangle, 1, 0.14, 1); if (poly.length) poly = clip(poly, 1, 1.8, -1);
   if (poly.length < 2) continue;
   const xs = poly.map((v) => v[0]), zs = poly.map((v) => v[2]), cell = (v, lo) => Math.floor((v - lo) / CELL);
   for (let i = Math.max(0, cell(Math.min(...xs) - BODY, PLAY.x[0])); i <= Math.min(nx - 1, cell(Math.max(...xs) + BODY, PLAY.x[0])); i++) for (let j = Math.max(0, cell(Math.min(...zs) - BODY, PLAY.z[0])); j <= Math.min(nz - 1, cell(Math.max(...zs) + BODY, PLAY.z[0])); j++) {
@@ -108,7 +98,7 @@ for (let f = 0; f < faces.length; f += 3) {
 // Only what hangs together with the aisle counts
 const start = Math.floor((1.95 - PLAY.z[0]) / CELL) * nx + Math.floor((5 - PLAY.x[0]) / CELL), open = new Uint8Array(nx * nz), todo = [start]; open[start] = 1;
 while (todo.length) { const c = todo.pop(), i = c % nx; for (const [d, ok] of [[1, i < nx - 1], [-1, i > 0], [nx, c < nx * (nz - 1)], [-nx, c >= nx]]) if (ok && !open[c + d] && !blocked[c + d]) { open[c + d] = 1; todo.push(c + d); } }
-console.log(`solid: ${faces.length / 3} triangles, ${points.length / 3} points; people can stand in ${open.reduce((a, b) => a + b, 0)} of ${nx * nz} cells`);
-pack('world.bin', { lo: LO, span: SPAN, nav: { nx, nz, cell: CELL, x: PLAY.x[0], z: PLAY.z[0] } }, { points: new Uint16Array(points), faces: new Uint32Array(faces), open });
+console.log(`people can stand in ${open.reduce((a, b) => a + b, 0)} of ${nx * nz} cells`);
+pack('nav.bin', { nx, nz, cell: CELL, x: PLAY.x[0], z: PLAY.z[0] }, { open });
 if (process.argv.includes('--map')) for (let j = 0; j < nz; j += 2) console.log(Array.from({ length: nx / 1 | 0 }, (_, i) => (open[j * nx + i] ? '.' : blocked[j * nx + i] ? '#' : 'o')).join(''));
 console.log(`${((Date.now() - started) / 1000).toFixed(1)} s`);

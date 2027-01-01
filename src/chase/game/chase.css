@@ -1,0 +1,95 @@
+:root { --ink: #1b130d; --cream: #fff3df; --amber: #ffc043; --red: #ff4b3a; --green: #4de08a; --gas: 0; --l: max(14px, env(safe-area-inset-left)); --r: max(14px, env(safe-area-inset-right)); --t: max(12px, env(safe-area-inset-top)); --b: max(20px, env(safe-area-inset-bottom)); }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { margin: 0; overflow: hidden; color-scheme: dark; background: #3a3029; color: var(--cream); font: 500 1rem/1.5 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#scene, #scene canvas, #marks { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+/* Poison and blows tint the rim of the picture */
+body::before, body::after { content: ''; position: fixed; inset: 0; z-index: 1; pointer-events: none; }
+body::before { opacity: var(--gas); box-shadow: inset 0 0 120px 40px #8fd03a; }
+body::after { opacity: 0; box-shadow: inset 0 0 140px 50px var(--red); }
+body.hurt::after { animation: hurt 0.6s ease-out; }
+@keyframes hurt { from { opacity: 0.95; } }
+
+/* Who is after the roach, and where to go next */
+#marks { z-index: 1; overflow: hidden; pointer-events: none; }
+.mark { position: absolute; left: 0; top: 0; }
+.mark svg { position: absolute; width: 36px; height: 36px; margin: -18px; overflow: visible; fill: currentColor; stroke: var(--ink); stroke-width: 5; stroke-linejoin: round; paint-order: stroke; }
+.mark b { position: absolute; min-width: 1.75rem; padding: 0.125rem 0.5rem; border-radius: 1rem; background: rgb(27 19 13 / 0.86); font-size: 0.875rem; font-weight: 900; line-height: 1.5rem; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mark.here svg { display: none; }
+.mark.here b::after { content: ''; position: absolute; left: 50%; top: 100%; margin-left: -5px; border: 5px solid transparent; border-bottom: 0; border-top-color: rgb(27 19 13 / 0.86); }
+
+/* Leaves the edges free that the arrows keep clear of as well */
+#hud { position: fixed; z-index: 2; left: var(--l); right: var(--r); top: var(--t); bottom: var(--b); pointer-events: none; display: grid; grid-template-columns: 104px 1fr minmax(104px, auto); column-gap: 6px; align-items: start; text-shadow: 0 0 2px rgb(27 19 13 / 0.9), 0 1px 6px rgb(27 19 13 / 0.9); }
+#map { width: 104px; height: 104px; border-radius: 50%; border: 3px solid var(--ink); background: var(--ink); }
+#wanted { justify-self: center; text-align: center; }
+#stars { display: flex; justify-content: center; gap: 4px; height: 32px; filter: drop-shadow(0 0 1px rgb(255 243 223 / 0.7)); }
+#stars i { width: 32px; height: 32px; background: rgb(27 19 13 / 0.55); clip-path: polygon(50% 3%, 62% 36%, 97% 37%, 69% 58%, 79% 92%, 50% 72%, 21% 92%, 31% 58%, 3% 37%, 38% 36%); }
+#stars i.on { background: var(--red); animation: pop 0.35s; }
+#stars.lost i.on { background: var(--amber); animation: blink 0.5s steps(2, jump-none) infinite; }
+@keyframes pop { from { transform: scale(2.2); } }
+@keyframes blink { to { opacity: 0.25; } }
+#state { width: fit-content; margin: 4px auto 0; padding: 2px 10px; border-radius: 0.875rem; background: rgb(27 19 13 / 0.66); font-size: min(0.875rem, 5vw); font-weight: 700; line-height: 1.35; text-wrap: balance; text-shadow: none; }
+#state.bad { color: #ff8d80; } #state.odd { color: var(--amber); }
+#cool { visibility: hidden; height: 6px; width: 96px; margin: 5px auto 0; border-radius: 3px; background: rgb(27 19 13 / 0.6); overflow: hidden; }
+#cool i { display: block; height: 100%; background: var(--amber); transform-origin: left; }
+#score { justify-self: end; display: grid; justify-items: end; font-weight: 700; font-variant-numeric: tabular-nums; font-size: 0.875rem; }
+#points { font-size: min(1.75rem, 11vw); font-weight: 900; line-height: 1.1; }
+#armour { display: flex; gap: 4px; margin-top: 4px; }
+#armour i { width: 18px; height: 20px; background: #c8472f; clip-path: polygon(50% 0, 100% 18%, 92% 66%, 50% 100%, 8% 66%, 0 18%); }
+#armour i.off { background: rgb(27 19 13 / 0.55); }
+#keys { display: none; }
+
+#toast { position: fixed; z-index: 2; left: 16px; right: 16px; top: calc(var(--t) + 122px); width: fit-content; margin: 0 auto; text-align: center; font-size: 1.1875rem; font-weight: 900; line-height: 1.35; text-wrap: balance; opacity: 0; pointer-events: none; text-shadow: 0 0 3px var(--ink), 0 1px 8px var(--ink), 0 0 2px var(--ink); transition: opacity 0.25s; }
+#toast.on { opacity: 1; animation: drop 0.22s ease-out; }
+#toast.bad { color: #ff8d80; } #toast.odd { color: var(--amber); } #toast.good { color: var(--green); }
+@keyframes drop { from { transform: translateY(-10px) scale(1.12); } }
+
+button { font: inherit; font-weight: 700; color: var(--cream); background: rgb(27 19 13 / 0.72); border: 2px solid rgb(255 243 223 / 0.35); border-radius: 50%; padding: 0; touch-action: none; }
+button:active, button.on { background: var(--amber); color: var(--ink); border-color: var(--amber); }
+button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
+#pads { position: fixed; z-index: 2; right: var(--r); bottom: var(--b); display: grid; grid-template-columns: repeat(2, 68px); gap: 12px; }
+#pads button { width: 68px; height: 68px; font-size: min(1rem, 26px); }
+#pads #jump { font-size: min(1.3125rem, 32px); }
+#stick { position: fixed; z-index: 2; width: 116px; height: 116px; margin: -58px 0 0 -58px; left: calc(var(--l) + 66px); top: calc(100% - var(--b) - 74px); border-radius: 50%; border: 2px solid rgb(255 243 223 / 0.45); background: rgb(27 19 13 / 0.35); pointer-events: none; }
+#stick i { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; margin: -25px; border-radius: 50%; background: var(--cream); opacity: 0.9; }
+#stick.dash { border-color: var(--amber); } #stick.dash i { background: var(--amber); }
+
+/* Beside the map, on narrow screens below it: in reach, but not where the thumbs are. Over a panel the sound button is on its card */
+#tools { position: fixed; z-index: 2; left: calc(var(--l) + 116px); top: var(--t); display: flex; gap: 8px; }
+#pause, #mute { width: 44px; height: 44px; display: grid; place-items: center; cursor: pointer; }
+#pause svg, #mute svg { width: 22px; height: 22px; fill: currentColor; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#mute .wave { fill: none; }
+#mute[aria-pressed='false'] { color: rgb(255 243 223 / 0.7); } #mute[aria-pressed='true'] .off, #mute[aria-pressed='false'] .wave { display: none; }
+.card #mute { float: right; margin: -4px -6px 4px 10px; background: none; }
+
+/* Under the cup: the ring fills with every tap, the bar below is the time that is left */
+#tap { --got: 0; --left: 1; position: fixed; z-index: 3; left: 50%; bottom: calc(var(--b) + 24px); width: 172px; height: 172px; margin-left: -86px; display: grid; place-content: center; border: 0; color: var(--ink); background: radial-gradient(circle, var(--amber) 62%, transparent 63%), conic-gradient(var(--green) calc(var(--got) * 360deg), rgb(27 19 13 / 0.75) 0); animation: beat 0.24s infinite alternate; }
+#tap:active { background: radial-gradient(circle, #ffe0a0 62%, transparent 63%), conic-gradient(var(--green) calc(var(--got) * 360deg), rgb(27 19 13 / 0.75) 0); }
+#tap b { font-size: min(1.875rem, 38px); font-weight: 900; line-height: 1.1; } #tap span { font-size: min(0.875rem, 24px); }
+#tap i { position: absolute; left: 6px; right: 6px; bottom: -16px; height: 9px; border-radius: 5px; background: linear-gradient(90deg, var(--red) calc(var(--left) * 100%), rgb(27 19 13 / 0.75) 0); }
+@keyframes beat { to { transform: scale(1.06); } }
+
+#panel { position: fixed; inset: 0; z-index: 4; display: grid; place-items: end center; padding: 16px var(--r) calc(var(--b) + 8px) var(--l); background: linear-gradient(transparent 20%, rgb(27 19 13 / 0.55)); overflow: auto; touch-action: pan-y; }
+.card { width: min(100%, 420px); padding: 20px 22px 22px; border-radius: 18px; background: rgb(27 19 13 / 0.9); }
+.card h1 { margin: 0 0 6px; font-size: 2.125rem; font-weight: 900; line-height: 1.15; }
+.card p { margin: 0 0 12px; text-wrap: pretty; }
+.card .big { font-size: 2.5rem; font-weight: 900; line-height: 1.1; color: var(--amber); font-variant-numeric: tabular-nums; }
+.card dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; margin: 0 0 18px; font-size: 0.9375rem; line-height: 1.4; }
+.card dt { font-weight: 700; color: var(--amber); } .card dd { margin: 0; }
+.go, .more { width: 100%; border-radius: 2rem; cursor: pointer; touch-action: pan-y; }
+.go { min-height: 54px; border: 0; background: var(--amber); color: var(--ink); font-size: 1.25rem; font-weight: 900; }
+.go:active { background: #ffe0a0; }
+.more { min-height: 44px; margin-top: 10px; background: none; }
+@media (hover: hover) { .more:hover { background: rgb(255 243 223 / 0.12); } }
+#hud:not([hidden]) ~ .page-nav-host { display: none; }
+
+@media (hover: hover) and (pointer: fine) {
+  #stick, #pads { display: none; } #tap { bottom: 60px; } #panel { place-items: center; }
+  #keys:not(:empty) { display: block; position: fixed; left: 50%; bottom: 14px; width: max-content; max-width: calc(100vw - 32px); margin: 0; padding: 2px 14px; border-radius: 1rem; transform: translateX(-50%); background: rgb(27 19 13 / 0.72); font-size: 0.8125rem; text-align: center; text-shadow: none; }
+}
+@media (max-width: 560px) { #tools { left: calc(var(--l) + 4px); top: calc(var(--t) + 112px); } #toast { top: calc(var(--t) + 168px); } }
+@media (max-height: 480px) { #pads { grid-template-columns: repeat(4, 62px); gap: 10px; } #pads button { width: 62px; height: 62px; } #toast { top: calc(var(--t) + 52px + 1.625rem); } #tap { left: auto; right: calc(var(--r) + 28px); width: 140px; height: 140px; margin: 0; bottom: calc(var(--b) + 24px); } #panel { place-items: center; } .card { width: min(100%, 560px); padding: 14px 20px 16px; } .card h1 { font-size: 1.625rem; } .card dl { grid-template-columns: auto 1fr auto 1fr; font-size: 0.875rem; } }
+@media (prefers-reduced-motion: reduce) { #tap, #stars i.on, #stars.lost i.on, #toast.on { animation: none; } #toast { transition: none; } }
+@media (orientation: landscape) { #panel:has(.intro) { place-items: center start; padding-left: max(var(--l), 7vw); background: linear-gradient(90deg, rgb(27 19 13 / 0.45), transparent 70%); } .card.intro { width: min(62vw, 420px); } }
+@media (orientation: landscape) and (max-height: 480px) { .card.intro { width: 62vw; } }
