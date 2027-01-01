@@ -18,15 +18,15 @@ export class Chain {
 
   shift(d) { if (this.at) for (const p of this.at) { p.now.add(d); p.was.add(d); } }
 
-  // origin and q: the bone it hangs from. floor: [point, normal]
-  update(origin, q, dt, floor) {
+  // origin and q: the bone it hangs from. floor: [point, normal]; ball: [centre, radius], what it slides off
+  update(origin, q, dt, floor, ball) {
     const from = this.root.clone().applyQuaternion(q).add(origin);
     if (!this.at) { const p = from.clone(); this.at = this.rest.map((r) => { p.add(r.clone().applyQuaternion(q)); return { now: p.clone(), was: p.clone() }; }); this.from = from.clone(); this.q = q.clone(); }
     this.left = Math.min(this.left + dt, 0.1);
     const count = Math.floor(this.left / STEP); this.left -= count * STEP;
     const start = this.from.clone(), startQ = this.q.clone(), n = this.at.length;
     const carry = from.clone().sub(start).divideScalar(Math.max(1, count)); // how far the bone moves in a step
-    for (let s = 1; s <= count; s++) this.step(start.clone().lerp(from, s / count), carry, startQ.clone().slerp(q, s / count), floor);
+    for (let s = 1; s <= count; s++) this.step(start.clone().lerp(from, s / count), carry, startQ.clone().slerp(q, s / count), floor, ball);
     if (count) { this.from.copy(from); this.q.copy(q); }
     // The links start exactly at the bone, whatever part of a step is left over
     const lag = from.clone().sub(this.from), r = q.clone(), line = this.curve;
@@ -40,7 +40,7 @@ export class Chain {
     }
   }
 
-  step(from, carry, q, floor) {
+  step(from, carry, q, floor, ball) {
     const r = q.clone(), n = this.at.length, keep = Math.exp(-this.drag * STEP), held = this.inner.map((c) => 1 - Math.exp(-c * STEP)), base = drift.copy(carry);
     let tail = from;
     for (let i = 0; i < n; i++) {
@@ -52,6 +52,7 @@ export class Chain {
       v.y -= this.weight * STEP * STEP;
       p.was.copy(p.now); p.now.add(v);
       if (floor) { const d = b.copy(p.now).sub(floor[0]).dot(floor[1]) - 0.012; if (d < 0) p.now.addScaledVector(floor[1], -d); }
+      if (ball) { const d = b.copy(p.now).sub(ball[0]).length(), out = ball[1] * (i ? 1.12 : 1) - d; if (out > 0) p.now.addScaledVector(b, out / (d || 1)); }
       p.now.sub(tail).setLength(this.size[i]).add(tail);
       r.premultiply(turn.setFromUnitVectors(a.copy(this.axis[i]).applyQuaternion(r), b.copy(p.now).sub(tail).normalize()));
       tail = p.now; base.copy(p.now).sub(p.was);

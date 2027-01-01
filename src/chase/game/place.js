@@ -52,11 +52,12 @@ const DAYS = [
 export const plan = (day) => DAYS[Math.min(day, DAYS.length) - 1];
 export const MOST = { people: FULL.length + Math.max(...DAYS.map((d) => d.sit + d.far + d.walk)), food: Math.max(...DAYS.map((d) => d.food + d.more)) };
 
-// The people of a day: some at their desks, some walking about
-export function crowd(day, nav) {
+// The people of a day: some at their desks, some walking about; on the cover only where they do not step on the hero
+const ELSEWHERE = [ROUTES[4], ROUTES[2], [...ROUTES[4]].reverse()];
+export function crowd(day, nav, poster = false) {
   const { sit, far, walk } = plan(day);
   const seated = [...SEATS.slice(0, sit), ...FAR.slice(0, far), ...FULL].map((s) => ({ seat: { ...s, out: nav.stand(s.gap.x, s.gap.z) } }));
-  const walkers = ROUTES.slice(0, walk).map((r) => { const route = r.map(([x, z]) => nav.stand(x, z)); return { route, at: route[0], yaw: 1.57 }; });
+  const walkers = (poster ? ELSEWHERE : ROUTES).slice(0, walk).map((r) => { const route = r.map(([x, z]) => nav.stand(x, z)); return { route, at: route[0], yaw: 1.57 }; });
   return [...seated, ...walkers].map((g, id) => ({ id, ...g }));
 }
 

@@ -30,8 +30,8 @@ HIGH, LOW, CLOCK = [], [], [time.time()]
 MIRROR = np.array([-1, 1, 1], np.float32)
 other = lambda name: re.sub(r'L(\d*)$', r'R\1', name)
 # Triangles in the game
-BUDGET = dict(shirt=2300, vest=3000, trousers=3200, boot=1400, sole=260, belt=800, sash=700, forearm=900, bracer=560, hand=1100, head=3600, labrum=240, jaw=420, palp=260,
-              flange=1000, wire=260, house=760, bolt=120, bottle=320, strap=220, buttons=480, buckle=520, pouch=340, cowl=1700, brooch=340)
+BUDGET = dict(shirt=700, vest=4400, trousers=3200, boot=1400, sole=420, belt=800, sash=700, upper=1300, forearm=1000, bracer=560, cuff=420, fist=1700, palm=1500, head=3200, labrum=240, jaw=300, palp=420,
+              flange=1000, wire=260, house=760, bolt=120, bottle=320, strap=220, buttons=480, buckle=520, pouch=340, cowl=2600, brooch=340)
 
 
 def turned(p, c, r, yaw=0, pitch=0, roll=0):
@@ -145,58 +145,74 @@ def along(p, points, bones, blend_, core=None, mask=None):
     return out
 
 
-ARM = [AT['upperL'], AT['foreL'], AT['handL']]
+SHOULDER = AT['upperL']
 LEG = [AT['thighL'], AT['shinL'], AT['footL']]
-A1, A2, L1, L2 = D['arm'][0], D['arm'][1], D['leg'][0], D['leg'][1]
-sleeve_w = lambda p: along(p, ARM, ['upperL', 'elbowL', 'foreL', 'handL'], (-.035, .045), mask=lambda p: step(.100, .126, p[:, 0] + .25 * np.maximum(0, p[:, 1] - .74)))
+A1, L1, L2 = D['arm'][0], D['leg'][0], D['leg'][1]
 leg_w = lambda p: along(p, LEG, ['thighL', 'kneeL', 'shinL'], (-.02, .085), mask=lambda p: step(-.004, .02, p[:, 0]))
 
 # ------------------------------------------------------------------ trunk and clothes
 
 #        y     centre front  back   half   roundness
-TORSO = [(.400, .000, .050, .056, .080, 2.3), (.470, .000, .064, .068, .095, 2.3), (.505, .000, .064, .066, .091, 2.3), (.545, .001, .060, .058, .079, 2.3), (.585, .003, .060, .055, .076, 2.3),
-         (.630, .005, .068, .060, .088, 2.4), (.680, .006, .078, .070, .105, 2.5), (.715, .004, .075, .073, .112, 2.5), (.745, .000, .061, .067, .106, 2.4), (.768, -.003, .047, .052, .078, 2.2),
-         (.785, -.004, .037, .040, .047, 2.0), (.805, -.002, .030, .032, .034, 2.0), (.850, .004, .029, .030, .032, 2.0)]
+TORSO = [(.400, .000, .052, .058, .085, 2.3), (.470, .000, .065, .069, .097, 2.3), (.505, .000, .064, .066, .093, 2.3), (.545, .001, .061, .059, .081, 2.3), (.585, .003, .063, .058, .083, 2.35),
+         (.630, .005, .071, .066, .098, 2.4), (.680, .006, .074, .074, .115, 2.5), (.715, .005, .074, .077, .124, 2.5), (.745, .001, .069, .073, .123, 2.4), (.772, -.003, .054, .059, .100, 2.2),
+         (.792, -.004, .043, .047, .058, 2.0), (.805, -.002, .037, .039, .041, 2.0), (.850, .004, .034, .035, .037, 2.0)]
 
 
 def torso(p):
     return loft(p[:, 2], p[:, 0], p[:, 1], TORSO)
 
 
-def shirt(p):
+def chest(p):
+    """The trunk with what bulges through the clothes: breast, neck to shoulder, and the sides of the back."""
     q = flip(p)
-    d, s = limb(q, [ARM[0], ARM[1], ARM[2]], (-.02, .03, .08, .115, .135, .30), (.040, .0395, .037, .0365, .0355, .030))
-    d = smin(d, ellipsoid(q, ARM[0] + V3(-.006, -.006, 0), (.046, .043, .043)), .02)
-    d = np.maximum(d, s - .124)
-    fold = creases(q, ARM[1] - ARM[0], .021, 3) * step(.0, .05, s) + .7 * creases(q, (.6, .2, .7), .03, 9) * step(.10, .0, s)
-    d = d - .0032 * fold
-    roll = smin(np.abs(s - .117) - .004, np.abs(s - .117) - .004, .001)
-    a = ARM[0] + (ARM[1] - ARM[0]) / A1 * .116
-    n = (ARM[1] - ARM[0]) / A1
-    for off, R in ((-.006, .0365), (.004, .0385), (.013, .0365)):                                                              # rolled up
-        d = smin(d, ring(q, a + n * off, n, R - .002, .0062 + .0012 * noise(q, .03, 5)), .003)
-    return smin(torso(p) - .001, d, .022)
+    x, y, z = q.T
+    d = smin(torso(p), turned(q, (.056, .709, .048), (.060, .037, .049), .25, .10, .20)[0], .008)
+    d = smin(d, capsule(q, (.02, .800, -.014), (.130, .764, -.010), .023, .019), .022)
+    d = smin(d, turned(q, (.095, .694, -.022), (.033, .084, .044), 0, 0, -.20)[0], .02)
+    d = smin(d, ellipsoid(q, SHOULDER + V3(-.022, 0, 0), (.050, .054, .050)), .012)                                            # what the arms grow out of
+    d = d + .0075 * np.exp(-(x / .0080) ** 2) * (z > 0) * step(.645, .675, y) * step(.755, .730, y)                              # down the middle of the breast
+    return d + .0045 * np.exp(-(x / .009) ** 2) * (z <= 0) * step(.56, .60, y)                                                  # and of the back
 
 
-VEST = linear('#4a2b1a')
+def depth(f, x, y):
+    """How far ahead the surface of f is, at this place on the front."""
+    z = np.linspace(0, .16, 400)
+    return float(z[np.argmin(np.abs(f(np.stack([np.full(400, x), np.full(400, y), z], 1).astype(np.float32))))])
+
+
+def shirt(p):
+    """Only its collar and the armholes show: the sleeves are off."""
+    return chest(p) - .001 - .0016 * creases(p, (.5, .8, .1), .016, 9)
+
+
+SIX = [(.0235, .6475, .0205, .0150), (.0235, .6130, .0200, .0155), (.0225, .5785, .0185, .0150)]  # the belly: across, up, half width, half height
+RIBS = [(.069, .640, .0270, .0122), (.067, .612, .0260, .0118), (.064, .586, .0250, .0115)]  # and beside it
+
+
+TILT = np.array([[np.cos(.30), 0, np.sin(.30)], [0, 1, 0], [-np.sin(.30), 0, np.cos(.30)]], np.float32)  # either half of the belly faces a little outwards
+SIX, RIBS = ([(*a, depth(chest, a[0], a[1]) + .0085) for a in row] for row in (SIX, RIBS))
 
 
 def vest(p):
     x, y, z = p.T
-    ax = np.abs(x)
-    d = torso(p) - .0085
+    q = flip(p)
+    ax = q[:, 0]
+    d = chest(p) - .0085
+    belly = np.min([box(q @ TILT, V3(cx, cy, cz - .0070) @ TILT, (rx, ry, .0125), .0105) for cx, cy, rx, ry, cz in SIX], 0)
+    ribs = np.min([turned(q, (cx, cy, cz - .0075), (rx, ry, .0140), .30, 0, -.50)[0] for cx, cy, rx, ry, cz in RIBS], 0)
+    d = smin(smin(d, ribs + (z < 0) * 1., .005), belly + (z < 0) * 1., .0035)
     flare = step(.525, .46, y)
     d = d - .006 * flare
-    d = d - .0022 * creases(p, (0, 1, .15), .026, 21) * np.exp(-((y - .575) / .035) ** 2) - .0015 * creases(p, (.5, .8, 0), .034, 22) * step(.62, .70, y)
-    d = smax(d, -capsule(flip(p), (.124, .748, 0), (.24, .748, 0), .046), .004)
-    d = smax(d, np.minimum((y - .712) * .62 - ax, z), .003)
+    d = d - .0014 * creases(p, (0, 1, .15), .026, 21) * np.exp(-((y - .565) / .030) ** 2) - .0010 * creases(p, (.5, .8, 0), .034, 22) * step(.62, .70, y)
+    d = smax(d, -capsule(q, SHOULDER + V3(.010, -.008, 0), SHOULDER + V3(.10, -.008, 0), .0480), .004)
+    d = smax(smax(d, np.minimum((y - .712) * .62 - ax, z), .003), .050 - np.hypot(ax, z + .006), .003)
     hem = .438 + .030 * step(.034, .0, ax) * (z > 0) + .018 * step(.02, .075, ax) - .016 * (z < 0) * step(.06, .02, ax)
     d = np.maximum(d, hem - y)
     d = np.maximum(d, np.where((z < 0) & (y < .50), step(.50, .44, y) * .006 - ax, -1))
     edge = (x - .011) * (z > 0) + (z <= 0)
-    d = d + .0032 * step(.0, .0012, edge) * (z > 0)                                                                             # one side laps over the other
+    d = d + .0022 * step(.0, .0012, edge) * (z > 0)                                                                             # one side laps over the other
     d = d + .0009 * np.exp(-((x - .0065) / .0009) ** 2) * (z > 0)                                                          # seam along the edge
-    seam = np.exp(-((ax - .058 - .10 * (y - .60)) / .0012) ** 2) * (z > 0) + np.exp(-((ax - .050 - .08 * (y - .60)) / .0012) ** 2) * (z <= 0)
+    seam = np.exp(-((ax - .086 - .22 * (y - .60)) / .0012) ** 2)
     return d + .0011 * seam
 
 
@@ -210,12 +226,15 @@ def vest_colour(p):
 def trousers(p):
     q = flip(p)
     x, y, z = q.T
-    d, s = limb(q, LEG, (-.05, .0, .06, .13, .20, L1, L1 + .014, L1 + .032, L1 + .048, L1 + .2), (.050, .053, .0535, .048, .0430, .0415, .0420, .0385, .0335, .027))
+    d, s = limb(q, LEG, (-.05, .0, .06, .13, .20, L1, L1 + .014, L1 + .032, L1 + .048, L1 + .2), (.056, .060, .0605, .055, .0485, .0465, .0470, .0440, .0395, .030))
+    thigh = (q - LEG[0]) @ ROT['thighL']
+    for c, r in (((.000, .104, .037), (.025, .092, .035)), ((-.033, .128, .014), (.030, .088, .038)), ((.023, .188, .026), (.024, .042, .028))):      # the three heads of it
+        d = smin(d, ellipsoid(thigh, c, r), .006)
     fold = .9 * creases(q, LEG[1] - LEG[0], .030, 41) * step(.10, .20, s) + 1.0 * creases(q, (0, 1, .1), .016, 42) * np.exp(-((s - L1 - .006) / .018) ** 2) + .8 * creases(q, (.7, .7, .2), .030, 43) * step(.09, -.02, s)
-    d = d - .0052 * fold * step(L1 + .036, L1 + .020, s) - .0016 * noise(q, .05, 45)
+    d = d - .0040 * fold * step(L1 + .036, L1 + .020, s) - .0016 * noise(q, .05, 45)
     d = d - .0030 * np.exp(-((s - L1 - .012) / .011) ** 2)
-    top = np.maximum(torso(p) - .002 - .002 * creases(p, (.6, .7, 0), .03, 44) * step(.50, .44, y), y - .53)
-    d = smin(d, top, .030)
+    top = np.maximum(chest(p) - .002 - .002 * creases(p, (.6, .7, 0), .03, 44) * step(.50, .44, y), y - .53)
+    d = smin(d, top, .022)
     knee = (q - LEG[1]) @ ROT['kneeL']
     patch = np.maximum(np.maximum(np.abs(knee[:, 0]) - .024, np.abs(knee[:, 1] - .012) - .034), -knee[:, 2])                    # a patch on each knee
     d = d - .0016 * step(.0015, -.0005, patch)
@@ -232,32 +251,36 @@ def trousers_colour(p):
     return blend(c, linear('#6e6250')[None], .8 * step(.001, -.001, patch))
 
 
+STOUT = 1.14  # the feet
+
+
 def boot(p):
     """Left leg, world frame."""
-    d, s = limb(p, [LEG[1], LEG[2]], (.02, .05, .09, .14, .19, .225, .26), (.0425, .0400, .0395, .0350, .0290, .0285, .030))
+    d, s = limb(p, [LEG[1], LEG[2]], (.02, .05, .09, .14, .19, .225, .26), (.0490, .0475, .0475, .0410, .0335, .0325, .034))
     axis = (LEG[2] - LEG[1]) / L2
     d = d - .0022 * creases(p, axis, .019, 61) * step(.13, .20, s) - .0012 * creases(p, axis, .03, 62) * step(.06, .12, s) * step(.17, .12, s)
     d = np.maximum(d, .036 - s)
-    cuff = np.maximum(limb(p, [LEG[1], LEG[2]], (.02, .07, .09), (.0468, .0440, .0425))[0], np.maximum(.030 - s, s - (.064 + .010 * np.abs(p[:, 0] - LEG[1][0]) / .04)))
-    f = p - LEG[2] * V3(1, 0, 1)
+    cuff = np.maximum(limb(p, [LEG[1], LEG[2]], (.02, .07, .09), (.0545, .0520, .0505))[0], np.maximum(.030 - s, s - (.064 + .010 * np.abs(p[:, 0] - LEG[1][0]) / .04)))
+    f = (p - LEG[2] * V3(1, 0, 1)) / STOUT
     x, y, z = f.T
     foot = smin(ellipsoid(f, (0, .034, -.008), (.029, .036, .036)), tube(f, [(0, .048, .004), (.001, .034, .042), (.002, .022, .072)], (.029, .0255, .022), .01), .016)
     foot = smin(foot, ellipsoid(f, (.003, .020, .076), (.0305, .0205, .036)), .014)
     foot = smin(foot, ellipsoid(f, (0, .016, -.020), (.0255, .03, .028)), .012)
     foot = foot + .0011 * np.exp(-((z - .062 - .15 * np.abs(x)) / .0013) ** 2) * step(.012, .02, y)                            # toe cap
     foot = foot - .0016 * creases(f, (0, .3, 1), .016, 63) * step(.02, .035, z) * step(.064, .05, z) * step(.02, .03, y)
-    foot = smax(foot, .007 - y, .003)
+    foot = smax(foot, .007 - y, .003) * STOUT
     d = smin(d, foot, .018)
     return smin(d, cuff, .0015)
 
 
 def sole(p):
-    x, y, z = (p - LEG[2] * V3(1, 0, 1)).T
-    half = K.spline((-.048, -.036, -.01, .03, .075, .1, .114), (.012, .0250, .0265, .0265, .0335, .027, .012), z)
-    out = np.hypot(np.maximum(np.abs(x - .0015) - half, 0), np.maximum(np.maximum(-.046 - z, z - .1125), 0)) + np.minimum(np.abs(x - .0015) - half, 0)
+    x, y, z = ((p - LEG[2] * V3(1, 0, 1)) / STOUT).T
+    x = x - .0015
+    toe, heel = (np.hypot(x / .0345, (z - .072) / .043) - 1) * .0345, np.hypot(x, z + .019) - .0268                              # round at both ends
+    out = np.minimum(np.minimum(toe, heel), np.maximum(np.abs(x) - K.spline((-.019, .01, .035, .072), (.0268, .0255, .0275, .0345), z), np.maximum(-.019 - z, z - .072)))
     d = np.maximum(out, np.maximum(-y, y - .0095 - .005 * step(.085, .11, z)))
     d = np.maximum(d, np.where((z > -.012) & (z < .03), .0045 - y, -1))
-    return d + .0008 * (np.sin(z * 900) > .6) * (y < .006)
+    return (d + .0008 * (np.sin(z * 900) > .6) * (y < .006)) * STOUT
 
 
 def boot_colour(p):
@@ -269,25 +292,25 @@ def boot_colour(p):
 
 def belt(p):
     y = p[:, 1] - .541 - .07 * p[:, 2] - .03 * p[:, 0]
-    return smax(np.abs(torso(p) - .0135) - .0032, np.abs(y) - .0115, .0015) + .0007 * np.exp(-((np.abs(y) - .0085) / .0008) ** 2)
+    return smax(np.abs(chest(p) - .0135) - .0032, np.abs(y) - .0115, .0015) + .0007 * np.exp(-((np.abs(y) - .0085) / .0008) ** 2)
 
 
 def sash(p):
     """A strap from the right shoulder to the left hip."""
     n = np.array([.74, .67, 0], np.float32) / np.hypot(.74, .67)
     t = (p - V3(-.012, .668, 0)) @ n
-    return smax(np.abs(torso(p) - .0125) - .0026, np.maximum(np.abs(t) - .0095, .530 - p[:, 1]), .0015) + .0006 * np.exp(-((np.abs(t) - .0070) / .0007) ** 2)
+    return smax(np.abs(chest(p) - .0130) - .0026, np.maximum(np.abs(t) - .0095, .530 - p[:, 1]), .0015) + .0006 * np.exp(-((np.abs(t) - .0070) / .0007) ** 2)
 
 
 def trunk_parts():
-    add('shirt', 'linen', shirt, (-.24, .60, -.1), (.24, .80, .1), .0032, 9000, lambda p: blend(linear('#a8987a')[None], linear('#6f6049')[None], np.clip(.35 + .5 * noise(p, .05, 81), 0, 1)),
-        lambda p: both(p, sleeve_w))
-    add('vest', 'leather', vest, (-.13, .42, -.1), (.13, .80, .1), .0027, 13000, vest_colour, trunk)
-    add('trousers', 'canvas', trousers, (-.20, .19, -.1), (.20, .55, .15), .0032, 14000, trousers_colour, lambda p: both(p, leg_w))
-    add('boot', 'leather', boot, (.05, .005, -.07), (.18, .26, .15), .0026, 7500, boot_colour, lambda p: along(p, LEG, ['thighL', 'kneeL', 'shinL', 'footL'], (-.02, .0)), mirror=True)
-    add('sole', 'rubber', sole, (.06, -.004, -.06), (.18, .022, .13), .0018, 1600, '#1a1310', 'footL', mirror=True)
-    add('belt', 'leather', belt, (-.12, .51, -.1), (.12, .57, .1), .0016, 4500, '#2a170e', trunk)
-    add('sash', 'leather', sash, (-.14, .52, -.1), (.14, .80, .1), .0016, 4500, '#3b2214', trunk)
+    add('shirt', 'linen', shirt, (-.22, .66, -.11), (.22, .82, .12), .0032, 5000, lambda p: blend(linear('#a8987a')[None], linear('#6f6049')[None], np.clip(.35 + .5 * noise(p, .05, 81), 0, 1)),
+        trunk)
+    add('vest', 'leather', vest, (-.17, .42, -.11), (.17, .84, .125), .0027, 16000, vest_colour, trunk)
+    add('trousers', 'canvas', trousers, (-.23, .19, -.11), (.23, .55, .15), .0032, 14000, trousers_colour, lambda p: both(p, leg_w))
+    add('boot', 'leather', boot, (.05, .005, -.08), (.21, .27, .16), .0026, 7500, boot_colour, lambda p: along(p, LEG, ['thighL', 'kneeL', 'shinL', 'footL'], (-.02, .0)), mirror=True)
+    add('sole', 'rubber', sole, (.06, -.004, -.07), (.20, .025, .15), .0018, 1600, '#1a1310', 'footL', mirror=True)
+    add('belt', 'leather', belt, (-.13, .51, -.1), (.13, .57, .1), .0016, 4500, '#2a170e', trunk)
+    add('sash', 'leather', sash, (-.17, .52, -.12), (.17, .84, .13), .0016, 4500, '#3b2214', trunk)
 
 
 def both(p, weights):
@@ -301,19 +324,52 @@ def both(p, weights):
     return out
 
 
-# ------------------------------------------------------------------ arms: bare shell below the rolled sleeves
+# ------------------------------------------------------------------ arms: bare shell, leather from the forearm down
+
+def groove(a, b, width):
+    """1 where two bulges meet."""
+    return np.exp(-((a - b) / width) ** 2)
+
+
+def fibres(p, n, seed):
+    """Fine ridges that run down a limb, 0..1."""
+    return .5 + .5 * np.sin(np.arctan2(p[:, 0], p[:, 2]) * n + 2.2 * noise(p, .035, seed) + 14 * p[:, 1])
+
+
+def muscles(p):
+    """Frame of the upper arm: y from the shoulder to the elbow, z the inside of the bend, -x outwards. → the shape and its grooves"""
+    x, y, z = p.T
+    bone = loft(z, x, y, [(-.01, 0, .030, .032, .030, 2), (.05, .002, .034, .036, .034, 2.1), (.10, .002, .034, .036, .035, 2.1), (.135, .001, .030, .032, .033, 2.1), (A1, 0, .025, .029, .030, 2), (A1 + .012, 0, .020, .022, .024, 2)])
+    shoulder = ellipsoid(p, (-.006, .020, 0), (.053, .074, .056))
+    biceps, triceps, outer = ellipsoid(p, (.005, .100, .023), (.033, .052, .033)), ellipsoid(p, (.001, .092, -.023), (.040, .064, .033)), ellipsoid(p, (-.029, .122, .002), (.015, .042, .019))
+    arm = smin(smin(smin(bone, biceps, .005), triceps, .005), outer, .004)
+    deep = np.maximum(groove(biceps, triceps, .004) * step(.045, .07, y) * step(.160, .135, y), groove(shoulder, arm, .0035))
+    for s in (-1, 1):                                                                                                           # the shoulder is three of them
+        deep = np.maximum(deep, .8 * np.exp(-(tube(p, [(-.030, -.052, s * .020), (-.058, .010, s * .024), (-.042, .066, s * .008)], 0) / .0035) ** 2))
+    return smin(shoulder, arm, .0025), deep
+
+
+def upper(p):
+    d, deep = muscles(p)
+    return d + .0026 * deep - .0011 * fibres(p, 30, 121)
+
+
+def forearm_shape(p):
+    x, y, z = p.T
+    d = loft(z, x, y, [(-.030, 0, .024, .026, .026, 2), (-.008, 0, .032, .034, .032, 2), (.025, .001, .035, .036, .038, 2.1), (.055, .001, .033, .034, .037, 2.1), (.09, 0, .027, .028, .031, 2.1), (.125, 0, .022, .023, .025, 2.1), (.138, 0, .020, .021, .023, 2)])
+    return smin(d, ellipsoid(p, (.020, .032, .012), (.023, .054, .025)), .006)
+
 
 def forearm(p):
     """Frame of the forearm: y from the elbow to the wrist, -z the outer edge."""
     x, y, z = p.T
-    d = loft(z, x, y, [(-.030, 0, .020, .020, .020, 2), (-.01, 0, .026, .026, .025, 2), (.02, -.001, .027, .029, .027, 2.1), (.05, -.001, .026, .029, .027, 2.1), (.09, 0, .021, .023, .022, 2.1), (.125, 0, .0165, .017, .0185, 2.1), (.150, 0, .015, .015, .018, 2)])
-    for at, depth in ((.006, .0035), (.128, .002)):
-        d = d + depth * np.exp(-((y - at - .12 * np.abs(z)) / .0022) ** 2)
-    d = d + .0016 * np.exp(-((np.abs(x) - .011) / .0016) ** 2) * (z < 0) * step(.012, .03, y)
-    for i, at in enumerate((.022, .042, .062, .082)):                                                                          # the spines on a roach's shin
+    d = forearm_shape(p)
+    d = d + .0035 * np.exp(-((y - .002 - .12 * np.abs(z)) / .0022) ** 2) - .0010 * fibres(p, 26, 122) * step(.005, .02, y)
+    d = d + .0018 * np.exp(-((np.abs(x) - .014) / .0016) ** 2) * (z < 0) * step(.012, .03, y)
+    for i, at in enumerate((.010, .027, .044)):                                                                                # the spines on a roach's shin
         for s in (-1, 1):
-            a = V3(s * .009, at, -.021)
-            d = smin(d, capsule(p, a, a + V3(s * .010, .017, -.021 + .002 * i), .0046, .0006), .004)
+            a = V3(s * .010, at, -.030)
+            d = smin(d, capsule(p, a, a + V3(s * .010, .014, -.021 + .002 * i), .0052, .0006), .004)
     return d
 
 
@@ -329,111 +385,169 @@ def chitin(p, lightness, seed=0):
 
 
 def bracer(p):
-    x, y, z = p.T
-    core = loft(z, x, y, [(.04, -.001, .026, .029, .027, 2.1), (.06, -.001, .026, .028, .027, 2.1), (.09, 0, .021, .023, .022, 2.1), (.125, 0, .0165, .017, .0185, 2.1), (.140, 0, .0155, .016, .018, 2)])
-    d = smax(core - .0042 - .001 * creases(p, (0, 1, 0), .02, 101), np.maximum(.058 - y, y - .134), .002)
-    for at in (.068, .096, .123):
+    y = p[:, 1]
+    core = forearm_shape(p)
+    d = smax(core - .0042 - .001 * creases(p, (0, 1, 0), .02, 101), np.maximum(.060 - y, y - .122), .002)
+    for at in (.071, .091, .111):
         d = smin(d, smax(core - .0066, np.abs(y - at) - .0042, .001), .0006)
     return d
 
 
-def hand(p):
-    """Frame of the hand in palm lengths: fingers towards +y, palm towards -z; the fingers fold at two joints."""
-    d = smin(ellipsoid(p, (0, .42, 0), (.56, .58, .30)), ellipsoid(p, (0, .08, 0), (.44, .30, .34)), .2)
-    for i, (x, length, r) in enumerate(((-.43, 1.52, .135), (-.145, 1.72, .15), (.145, 1.76, .15), (.42, 1.62, .145))):
-        a, b, c, e = V3(x, .78, .02), V3(x * 1.06, 1.08, .02), V3(x * 1.1, 1.36, -.01), V3(x * 1.12, length, -.06)
-        finger = tube(p, [a, b, c, e], (r * 1.02, r * .98, r * .9, r * .62), .05)
-        for k in (b, c):
-            finger = finger + .028 * np.exp(-((p[:, 1] - k[1]) / .035) ** 2)
-        d = smin(d, finger, .07)
-        d = smin(d, ellipsoid(p, (x, .84, .11), (.14, .15, .12)), .06)                                                         # knuckles
-    thumb = tube(p, [(.36, .22, -.10), (.72, .52, -.20), (.90, .86, -.24)], (.20, .175, .10), .06)
-    d = smin(d, thumb, .10)
-    return d + .03 * np.exp(-((p[:, 1] - .62 + .1 * p[:, 0] ** 2) / .04) ** 2) * (p[:, 2] > .1)
+# The gloves, in the frame of the hand and in palm lengths: fingers towards +y, palm towards -z, thumb towards +x
 
-
-def hand_w(p):
+def cuff(p):
     x, y, z = p.T
-    thumb = step(.30, .58, x - .45 * y) * step(.15, .4, y) * (1 - step(1.0, 1.1, y))
-    f, t = step(.9 - .14, .9 + .14, y), step(1.34 - .12, 1.34 + .12, y)
-    return {'thumbL': thumb, 'tipL': (1 - thumb) * t, 'fingerL': (1 - thumb) * (f - t), 'handL': (1 - thumb) * (1 - f)}
+    d = loft(z, x, y, [(-.58, 0, .53, .55, .58, 2.1), (-.30, 0, .43, .45, .49, 2.1), (-.06, 0, .36, .38, .43, 2.2), (.20, 0, .30, .34, .42, 2.3)])
+    d = d - .022 * creases(p, (0, 1, .1), .17, 131) * step(-.35, -.15, y)
+    d = smin(d, smax(d - .030, np.abs(y + .525) - .045, .02), .01)                                                               # its hem
+    d = smin(d, smax(d - .045, np.abs(y + .13) - .075, .02), .008)                                                               # a strap round the wrist
+    d = np.minimum(d, smax(box(p, (-.10, -.13, .445), (.12, .105, .035), .02), -box(p, (-.10, -.13, .47), (.07, .055, .06), .01), .01))
+    return d + .012 * np.exp(-((y + .455) / .012) ** 2)
+
+
+FINGERS = [(-.395, .135), (-.135, .150), (.130, .152), (.385, .146)]  # little finger first: place across the hand, thickness
+
+
+def fist(p):
+    x, y, z = p.T
+    d = loft(z, x, y, [(-.12, 0, .29, .30, .37, 2.3), (.15, -.01, .31, .34, .44, 2.5), (.50, -.03, .32, .40, .52, 2.8), (.80, -.05, .30, .40, .53, 2.9), (.93, -.07, .22, .33, .49, 2.7)])
+    bar = None
+    for i, (a, r) in enumerate(FINGERS):
+        drop = (.07, .01, 0, .03)[i]                                                                                            # the knuckles stand in a bow
+        k, m, e, c = V3(a, .88 - drop, .145 - .4 * drop), V3(a * .99, 1.0 - drop, -.44), V3(a * .97, .50, -.60), V3(a * .95, .40, -.34)
+        f = smin(tube(p, [k, m, e, c], (r * 1.05, r * 1.0, r * .98, r * .9), .05), ellipsoid(p, k + V3(0, -.01, .035), (r * .98, .15, .125)), .05)
+        for at, n in ((m + V3(0, .0, .22), (0, 0, 1)), (m * V3(1, .62, 1) + V3(0, .12, -.09), (0, 1, 0))):                        # leather folds at the joints
+            f = f + .016 * np.exp(-(((p - at) @ V3(*n)) / .028) ** 2)
+        bar = f if bar is None else smin(bar, f, .022)
+    d = smin(d, bar, .05)
+    thumb = tube(p, [(.34, .12, -.14), (.56, .44, -.40), (.44, .66, -.74), (.10, .64, -.80)], (.235, .185, .160, .140), .05)
+    thumb = thumb + .018 * np.exp(-(((p - V3(.47, .62, -.70)) @ K.unit(V3(-.5, .1, -.3))) / .03) ** 2)
+    d = smin(d, thumb, .035)
+    back = (z > .05) * step(.14, .24, y) * step(.80, .66, y)
+    for a in (-.265, 0, .258):                                                                                                   # three seams on the back of it
+        d = d - .016 * np.exp(-((x - a * (.75 + .3 * y)) / .020) ** 2) * back
+    return d - .014 * creases(p, (.2, 1, .2), .20, 132) * step(.45, .1, y)
+
+
+def palm(p):
+    x, y, z = p.T
+    d = loft(z, x, y, [(-.12, 0, .29, .30, .37, 2.3), (.15, 0, .27, .32, .44, 2.5), (.55, .01, .23, .28, .53, 2.8), (.82, .01, .20, .22, .53, 2.8), (.94, .01, .15, .17, .49, 2.6)])
+    for i, (a, r) in enumerate(FINGERS):
+        long, lean = (.74, .96, 1.04, .94)[i], a * .62
+        k = V3(a * 1.02, (.78, .86, .88, .84)[i], .02)
+        at = lambda s, z_: k + V3(np.sin(lean) * s * long, np.cos(lean) * s * long, z_)
+        f = tube(p, [k, at(.42, .03), at(.74, -.01), at(1.0, -.08)], (r * 1.1, r * 1.02, r * .96, r * .84), .05)
+        for s in (.42, .74):
+            f = f + .014 * np.exp(-(((p - at(s, 0)) @ V3(np.sin(lean), np.cos(lean), 0)) / .03) ** 2)
+        d = smin(smin(d, f, .05), ellipsoid(p, k + V3(0, .02, .10), (r, .14, .11)), .05)
+    d = smin(d, tube(p, [(.32, .12, -.08), (.68, .46, -.16), (.90, .72, -.16), (1.04, .98, -.12)], (.24, .185, .160, .135), .05), .06)
+    d = smin(d, ellipsoid(p, (.30, .30, -.16), (.22, .30, .17)), .06)
+    for a in (-.265, 0, .258):
+        d = d - .016 * np.exp(-((x - a * (.75 + .3 * y)) / .020) ** 2) * (z > .05) * step(.14, .24, y) * step(.76, .62, y)
+    return d - .014 * creases(p, (.2, 1, .2), .20, 132) * step(.45, .1, y)
+
+
+def glove(p):
+    """Dark leather, rubbed pale over the knuckles and along the back."""
+    worn = np.clip(.40 + .45 * noise(p, .9, 133) + .25 * noise(p, .25, 134), 0, 1)
+    c = blend(linear('#26150c')[None], linear('#56331d')[None], worn)
+    return blend(c, linear('#8a6240')[None], .55 * np.exp(-((p[:, 1] - .90) / .13) ** 2) * step(.06, .24, p[:, 2]))
+
+
+def shoulder_colour(p):
+    deep = muscles(p)[1]
+    return chitin(p, .36 + .13 * fibres(p, 30, 121) - .30 * deep + .08 * step(.0, -.05, p[:, 0]), 1)
 
 
 def arm_parts():
-    add('forearm', 'chitin', forearm, (-.045, -.035, -.06), (.045, .155, .04), .0021, 4500, lambda p: chitin(p, .40 + .16 * step(.10, .0, p[:, 1]) - .30 * step(-.028, -.04, p[:, 2]), 1), 'foreL', True, 'foreL')
-    add('bracer', 'leather', bracer, (-.04, .05, -.04), (.04, .145, .04), .0018, 3000, lambda p: blend(linear('#3a2013')[None], linear('#5d3a22')[None], np.clip(.5 + .6 * noise(p, .03, 103), 0, 1)), 'foreL', True, 'foreL')
-    add('hand', 'chitin', hand, (-.8, -.35, -.55), (1.2, 2, .5), .055, 5000, lambda p: chitin(p * .05, .36 - .16 * step(1.2, 1.7, p[:, 1]), 2), hand_w, True, 'handL', D['hand'])
+    add('upper', 'chitin', upper, (-.085, -.075, -.085), (.07, A1 + .03, .085), .0024, 9000, shoulder_colour, 'upperL', True, 'upperL')
+    add('forearm', 'chitin', forearm, (-.055, -.04, -.075), (.055, .165, .055), .0022, 6000, lambda p: chitin(p, .40 + .12 * fibres(p, 26, 122) + .10 * step(-.002, -.012, p[:, 1]) - .26 * np.exp(-((p[:, 1] - .002 - .12 * np.abs(p[:, 2])) / .0035) ** 2) - .30 * step(-.036, -.048, p[:, 2]), 1), 'foreL', True, 'foreL')
+    add('bracer', 'leather', bracer, (-.05, .05, -.05), (.05, .13, .055), .0019, 3000, lambda p: blend(linear('#3a2013')[None], linear('#5d3a22')[None], np.clip(.5 + .6 * noise(p, .03, 103), 0, 1)), 'foreL', True, 'foreL')
+    G = D['hand']
+    add('cuff', 'leather', cuff, (-.75, -.65, -.75), (.75, .30, .75), .040, 3600, glove, 'handL', True, 'handL', G)
+    add('fist', 'leather', fist, (-.75, -.2, -1.1), (.95, 1.3, .5), .036, 9000, glove, 'fistL', True, 'fistL', G)
+    add('palm', 'leather', palm, (-1.0, -.2, -.5), (1.4, 2.2, .45), .040, 7000, glove, 'palmL', True, 'palmL', G)
 
 
 # ------------------------------------------------------------------ head (in units of half its height)
 
-H = .088
-EYE = dict(c=(.500, .150, .470), r=(.235, .375, .265), yaw=.72, pitch=-.10, roll=-.30)
+H = D['skull']
+EYE = dict(c=(.515, .235, .420), r=(.225, .400, .270), yaw=.80, pitch=-.06, roll=-.26)
 
 
 def eye_shape(q, grow=1.):
     return turned(q, EYE['c'], tuple(a * grow for a in EYE['r']), EYE['yaw'], EYE['pitch'], EYE['roll'])[0]
 
 
-GROOVES = [[(0, 1.0, -.10), (0, .84, .38), (0, .52, .74)], [(0, .52, .74), (.13, .30, .86), (.17, .0, .86), (.24, -.30, .80)], [(0, -.47, .92), (.20, -.44, .84), (.36, -.36, .66)],
-           [(.84, .55, -.25), (.50, .92, -.40), (0, 1.04, -.48)], [(.80, -.1, -.40), (.62, .74, -.72), (0, .90, -.86)]]
+SOCKET = V3(.235, .47, .775)  # of the feeler, see body.js
+GROOVES = [[(0, 1.0, -.10), (0, .84, .38), (0, .58, .74)], [(0, .58, .74), (.30, .10, .80), (.33, -.28, .74)],                          # the fork on a roach's forehead
+           [(0, -.34, .86), (.20, -.32, .82), (.38, -.24, .62)], [(0, -.60, .80), (.14, -.60, .78), (.28, -.56, .62)]]
+
+
+def seams(q):
+    """How far from where the plates meet behind: two bands that arch across."""
+    x, y = q[:, 0], q[:, 1]
+    return np.where(q[:, 2] < -.12, np.minimum(np.abs(y - .66 + .50 * x ** 2), np.abs(y - .34 + .55 * x ** 2)) * .9, 9)
 
 
 def head(p):
+    """A pear that stands on its tip: wide between the eyes, narrow at the mouth, rather flat in front."""
     q = flip(p)
-    d = smin(ellipsoid(q, (0, .25, -.14), (.75, .72, .88)), ellipsoid(q, (0, -.18, -.32), (.52, .62, .52)), .25)
-    d = smin(d, tube(q, [(0, .16, .28), (0, -.36, .44), (0, -.74, .52)], (.56, .40, .25), .2), .22)
-    d = smin(d, ellipsoid(q, (.40, -.30, .20), (.24, .40, .40)), .16)                                                          # cheeks
-    d = smin(d, tube(q, [(.09, .27, .80), (.40, .53, .66), (.70, .50, .28), (.80, .30, -.05)], (.055, .085, .085, .03), .05), .09)      # brows that frown
-    d = smin(d, tube(q, [(.30, -.16, .66), (.58, -.24, .46), (.74, -.02, .18)], (.04, .055, .04), .05), .08)
+    d = smin(smin(ellipsoid(q, (0, .30, .12), (.66, .64, .46)), ellipsoid(q, (0, .36, -.14), (.50, .60, .58)), .16), tube(q, [(0, .22, .24), (0, -.26, .38), (0, -.62, .46)], (.58, .43, .27), .2), .20)
+    d = smin(d, ellipsoid(q, (.30, -.20, .22), (.24, .44, .38)), .14)                                                          # cheeks
+    d = smax(d, (q - V3(0, .1, .80)) @ K.unit(V3(.20, -.02, 1)), .14)
+    d = smin(d, tube(q, [(.10, .30, .78), (.40, .60, .62), (.60, .66, .24), (.60, .52, -.02)], (.05, .080, .070, .03), .05), .09)        # brows that frown
     d = smax(d, -eye_shape(q, 1.07), .03)
-    for line, depth in zip(GROOVES, (.045, .035, .055, .040, .040)):                                                             # where the plates of the skull meet
-        d = d + dent(q, line, .034, depth)
-    d = smin(d, tube(q, [(.10, .66, .66), (.20, .94, .10), (.16, .98, -.40)], (.02, .045, .02), .05), .10)                        # two low ridges over the crown
-    socket = V3(.235, .47, .775)
-    d = smin(d, ring(q, socket, K.unit(V3(.22, .62, .75)), .085, .036), .04)
-    d = smax(d, -ellipsoid(q, socket, (.07, .07, .07)), .02)
-    return d
+    d = smax(d, (q - V3(0, .20, -.56)) @ K.unit(V3(.10, .34, -1)), .22)                                                        # flat behind as well
+    for line, deep in zip(GROOVES, (.040, .040, .050, .040)):                                                                    # where the plates of the skull meet
+        d = d + dent(q, line, .032, deep)
+    d = d + .038 * np.exp(-(seams(q) / .034) ** 2)
+    d = smin(d, ring(q, SOCKET, K.unit(V3(.22, .62, .75)), .085, .036), .04)
+    d = smax(d, -ellipsoid(q, SOCKET, (.07, .07, .07)), .02)
+    return smin(d, ellipsoid(q, SPOT, (.050, .060, .035)), .012)
+
+
+SPOT = V3(.115, .33, .795)  # a pale simple eye beside each feeler
 
 
 def head_colour(p):
     q = flip(p)
-    light = .31 + .09 * step(.1, .7, q[:, 2]) - .20 * step(.0, -.8, q[:, 2]) - .14 * step(.55, 1.0, q[:, 1])
-    light = light + .22 * np.exp(-(tube(q, [(0, -.47, .92), (.20, -.44, .84), (.36, -.36, .66)], 0) / .07) ** 2) + .24 * step(.20, .06, np.linalg.norm(q - V3(.235, .47, .775), axis=1))
-    lines = np.min([tube(q, a, 0) for a in GROOVES], 0)
-    return chitin(p * .09, light - .18 * step(.10, .0, eye_shape(q)) - .30 * np.exp(-(lines / .035) ** 2), 3)
+    light = .30 + .30 * step(-.22, -.44, q[:, 1]) * step(.1, .5, q[:, 2]) - .14 * step(.10, .40, q[:, 1]) * step(.5, .1, q[:, 0]) * step(.2, .6, q[:, 2]) - .10 * step(.0, -.8, q[:, 2])
+    light = light + .22 * step(.20, .06, np.linalg.norm(q - SOCKET, axis=1)) + .7 * step(.075, .045, np.linalg.norm(q - SPOT, axis=1))
+    lines = np.minimum(np.min([tube(q, a, 0) for a in GROOVES], 0), seams(q))
+    return chitin(p * .09, light - .18 * step(.10, .0, eye_shape(q)) - .26 * np.exp(-(lines / .035) ** 2), 3)
 
 
 def labrum(p):
     q = flip(p)
-    d = smin(ellipsoid(q, (0, -.62, .74), (.24, .17, .10)), ellipsoid(q, (.10, -.74, .735), (.12, .11, .07)), .04)
-    return d + dent(q, [(0, -.55, .9), (0, -.95, .88)], .03, .02)
+    d = smin(ellipsoid(q, (0, -.72, .66), (.22, .17, .10)), ellipsoid(q, (.09, -.84, .655), (.11, .10, .07)), .04)
+    return d + dent(q, [(0, -.66, .85), (0, -1.0, .80)], .03, .02)
 
 
 def jaw(p):
-    d = tube(p, [(.46, -.44, .40), (.50, -.70, .62), (.38, -.92, .84), (.16, -1.03, .95), (-.05, -1.06, .97)], (.18, .165, .125, .07, .012), .06)
-    d = d + dent(p, [(.62, -.55, .55), (.58, -.80, .74), (.40, -1.0, .90)], .03, .022)
-    for a, r in (((.24, -.93, .92), .05), ((.34, -.86, .84), .05)):
-        d = smin(d, capsule(p, a, np.array(a) + (-.10, .05, .03), r, .008), .03)
-    return d
+    """Small, half hidden beside the lip."""
+    d = tube(p, [(.28, -.50, .44), (.30, -.74, .54), (.17, -.95, .62), (.02, -1.0, .64)], (.13, .115, .08, .02), .05)
+    return d + dent(p, [(.44, -.62, .50), (.36, -.86, .62)], .03, .018)
 
 
 def palp(p):
-    pts = [(.38, -.66, .34), (.56, -.92, .46), (.60, -1.16, .64), (.50, -1.30, .86)]
-    d = tube(p, pts, (.060, .050, .046, .060), .0)
+    """The feelers of the mouth: a long pair that hangs out in front, and a short one between."""
+    pts = [(.32, -.52, .42), (.56, -.66, .62), (.66, -.92, .82), (.54, -1.10, 1.02)]
+    d = tube(p, pts, (.062, .054, .052, .074), .0)
     for a in pts[1:3]:
-        d = smin(d, np.linalg.norm(p - V3(*a), axis=1) - .062, .02)
-    pts = [(.24, -.80, .40), (.30, -1.02, .54), (.24, -1.14, .70)]
-    return np.minimum(d, tube(p, pts, (.045, .038, .044), .0))
+        d = smin(d, np.linalg.norm(p - V3(*a), axis=1) - .068, .02)
+    d = smin(d, ellipsoid(p, pts[3], (.078, .10, .10)), .04)
+    pts = [(.16, -.88, .52), (.22, -1.06, .68), (.16, -1.14, .84)]
+    return np.minimum(d, tube(p, pts, (.045, .040, .050), .0))
 
 
 def head_parts():
     def part(name, material, f, lo, hi, h, target, colour, mirror=False, bone='head'):
         add(name, material, f, lo, hi, h, target, colour, bone, mirror, 'head', H)
     part('head', 'chitin', head, (-1, -1.1, -1.15), (1, 1.15, 1.1), .030, 16000, head_colour)
-    part('labrum', 'chitin', labrum, (-.35, -1, .55), (.35, -.4, .95), .022, 1200, lambda p: chitin(p * .09, .40 - .25 * step(-.62, -.85, p[:, 1]), 4))
-    part('jaw', 'chitin', jaw, (-.12, -1.2, .1), (.8, -.2, 1.15), .022, 2200, lambda p: chitin(p * .09, .30 - .30 * step(.40, .16, p[:, 0]), 5), True, 'jawL')
-    part('palp', 'chitin', palp, (.1, -1.45, .2), (.75, -.5, 1), .018, 1400, lambda p: chitin(p * .09, .55, 6), True, 'jawL')
+    part('labrum', 'chitin', labrum, (-.35, -1.1, .45), (.35, -.5, .85), .020, 1200, lambda p: chitin(p * .09, .74 - .25 * step(-.80, -.98, p[:, 1]), 4))
+    part('jaw', 'chitin', jaw, (-.12, -1.15, .2), (.6, -.3, .85), .018, 1600, lambda p: chitin(p * .09, .46 - .40 * step(.20, .06, p[:, 0]), 5), True, 'jawL')
+    part('palp', 'chitin', palp, (.05, -1.3, .25), (.8, -.4, 1.2), .018, 1800, lambda p: chitin(p * .09, .78, 6), True, 'jawL')
     u, w = np.meshgrid(np.linspace(0, 2 * np.pi, 25), np.linspace(.0, np.pi * .62, 11))                                          # only what shows of it
     ball = np.stack([np.cos(u) * np.sin(w), np.sin(u) * np.sin(w), np.cos(w)], -1).reshape(-1, 3) * EYE['r']
     m = turned(np.zeros((1, 3), np.float32), (0, 0, 0), (1, 1, 1), EYE['yaw'], EYE['pitch'], EYE['roll'])[1]
@@ -448,7 +562,7 @@ def head_parts():
 
 # ------------------------------------------------------------------ what hangs from the belt
 
-REEL = V3(.118, .497, -.012)
+REEL = V3(.126, .497, -.012)
 
 
 def reel_parts():
@@ -489,16 +603,13 @@ def reel_parts():
     add('bottle', 'steel', bottle, (.005, .44, -.13), (.08, .59, -.07), .0019, 1800, '#a7adb2', 'hip', mirror=True)
     add('strap', 'leather', lambda p: np.maximum(np.abs(capsule(p, V3(.032, .468, -.101), V3(.032, .468, -.101) + K.unit(V3(.16, .97, -.10)) * .060, .0155) - .0015) - .0012,
         np.minimum(np.abs(p[:, 1] - .482), np.abs(p[:, 1] - .514)) - .0042), (.005, .46, -.13), (.07, .53, -.07), .0015, 1800, '#2a170e', 'hip', mirror=True)
-    hose = [V3(.0475, .560, -.110), V3(.062, .575, -.108), V3(.084, .562, -.090), V3(.100, .532, -.058), V3(.108, .505, -.018)]
+    hose = [V3(.0475, .560, -.110), V3(.062, .575, -.108), V3(.090, .562, -.090), V3(.108, .532, -.058), V3(.116, .505, -.018)]
     line = lambda n: np.stack([K.spline(np.arange(5), [h[i] for h in hose], np.linspace(0, 4, n)) for i in range(3)], 1)
     put('hose', 'rubber', outward(*K.bar(line(25), .0036, 10)), '#15130f', shell(*K.bar(line(11), .0036, 6)), 'hip', True)
 
 
 def small_parts():
-    def front(y, off=0.0):                                                                                                      # where the chest is at this height
-        z = np.linspace(0, .14, 400)
-        p = np.stack([np.zeros(400), np.full(400, y), z], 1).astype(np.float32)
-        return float(z[np.argmin(np.abs(vest(p) - off))])
+    front = lambda y: max(depth(vest, x, y) for x in (-.006, 0, .006))
     face = lambda y: K.unit(V3(0, front(y - .01) - front(y + .01), .02))
 
     def button(p, c, n, r):
@@ -509,9 +620,9 @@ def small_parts():
         a, b = q @ side, q @ up
         d = d + .0009 * step(r * .78, r * .70, np.hypot(a, b)) * (q @ n > 0)
         return np.maximum(d, -(np.hypot(np.abs(a) - r * .25, np.abs(b) - r * .25) - r * .13))
-    ys = (.580, .613, .646, .679)
+    ys = (.579, .613, .692)
     spots = [(V3(.0005, y, front(y)), face(y)) for y in ys]
-    add('buttons', 'horn', lambda p: np.min([button(p, c, n, .0068) for c, n in spots], 0), (-.012, .565, .05), (.012, .695, .11), .0009, 3600, '#d8c7a0', trunk)
+    add('buttons', 'horn', lambda p: np.min([button(p, c, n, .0068) for c, n in spots], 0), (-.012, .565, .05), (.012, .695, .125), .0009, 3600, '#d8c7a0', trunk)
 
     bx = front(.541) + .010
     def buckle(p):                                                                                                              # a network socket
@@ -524,7 +635,7 @@ def small_parts():
     add('buckle', 'brass', buckle, (-.03, .52, bx - .01), (.03, .575, bx + .012), .0009, 3600, '#a87b3a', 'hip')
 
     def pouch(p):
-        q = p - V3(-.060, .512, .072)
+        q = p - V3(-.064, .512, .075)
         c, s = np.cos(-.62), np.sin(-.62)
         q = np.stack([c * q[:, 0] - s * q[:, 2], q[:, 1], s * q[:, 0] + c * q[:, 2]], 1).astype(np.float32)
         d = box(q, (0, 0, 0), (.020, .023, .012), .006) - .001 * noise(p, .02, 7)
@@ -592,23 +703,37 @@ def antennae():
     put('antenna', 'chitin', (v, t), linear('#3a140a') + (linear('#a3562a') - linear('#3a140a')) * np.repeat(k, 10)[:, None], shell(a, b), chained, True)
 
 
+# The top of the cloak lies in folds round the neck and up the back of the head, so that only the crown looks out.
+# Each fold: height in front, at the side and behind; how far out at the side, in front and behind; how thick in front and behind
+FOLDS = [(.752, .845, .893, .073, .076, .068, .0100, .0130), (.747, .822, .869, .089, .090, .088, .0165, .0175), (.737, .803, .839, .106, .099, .104, .0160, .0200),
+         (.738, .796, .808, .120, .096, .108, .0120, .0200)]
+
+
 def cowl():
-    """The cloak is gathered round the neck in thick folds."""
+    a = np.linspace(-np.pi, np.pi, 41)[:-1]
+    ahead, behind, side = np.maximum(0, np.cos(a)), np.maximum(0, -np.cos(a)), np.sin(a)
+    rings = []
+    for i, (yf, ys, yb, xw, zf, zb, rf, rb) in enumerate(FOLDS):
+        sag = .012 * behind ** 6 * (i > 0) + .0075 * np.sin(2 * a + 2.1 * i) * behind                                           # it hangs in loops, none like the next
+        y = ys + (yf - ys) * ahead ** .75 + (yb - ys) * behind ** .9 - sag
+        rings.append((np.stack([xw * side * (1 + .03 * np.sin(3 * a + i)), y, -.004 + zf * ahead - zb * behind], 1), rf + (rb - rf) * step(.3, -.6, np.cos(a))))
+
     def f(p):
         d = None
-        for i, (up, out, r, lean) in enumerate(((.000, .000, .0175, .0), (-.016, .012, .0165, .006), (.014, -.010, .0135, -.004))):
-            a = np.linspace(-np.pi, np.pi, 33)[:-1]
-            x = (.066 + out) * np.sin(a) * (1 + .05 * np.sin(3 * a + i))
-            z = -.004 + (.060 + out + .018 * (np.cos(a) > 0) * np.cos(a)) * np.cos(a)
-            y = .783 + up - .034 * np.maximum(0, np.cos(a)) ** 1.5 + .010 * np.maximum(0, -np.cos(a)) + .0035 * np.sin(2.3 * a + 2 * i) + lean * np.cos(a)
-            pts = np.stack([x, y, z], 1).astype(np.float32)
-            e = tube(p, list(pts) + [pts[0]], r, .004)
-            d = e if d is None else smin(d, e, .007)
-        a = np.arctan2(p[:, 0], p[:, 2])
-        return d - .0032 * creases(p, (.2, 1, .2), .017, 111) - .0022 * np.sin(a * 13 + 60 * p[:, 1]) * step(.5, 1.2, np.abs(a))
+        for (c, r), after in zip(rings, rings[1:] + [None]):
+            sets = [(c, r)] + ([((c + after[0]) / 2 * np.array([.93, 1, .93]), np.minimum(r, after[1]) * .68)] if after else [])   # and the cloth between two folds
+            for pts, fat in sets:
+                pts = pts.astype(np.float32)
+                e = tube(p, list(pts) + [pts[0]], np.append(fat, fat[0]), .004)
+                d = e if d is None else smin(d, e, .0035)
+        return d - .0014 * creases(p, (.2, 1, .2), .026, 111)
     wool = lambda p: blend(linear('#1f3a24')[None], linear('#375a38')[None], np.clip(.5 + .5 * noise(p, .05, 112), 0, 1))
-    add('cowl', 'wool', f, (-.12, .70, -.12), (.12, .83, .13), .0032, 8000, wool, lambda p: {'chest': 1 - .45 * step(.77, .81, p[:, 1]), 'neck': .45 * step(.77, .81, p[:, 1])})
-    z = np.linspace(.02, .16, 600)
+
+    def weights(p):                                                                                                             # the upper folds go with the head
+        k, n = .6 * step(.835, .895, p[:, 1]), .45 * step(.77, .83, p[:, 1])
+        return {'chest': (1 - n) * (1 - k), 'neck': n * (1 - k), 'head': k}
+    add('cowl', 'wool', f, (-.16, .70, -.15), (.16, .93, .14), .0032, 12000, wool, weights)
+    z = np.linspace(.02, .17, 600)
     line = f(np.stack([0 * z, 0 * z + .736, z], 1).astype(np.float32))
     c, n = V3(.0, .736, z[np.flatnonzero(line < 0)[-1]] + .001 if (line < 0).any() else .10), K.unit(V3(.0, .10, 1))
 

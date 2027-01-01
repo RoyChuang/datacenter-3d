@@ -13,7 +13,6 @@ export function materials(envMap, maps) {
     eye: set(THREE.MeshPhysicalMaterial, { map: eyes, emissiveMap: eyes, emissive: 0xffffff, emissiveIntensity: 0.75, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.05 }),
     wing: set(THREE.MeshPhysicalMaterial, { map: veins(), transparent: true, depthWrite: false, roughness: 0.25, clearcoat: 0.6, ...two }),
     cloak: set(THREE.MeshStandardMaterial, { map: maps.cloakColour, normalMap: maps.cloakRelief, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.92, envMapIntensity: 0.45, ...two }),
-    shell: set(THREE.MeshStandardMaterial, { color: 0x7d2a14, roughness: 0.3 }), // the spread fingers
   };
   const fade = thin(all, { cloak: [worn, 'uniform sampler2D wear;\nuniform vec3 worn;\n', '  if (dot(texture2D(wear, vMapUv).rgb, worn) < 0.5) discard;\n'] });
   return { ...all, fade, worn: worn.worn.value };

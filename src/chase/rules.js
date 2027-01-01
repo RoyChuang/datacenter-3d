@@ -60,12 +60,14 @@ export const STRIKE = {
 // A `meal` gives some health back, never armour
 export const HERO = { health: 100, armour: 100, low: 30, meal: 15, stun: 1.2, safe: 1.6 }; // the cup comes just after the stun: one star leaves time to run, three do not. s without control after a hit, s nothing can hurt it afterwards
 
-// On somebody's body. They do not see it there, but it itches, and then they pat the place, or shake the leg if it is below
-// the knee: whoever has moved on by then is safe for a while. Blows of the others that miss it hit the one it sits on.
+// On somebody's body. They neither see nor feel it there, wherever it climbs; those around them see it well. Once one of
+// these has called out, and for `knows` s after the last look, it itches: they pat the place, or shake the leg if it is below
+// the knee, or scream if it is on the head. Blows of the others that miss it hit the one it sits on.
 export const RIDE = {
   itch: 3, less: 0.85, least: 1.5, calm: 0.15, // s until it itches, times that each time, not below; s regained per s without it
   fast: { shin: 1, thigh: 1, back: 1, arm: 1.3, front: 1.7, neck: 1.7, head: 1.7 }, // how much faster in front than on the back
-  told: 0.75, // how far it itches at least once somebody has called out that it is there
+  told: 0.75, knows: 5, // how far it itches at least once somebody has called out that it is there; s
+  seen: 2.4, wide: deg(125), glance: 0.34, calmly: 0.6, // others this near (m) notice it there from the corner of the eye, unless the body is in between: half angle; gauges per s while it moves; share of that while it keeps still, and again at their work
   head: 0.45, panic: 3.6, again: 14, pace: 1.7, loud: 4.5, // s on the head until they scream; s they run about then, s until they do that again; m/s; m from which the others look
   oops: 0.36, sorry: 2, // m round the middle of who is hit instead; s in which the one who did it does not strike
 };

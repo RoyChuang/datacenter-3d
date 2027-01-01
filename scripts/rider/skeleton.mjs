@@ -9,6 +9,7 @@ export const OUT = path.resolve(import.meta.dirname, '../../node_modules/.cache/
 export function rest() {
   const all = solve(REST);
   for (const [name, { on, points }] of Object.entries(CHAINS)) points.slice(0, -1).forEach((p, i) => { all[name + i] = { p: p.clone().applyQuaternion(all[on].q).add(all[on].p), q: all[on].q }; });
+  for (const [n, s] of [['palmL', 1], ['palmR', -1]]) all[n] = { ...all[n], p: all[n].p.clone().setX(all[n].p.x + s * 0.3) }; // the open hands beside the fists, or each would be baked with the shade of the other
   return all;
 }
 

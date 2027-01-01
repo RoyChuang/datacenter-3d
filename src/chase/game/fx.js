@@ -194,7 +194,7 @@ export function createFx(scene, world, things, den) {
 
   // One from each side of the belt, to nearly the same place
   const cables = [-1, 1].map((side) => { const cable = new Cable(side < 0 ? things.plug.clone() : things.plug); scene.add(cable.group); return { side, cable, from: V() }; });
-  const line = (dt, to, rider, eye, apart = 0.008) => { for (const { side, cable, from } of cables) cable.update(dt, to, rider.waist(side, from, to?.points.at(-1)), -side * apart, eye); };
+  const line = (dt, to, rider, eye) => { for (const { side, cable, from } of cables) cable.update(dt, to, rider.waist(side, from, to?.points.at(-1)), -side * 0.008, eye); };
 
   // Last of all in a frame
   function step(dt, time, camera) {

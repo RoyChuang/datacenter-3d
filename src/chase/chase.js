@@ -147,15 +147,17 @@ export class Chase {
   }
 
   // ---------------- on somebody ----------------
-  // How much it itches whoever it sits on, and what they do about it. True when they scream
+  // Whoever it sits on knows nothing of it until somebody else calls out; then it itches. What they do about it. True when they scream
   cling(dt, h) {
     for (const g of this.guards) if (g.id !== h.host?.id) { g.itch = Math.max(0, g.itch - dt); g.patience = Math.min(RIDE.itch, g.patience + RIDE.calm * dt); }
     if (!h.host || this.cup || h.gone) { this.ride = null; return false; }
     const g = this.guards.find((o) => o.id === h.host.id), { limb } = h.host;
-    if (this.ride?.by !== g.id) { this.ride = { by: g.id, head: 0, told: false }; this.emit('aboard', { by: g.id }); }
-    const ride = this.ride, teller = ride.told ? null : this.guards.find((o) => o !== g && o.sure);
-    if (teller) { ride.told = true; g.itch = Math.max(g.itch, RIDE.told); this.emit('onyou', { by: teller.id, to: g.id }); }
+    if (this.ride?.by !== g.id) { this.ride = { by: g.id, head: 0, told: 0 }; this.emit('aboard', { by: g.id }); }
+    const ride = this.ride, teller = this.guards.find((o) => o !== g && o.sure);
+    if (teller && !ride.told) { g.itch = Math.max(g.itch, RIDE.told); this.emit('onyou', { by: teller.id, to: g.id }); }
+    ride.told = teller ? RIDE.knows : Math.max(0, ride.told - dt);
     if (g.blind > 0 || g.stagger > 0 || g.panic > 0) { ride.head = 0; return false; }
+    if (!ride.told) { ride.head = 0; g.itch = Math.max(0, g.itch - dt); return false; }
     ride.head = limb === 'head' ? ride.head + dt : 0;
     if (ride.head > RIDE.head && g.scare <= 0) {
       g.scare = RIDE.again; g.panic = RIDE.panic; g.itch = 0; g.dash = null;

@@ -15,17 +15,17 @@ function curve(xs, ys) {
   return (x) => { let i = 0; while (i < d.length - 1 && x > xs[i + 1]) i++; const h = xs[i + 1] - xs[i], t = (x - xs[i]) / h, u = 1 - t; return (1 + 2 * t) * u * u * ys[i] + t * u * u * h * m[i] + t * t * (3 - 2 * t) * ys[i + 1] - t * t * u * h * m[i + 1]; };
 }
 // How it would stand round the body, in the frame of the chest: the cut of the cloth, and where it is drawn back to
-const AT = [0, 0.1, 0.22, 0.4, 1], WIDTH = curve(AT, [0.06, 0.125, 0.19, 0.24, 0.36]), DEPTH = curve(AT, [0.056, 0.092, 0.128, 0.17, 0.28]), HEIGHT = curve(AT, [0.076, 0.081, 0.033, -0.09, 0.076 - LONG]);
-function cut(u, t) { // u -1..1 from the left edge round the back to the right one, t 0..1 down to the hem
-  const a = PI + (u * (132 - 20 * min(1, t * 2.5)) * PI) / 180, c = cos(a);
-  return [WIDTH(t) * sin(a), HEIGHT(t) + (1 - t) * (0.012 * max(0, -c) - 0.03 * max(0, c)), -0.004 + DEPTH(t) * c];
+const AT = [0, 0.1, 0.22, 0.4, 1], WIDTH = curve(AT, [0.084, 0.15, 0.228, 0.27, 0.37]), DEPTH = curve(AT, [0.062, 0.1, 0.137, 0.18, 0.29]), HEIGHT = curve(AT, [0.096, 0.094, 0.04, -0.088, 0.076 - LONG]);
+function cut(u, t) { // closed round the shoulders, open below them: u -1..1 from the left edge round the back to the right one, t 0..1 down to the hem
+  const a = PI + (u * (138 - 48 * min(1, max(0, t - 0.16) / 0.5)) * PI) / 180, c = cos(a);
+  return [WIDTH(t) * sin(a), HEIGHT(t) + 0.045 * sin(a) ** 2 * exp(-(((t - 0.1) / 0.12) ** 2)) + (1 - t) * (0.012 * max(0, -c) - 0.03 * max(0, c)), -0.004 + DEPTH(t) * c];
 }
 
 const N = COLS * ROWS, WEFT = (COLS - 1) * FINE + 1, WARP = (ROWS - 1) * FINE + 1, a = new THREE.Vector3(), q = new THREE.Quaternion();
 
 export class Cloak {
   constructor(material) {
-    this.rest = new Float64Array(N * 3); this.now = new Float64Array(N * 3); this.was = new Float64Array(N * 3); this.goal = new Float64Array(N * 3); this.from = new Float64Array(N * 3); this.local = new Float32Array(N * 3); this.started = false; this.left = 0;
+    this.rest = new Float64Array(N * 3); this.now = new Float64Array(N * 3); this.was = new Float64Array(N * 3); this.goal = new Float64Array(N * 3); this.from = new Float64Array(N * 3); this.local = new Float32Array(N * 3); this.slid = new Uint8Array(N); this.started = false; this.left = 0;
     for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLS; i++) this.rest.set(cut((i / (COLS - 1)) * 2 - 1, j / (ROWS - 1)), (j * COLS + i) * 3);
     // Threads: along, across and aslant, and to the next but one, which only keeps it from folding flat
     const far = (p, r) => hypot(this.rest[p * 3] - this.rest[r * 3], this.rest[p * 3 + 1] - this.rest[r * 3 + 1], this.rest[p * 3 + 2] - this.rest[r * 3 + 2]), threads = [], stiff = [];
@@ -60,7 +60,7 @@ export class Cloak {
   step(f, solid, ground, wind, pull, time) {
     const { now, was, goal, from, threads, stiff, reach } = this, keep = exp(-AIR * STEP), blow = 1 - keep, hh = STEP * STEP, gx = pull.x * WEIGHT * hh, gy = pull.y * WEIGHT * hh, gz = pull.z * WEIGHT * hh;
     for (let j = 1; j < ROWS; j++) {
-      const t = j / (ROWS - 1), home = (j === 1 ? 900 : 46 * (1 - t) ** 2 + 2.5) * hh;
+      const t = j / (ROWS - 1), home = (j === 1 ? 900 : 46 * (1 - t) ** 2 + 2.5 + 700 * max(0, 1 - t / 0.4) ** 2) * hh; // cut to lie on the shoulders, loose below them
       for (let i = 0; i < COLS; i++) {
         const k = (j * COLS + i) * 3, u = i / (COLS - 1);
         let x = now[k] - was[k], y = now[k + 1] - was[k + 1], z = now[k + 2] - was[k + 2];
@@ -70,6 +70,9 @@ export class Cloak {
         now[k] += x + (from[k] + (goal[k] - from[k]) * f - now[k]) * home; now[k + 1] += y + (from[k + 1] + (goal[k + 1] - from[k + 1]) * f - now[k + 1]) * home; now[k + 2] += z + (from[k + 2] + (goal[k + 2] - from[k + 2]) * f - now[k + 2]) * home;
       }
     }
+    // Slid off a shoulder, it would hang behind the arm for good: in a calm it may pass the arm and lie down again
+    const calm = wind.length() < 1.5;
+    for (let p = COLS; p < N; p++) { const k = p * 3, t = floor(p / COLS) / (ROWS - 1); this.slid[p] = +(calm && t < 0.45 && hypot(goal[k] - now[k], goal[k + 1] - now[k + 1], goal[k + 2] - now[k + 2]) > 0.05 + 0.1 * t); }
     for (let k = 0; k < COLS * 3; k++) { was[k] = now[k]; now[k] = from[k] + (goal[k] - from[k]) * f; } // sewn to the collar
     for (let round = 0; round < ROUNDS; round++) {
       for (let c = 0; c < stiff.length; c += 2) {
@@ -89,7 +92,7 @@ export class Cloak {
   clear(solid, ground) {
     const { now, was } = this;
     for (let k = COLS * 3; k < now.length; k += 3) {
-      for (const s of solid) {
+      if (!this.slid[k / 3]) for (const s of solid) {
         const x = now[k] - s[0], y = now[k + 1] - s[1], z = now[k + 2] - s[2], t = min(1, max(0, (x * s[3] + y * s[4] + z * s[5]) * s[6])), dx = x - s[3] * t, dy = y - s[4] * t, dz = z - s[5] * t, r = s[7] + (s[8] - s[7]) * t, d2 = dx * dx + dy * dy + dz * dz;
         if (s.length > 9) { // kept on one side of it
           const o = dx * s[9] + dy * s[10] + dz * s[11], wide = r * r - d2 + o * o;

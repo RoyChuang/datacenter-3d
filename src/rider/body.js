@@ -7,12 +7,11 @@ export const Q = (x = 0, y = 0, z = 0) => new Quaternion().setFromEuler(new Eule
 const { lerp } = MathUtils;
 
 export const D = {
-  height: 0.98, head: [0.072, 0.086, 0.086], chest: 0.108, waist: 0.07, hipY: 0.518, spine: 0.19, neck: 0.088, headUp: 0.066,
-  shoulder: 0.122, hip: 0.056, leg: [0.242, 0.236], arm: [0.158, 0.146], foot: 0.046, hand: 0.036,
-  wingCase: 0.47, wing: 0.5, antenna: 0.5, reel: [0.118, -0.013, -0.012], muzzle: [0.0149, 0.0405, 0.0511],
+  height: 0.98, skull: 0.08, head: [0.065, 0.078, 0.078], chest: 0.118, waist: 0.074, hipY: 0.518, spine: 0.19, neck: 0.092, headUp: 0.063,
+  shoulder: 0.14, hip: 0.066, leg: [0.242, 0.236], arm: [0.166, 0.152], foot: 0.046, hand: 0.059,
+  wingCase: 0.47, wing: 0.5, antenna: 0.5, reel: [0.126, -0.013, -0.012], muzzle: [0.0149, 0.0405, 0.0511],
 };
 export const LEG = D.leg[0] + D.leg[1], ARM = D.arm[0] + D.arm[1], SIDES = [1, -1]; // the left side comes first: +x
-export const KNUCKLE = [0.9, 1.34]; // where the fingers fold, in palm lengths
 
 // The antennae, which trail behind: points in the frame of the head
 const bezier = (p, n) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n, u = 1 - t; return V().addScaledVector(p[0], u * u * u).addScaledVector(p[1], 3 * u * u * t).addScaledVector(p[2], 3 * u * t * t).addScaledVector(p[3], t * t * t); });
@@ -21,11 +20,11 @@ export const CHAINS = {
   antennaL: { on: 'head', points: antenna(1) }, antennaR: { on: 'head', points: antenna(-1) },
 };
 function antenna(s) {
-  const a = V(s * 0.0207, 0.0414, 0.0682), at = (x, y, z) => a.clone().add(V(s * x, y, z).multiplyScalar(A));
+  const a = V(s * 0.235, 0.47, 0.775).multiplyScalar(D.skull), at = (x, y, z) => a.clone().add(V(s * x, y, z).multiplyScalar(A));
   return bezier([a, at(0.1, 0.42, 0.2), at(0.26, 0.84, 0.06), at(0.52, 0.66, -0.44)], 8);
 }
 
-const limb = (s) => ['thigh', 'knee', 'shin', 'foot', 'upper', 'elbow', 'fore', 'hand', 'finger', 'tip', 'thumb', 'reel', 'case', 'wing', 'jaw'].map((n) => n + (s > 0 ? 'L' : 'R'));
+const limb = (s) => ['thigh', 'knee', 'shin', 'foot', 'upper', 'elbow', 'fore', 'hand', 'fist', 'palm', 'reel', 'case', 'wing', 'jaw'].map((n) => n + (s > 0 ? 'L' : 'R'));
 export const BONES = ['hip', 'spine', 'chest', 'neck', 'head', ...limb(1), ...limb(-1), ...Object.entries(CHAINS).flatMap(([n, c]) => c.points.slice(1).map((_, i) => n + i))];
 
 // y along a → b, z towards `front`
@@ -50,7 +49,7 @@ const on = (b, x, y, z) => V(x, y, z).applyQuaternion(b.q).add(b.p);
    hip: [x, y, z], x and z in leg lengths, y as a share of the standing height; hipR, chestR, headR: Euler angles
    feet: p = from the ground below the hip, or rel = from the hip joint in the frame of the hips, in leg lengths; r = Euler
    hands: v = from the shoulder in the frame of the chest, in arm lengths; with w, from the root in leg lengths;
-          palm = where the palm faces, point = where the fingers point (else on from the forearm), or flat = where the fingers point on the ground; curl 0 (open) to 1 (fist) */
+          palm = where the palm faces, point = where the fingers point (else on from the forearm), or flat = where the fingers point on the ground; curl 1 a fist (as it is unless told), 0 an open hand */
 export function resolve(pose) {
   const hip = V(pose.hip[0] * LEG, pose.hip[1] * D.hipY, pose.hip[2] * LEG), hipQ = Q(...pose.hipR), chestQ = Q(...pose.chestR), headQ = Q(...pose.headR);
   const c = { hip, hipQ, chestQ, headQ, stretch: pose.stretch ?? 1, wings: pose.wings ?? 0, cape: pose.cape ?? 0, flutter: pose.flutter ?? 0, jaw: pose.jaw ?? 0 };
@@ -112,10 +111,7 @@ export function solve(c, { beat = 0, reel = [0, 0] } = {}) {
     const [el, w] = bend(sh, h.p.clone().applyQuaternion(chest.q).add(sh), D.arm, pole), upper = frame(sh, el, front), fore = frame(el, w, front);
     const hand = { p: w, q: chest.q.clone().multiply(h.q) };
     b['upper' + n] = { p: sh, q: upper }; b['elbow' + n] = { p: el, q: upper.clone().slerp(fore, 0.5) }; b['fore' + n] = { p: el, q: fore }; b['hand' + n] = hand;
-    const fold = (from, y, z, angle) => ({ p: V(0, y * D.hand, z * D.hand).applyQuaternion(from.q).add(from.p), q: from.q.clone().multiply(Q(angle)) });
-    const finger = fold(hand, KNUCKLE[0], 0, -1.5 * h.curl);
-    b['finger' + n] = finger; b['tip' + n] = fold(finger, KNUCKLE[1] - KNUCKLE[0], 0, -1.65 * h.curl);
-    b['thumb' + n] = { p: V(s * 0.5 * D.hand, 0.3 * D.hand, -0.08 * D.hand).applyQuaternion(hand.q).add(hand.p), q: hand.q.clone().multiply(Q(-0.9 * h.curl, 0, s * 0.95 * h.curl)) };
+    b['fist' + n] = { ...hand, s: h.curl > 0.5 ? 1 : 0 }; b['palm' + n] = { ...hand, s: h.curl > 0.5 ? 0 : 1 }; // two gloves, one of them shown
     b['reel' + n] = { p: on(hip, s * D.reel[0], D.reel[1], D.reel[2]), q: hip.q.clone().multiply(Q(reel[i])) };
 
     // The cases stay under the cloak. The wings slip out below them: half open they point down and back, open to the sides

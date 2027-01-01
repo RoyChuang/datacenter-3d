@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CHAINS, D, Q, V, mix, resolve, solve } from './body.js';
 import * as P from './poses.js';
 import { Chain } from './chain.js';
@@ -76,7 +75,6 @@ export class Rider {
       m.bind(skeleton, new THREE.Matrix4());
       if (m.name === 'wing') this.wings = m;
     }
-    this.fans = ['L', 'R'].map((side) => { const fan = new THREE.Mesh(spread(), mats.shell); fan.scale.setScalar(0.001); fan.visible = false; this.bones['hand' + side].add(fan); return fan; });
     this.chains = {
       antennaL: new Chain(CHAINS.antennaL.points, { stiff: [1700, 420], drag: 8, inner: [52, 30], weight: 1.2 }), antennaR: new Chain(CHAINS.antennaR.points, { stiff: [1700, 420], drag: 8, inner: [52, 30], weight: 1.2 }),
     };
@@ -180,11 +178,6 @@ export class Rider {
     this.reel = this.reel.map((r, i) => { const d = (this.drawn[i] ?? 0) - r; return r + Math.atan2(Math.sin(d), Math.cos(d)) * (1 - Math.exp(-25 * dt)); }); this.drawn = [null, null];
     const pose = solve(c, { beat: buzz, reel: this.reel });
     for (const [name, b] of Object.entries(pose)) { const o = this.bones[name]; o.position.copy(b.p); o.quaternion.copy(b.q); if (b.s !== undefined) o.scale.setScalar(Math.max(b.s, 0.001)); }
-    // The fingers are one piece that only folds: spread, others take their place
-    ['L', 'R'].forEach((side, i) => {
-      const k = smoothstep(open, 0.25, 0.7), { ['finger' + side]: finger, ['tip' + side]: tip } = this.bones, fan = this.fans[i];
-      fan.visible = k > 0.01; fan.scale.setScalar(Math.max(0.001, k) * D.hand); for (const o of [finger, tip]) o.scale.setScalar(Math.max(0.001, 1 - k)); tip.position.lerp(finger.position, k);
-    });
     this.cloak.mesh.visible = this.armour > 0; this.materials.worn.set(...[3, 2, 1].map((n) => +(this.armour === n)));
     this.wings.visible = c.wings > 0.1;
 
@@ -204,9 +197,10 @@ export class Rider {
     const before = this.last; this.last = chest.p.clone();
     const skip = far > limit ? moved.multiplyScalar(1 - limit / far) : null; // a dash must not stretch them to a line
     this.feel[0] -= dt; if (this.feel[0] < 0) { this.feel[0] = 0.15 + Math.random() * 1.1; const t = this.twitch[Math.random() < 0.5 ? 0 : 1]; t.v += (Math.random() - 0.5) * 6; }
+    const skull = [V(0, 0.022, 0).applyQuaternion(head.q).add(head.p), 0.07];
     Object.entries(this.chains).forEach(([name, chain], i) => {
       if (skip) chain.shift(skip);
-      chain.update(head.p, head.q.clone().multiply(Q(this.twitch[i].step(0, dt) - 0.6 * smoothstep(this.speed, 0.5, 6) + 0.05 * Math.sin(this.time * 2.3 + i * 2), 0, 0.06 * Math.sin(this.time * 1.7 + i))), dt, floor);
+      chain.update(head.p, head.q.clone().multiply(Q(this.twitch[i].step(0, dt) - 0.6 * smoothstep(this.speed, 0.5, 6) + 0.05 * Math.sin(this.time * 2.3 + i * 2), 0, 0.06 * Math.sin(this.time * 1.7 + i))), dt, floor, skull);
       chain.links.forEach((l, k) => { const o = this.bones[name + k]; o.position.copy(l.p).multiplyScalar(scale).applyMatrix4(inverse); o.quaternion.copy(back).multiply(l.q); });
     });
 
@@ -226,9 +220,10 @@ export class Rider {
   // The body as the cloak feels it: round bars, in the world
   solid(pose, M, scale) {
     const at = (name, x = 0, y = 0, z = 0) => { const b = pose[name]; return V(x, y, z).applyQuaternion(b.q).add(b.p).applyMatrix4(M).divideScalar(scale); };
-    const behind = at('chest', 0, 0, -1).sub(at('chest')), list = [bar(at('chest', -0.06, 0.03), at('chest', 0.06, 0.03), 0.082), bar(at('hip', -0.035, -0.01), at('hip', 0.035, -0.01), 0.08), bar(at('spine'), at('chest'), 0.088), bar(at('neck'), at('head', 0, 0.01, 0), 0.055, 0.088)];
+    const behind = at('chest', 0, 0, -1).sub(at('chest')), list = [bar(at('chest', -0.062, 0.032), at('chest', 0.062, 0.032), 0.088), bar(at('hip', -0.042, -0.01), at('hip', 0.042, -0.01), 0.084), bar(at('spine'), at('chest'), 0.09), bar(at('neck'), at('head', 0, 0.01, 0), 0.055, 0.088)];
     for (const [s, n] of [[1, 'L'], [-1, 'R']]) list.push(
-      bar(at('upper' + n), at('fore' + n), 0.057, 0.05), bar(at('fore' + n), at('hand' + n), 0.048, 0.038), bar(at('thigh' + n), at('shin' + n), 0.064, 0.054), bar(at('shin' + n), at('foot' + n), 0.055, 0.042),
+      bar(at('chest', s * 0.03, 0.104, -0.012), at('chest', s * 0.13, 0.07, -0.01), 0.066, 0.062),
+      bar(at('upper' + n, 0, -0.005), at('upper' + n, 0, 0.05), 0.08, 0.073), bar(at('upper' + n, 0, 0.05), at('fore' + n), 0.07, 0.057), bar(at('fore' + n), at('hand' + n, 0, 0.04), 0.064, 0.05), bar(at('thigh' + n), at('shin' + n), 0.078, 0.06), bar(at('shin' + n), at('foot' + n), 0.062, 0.046),
       bar(at('case' + n, s * 0.04, -0.06, -0.07), at('case' + n, s * 0.03, -0.46, -0.066), 0.06, 0.045, behind), bar(at('hip', s * 0.032, -0.03, -0.1), at('hip', s * 0.045, 0.05, -0.106), 0.028), bar(at('reel' + n, -s * 0.02), at('reel' + n, s * 0.02), 0.056),
     );
     return list;
@@ -260,14 +255,4 @@ function keepAbove(f) {
   let low = 0;
   for (const z of [-0.5, 1.7]) low = Math.min(low, corner.set(0, -1, z).multiplyScalar(D.foot).applyQuaternion(f.q).add(f.p).y);
   f.p.y -= low;
-}
-
-// Four fingers like a fan, in palm lengths from the wrist, y along the hand
-function spread() {
-  const parts = [];
-  for (let i = 0; i < 4; i++) {
-    const x = -0.5 + i * 0.333, angle = -x * 1.15, long = i === 1 || i === 2 ? 1.05 : 0.92;
-    for (const part of [new THREE.CylinderGeometry(0.115, 0.185, long, 10).translate(0, long / 2, 0), new THREE.SphereGeometry(0.115, 10, 6).translate(0, long, 0)]) parts.push(part.rotateZ(angle).translate(x, 0.72, 0));
-  }
-  return mergeGeometries(parts);
 }

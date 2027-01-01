@@ -67,6 +67,7 @@ export class Guard {
     // Nobody sees what crawls on themselves, nor what is behind somebody else
     const e = this.eye, ahead = (e.x - h.x) * h.n.x + (e.y - h.y) * h.n.y + (e.z - h.z) * h.n.z, covered = h.host && (h.host.id === this.id || ahead < -0.15 * Math.hypot(e.x - h.x, e.y - h.y, e.z - h.z));
     let r = h.gone || covered ? 0 : notice(this.eye, this.gaze.yaw, this.gaze.pitch, h, h, this.close);
+    if (h.host && !h.gone && !covered && flat(e, h) < RIDE.seen && Math.abs(wrap(Math.atan2(h.x - e.x, h.z - e.z) - this.gaze.yaw)) < RIDE.wide) r = Math.max(r, RIDE.glance * (h.speed > S.moving ? 1 : RIDE.calmly) * (this.busy ? RIDE.calmly : 1)); // something on a colleague catches the eye
     if (r > 0 && c.world.blocked(this.eye.x, this.eye.y, this.eye.z, h.x + h.n.x * 0.025, h.y + h.n.y * 0.025, h.z + h.n.z * 0.025)) r = 0;
     this.rate = r * ((alert || this.angry > 0) && !h.dead ? S.alert : 1);
     const before = this.gauge;
