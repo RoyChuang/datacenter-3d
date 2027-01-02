@@ -247,7 +247,7 @@ function react(e) {
 // ---------------- the line ----------------
 const LIGHT = 0.8, YANK = 2.3; // kg that the line pulls down at most, and how fast, m/s; what is heavier pulls the roach there
 const sight = { from: V(), way: V() };
-hero.sight = pilot ? pilot.sight : sight; if (touch) hero.tame = inDen; // the room is small: one would be up its walls all the time
+hero.sight = pilot ? pilot.sight : sight; hero.tame = inDen; // the room is small: one would be up its walls all the time, and hang over the way out
 hero.lures = (object) => { const i = loose.of.get(object); return !!i && i.mass <= LIGHT; };
 hero.tug = ({ object, x, y, z }) => {
   const item = loose.of.get(object), way = hero.centre.clone().sub(item.at); way.y = Math.max(way.y, 0) + 0.3 * way.length();
@@ -362,7 +362,7 @@ function play(dt, c) {
   const idle = hero.grounded && !stuck && !lie && (Math.hypot(c.x, c.y) < 0.25 || (touch && hero.speed < 0.1)) && !c.jump, meal = idle ? meals.find((f) => f.left > 0 && p.y > f.y - 0.015 && p.distanceTo(f) < 0.062) : null;
   wary = chase.threat ? WARY : wary - dt; if (!chase.threat && wary > 0 && hero.line && c.jump) c = { ...c, jump: false }; // meant to dodge, a little late: does not let go of the line
   if (chase.threat && (c.jump || c.tap)) { sidestep(c); c = { ...c, jump: false, tap: null }; }
-  if (!c.fly) leapt = false; else if (leapt) c = { ...c, fly: false }; // held down since then, it does not take off
+  if (!c.fly) leapt = false; else if (leapt || (inDen(hero.position) && hero.position.y > 0.035)) c = { ...c, fly: false }; // held down since then, it does not take off; and at home it stays low enough for the way out
   if (c.kick && chase.scary) { chase.boo(); c = { ...c, kick: false }; } else if (c.kick && chase.box) { bites = chase.gnaw(); if (pilot) pilot.stop(); c = { ...STILL, turn: c.turn, tilt: c.tilt }; }
   if (c.tap) c = { ...c, tap: pick(c.tap) };
   if (pilot && !bites) c = pilot.steer(dt, c, { meals, meal, stuck, calm: chase.wanted.state === 'calm' }); if (pilot?.lost) hud.say(pilot.lost === 'far' ? '太遠了，走近一點再點' : '那裡過不去，點別的地方試試', 'odd', 1.4);
