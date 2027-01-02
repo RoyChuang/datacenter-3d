@@ -15,7 +15,7 @@ export class Guard {
     this.at = { ...(at ?? seat) }; if (seat) this.yaw = seat.yaw;
     this.sit = seat ? 1 : 0; this.crouch = 0; this.speed = 0;
     this.state = seat ? 'work' : 'patrol'; this.time = 0; this.wait = 1 + random() * 2; this.path = []; this.leg = Math.floor(random() * Math.max(1, route.length)); this.plan = 0;
-    this.gauge = 0; this.rate = 0; this.clear = this.through = false; this.know = null; this.check = id * 0.02; this.unsure = 0;
+    this.gauge = 0; this.rate = 0; this.clear = this.through = this.above = false; this.know = null; this.check = id * 0.02; this.unsure = 0;
     this.gaze = { yaw: this.yaw, pitch: -0.15 }; this.aim = { yaw: this.yaw, pitch: -0.15 }; this.glance = P.work[0] + random() * (P.work[1] - P.work[0]);
     this.action = null; this.rest = 0; this.gear = null; this.ready = 1; // gear: see GEAR; ready: s until it can be used again
     this.stagger = 0; this.blind = 0; this.hunting = false; // blind: s it lasts, hands before the eyes
@@ -60,7 +60,7 @@ export class Guard {
     this.face();
   }
 
-  overlook() { this.rate = this.gauge = 0; this.clear = this.through = false; }
+  overlook() { this.rate = this.gauge = 0; this.clear = this.through = this.above = false; }
   dazzle(s) { this.blind = s; this.action = null; this.overlook(); this.know = null; this.path = []; this.plan = 0; this.wait = 0; this.phone = false; this.kneel = null; }
   // No network: whoever sits stares at the screen, the others at their phone
   unplug(s) { this.offline = s; this.action = this.swat = null; this.overlook(); this.itch = 0; this.know = null; this.path = []; this.plan = 0; this.phone = false; this.kneel = null; this.state = this.seat && this.sit > 0 ? 'work' : 'back'; this.time = 0; }
@@ -107,6 +107,7 @@ export class Guard {
     const x = this.role === 'expert' ? this.pierce(h) : 0, open = x > 0 && r <= 0 && !covered && !c.world.blocked(this.eye.x, this.eye.y, this.eye.z, h.x + h.n.x * 0.025, h.y + h.n.y * 0.025, h.z + h.n.z * 0.025); // not noticed by the eye alone, but in plain view
     this.clear = r > 0 || open; this.rate = r * ((alert || this.angry > 0) && !h.dead ? S.alert : 1);
     this.through = !this.clear && x > 0; this.rate = Math.max(this.rate, x);
+    this.above = this.through && h.y > EXPERT.over[0] && !h.air && !h.host && !this.barred({ over: true, p: h, n: h.n }, c.world);
     const before = this.gauge;
     this.gauge = clamp(this.gauge + (this.rate > 0 ? this.rate : -S.forget * (this.hunting ? 2 : 1)) * S.check, 0, 1.3);
     if (this.rate > 0 && this.gauge >= S.curious) this.learn(h, c);
@@ -227,11 +228,12 @@ export class Guard {
       // A little apart from each other instead of all in one place
       const turn = this.rank * 2.4, goal = { x: k.x + Math.sin(turn) * 0.35 * Math.min(1, this.rank), z: k.z + Math.cos(turn) * 0.35 * Math.min(1, this.rank) };
       const mine = this === c.lead, far = mine ? EXPERT.near : (over ? STRIKE.throw.back : 0.6) + CROWD.step * Math.max(0, this.rank - CROWD.close + 1) + (c.lead && this.rank >= CROWD.close ? EXPERT.near + EXPERT.behind - 0.6 : 0), way = c.lead && !mine ? this.yield(h, d < far - EXPERT.gives ? far : 0, c) : null;
-      return [way ?? (d > far || !this.clear ? (mine ? k : goal) : null), pace * (this.angry > 0 ? ANGER.pace : 1)];
+      const still = mine && (this.clear || this.above) && d < STRIKE.gun.to && this.round(k, c.nav); // he can shoot from here
+      return [way ?? (!still && (d > far || !(this.clear || this.above)) ? (mine ? k : goal) : null), pace * (this.angry > 0 ? ANGER.pace : 1)];
     }
     // Out of sight: first to where it was, then from place to place within the area
     this.state = 'search'; const pace = Math.min(P.search, P.chase[c.stars] * (this.staff?.pace ?? 1));
-    if (this.through) { this.rise(dt); this.wait = 0; this.watch(h); return [null, 0]; } // the goggles show something: stands still until he is sure
+    if (this.through || (this.role === 'expert' && this.rate > 0)) { this.rise(dt); this.wait = 0; this.watch(h); return [null, 0]; } // the goggles show something: stands still until he is sure
     if (this.plan === 0) { const under = c.under(this.know ?? k); this.goal = this.rank < (under ? STOOP.most : 1) ? { ...(this.know ?? k), under } : this.somewhere(c); this.plan = 1; this.wait = 0; this.path = []; }
     if (this.wait > 0) {
       this.wait -= dt;
@@ -271,7 +273,7 @@ export class Guard {
   special(c, d) {
     const h = c.hero, kind = this.gear, S = STRIKE[kind], sees = this.clear;
     if (kind === 'zap') return sees && d < S.reach + S.lunge * 0.8 && h.y < P.high ? 'zap' : null;
-    if (kind === 'gun') return sees && (!h.air || h.swing) && d < S.to ? 'gun' : null;
+    if (kind === 'gun') return (sees || this.above) && (!h.air || h.swing) && d < S.to ? 'gun' : null;
     if (h.air || this.ready > 0 || !S?.every || d > S.to || d < (S.from ?? 0)) return null;
     if (kind === 'spray') return sees || !h.home ? 'spray' : null;
     if (!sees || h.y > 0.05) return null;
@@ -283,7 +285,7 @@ export class Guard {
   }
 
   strike(kind, c, wind) {
-    const S = STRIKE[kind], h = c.hero; this.action = { kind, t: 0, wind: wind ?? S.wind[c.stars] ?? S.wind, p: { x: h.x, y: h.y, z: h.z }, n: h.n, locked: false, low: this.crouch > 0.5, ...(kind === 'trap' ? this.spot : null) };
+    const S = STRIKE[kind], h = c.hero; this.action = { kind, t: 0, wind: wind ?? S.wind[c.stars] ?? S.wind, p: { x: h.x, y: h.y, z: h.z }, n: h.n, locked: false, low: this.crouch > 0.5, over: kind === 'gun' && this.above, ...(kind === 'trap' ? this.spot : null) };
     if (S.every) this.ready = S.every; c.emit('wind', { by: this.id, kind });
   }
 
@@ -301,15 +303,15 @@ export class Guard {
     a.locked = a.t >= a.wind - S.lock;
     // Aims at what is in view: gone under a desk, the blow goes to where it was
     if (!a.locked) a.on = h.host?.id ?? null;
-    if (!a.locked && a.kind !== 'trap' && (!h.air || h.swing || a.kind === 'zap') && (this.clear || a.off || (a.kind === 'spray' && !h.home))) { const left = a.wind - a.t; for (const k of 'xyz') a.p[k] = h[k] + (h.stun > 0 || h.glue ? 0 : clamp(h.v[k] * STRIKE.lead[c.stars] * left, -0.8, 0.8)); a.air = h.air; a.n = !h.air ? h.n : a.kind === 'throw' || a.kind === 'gun' ? this.toward(a.p) : { x: 0, y: 1, z: 0 }; if (a.p.y < 0) a.p.y = 0; if (a.off) { const { off, n } = a, k = off.x * n.x + off.z * n.z; a.p.x += off.x - k * n.x; a.p.y = Math.max(0, a.p.y - k * n.y); a.p.z += off.z - k * n.z; } }
+    if (!a.locked && a.kind !== 'trap' && (!h.air || h.swing || a.kind === 'zap') && (this.clear || a.off || (a.over && this.above) || (a.kind === 'spray' && !h.home))) { const left = a.wind - a.t; for (const k of 'xyz') a.p[k] = h[k] + (h.stun > 0 || h.glue ? 0 : clamp(h.v[k] * STRIKE.lead[c.stars] * left, -0.8, 0.8)); a.air = h.air; a.n = !h.air ? h.n : a.kind === 'throw' || a.kind === 'gun' ? this.toward(a.p) : { x: 0, y: 1, z: 0 }; if (a.p.y < 0) a.p.y = 0; if (a.off) { const { off, n } = a, k = off.x * n.x + off.z * n.z; a.p.x += off.x - k * n.x; a.p.y = Math.max(0, a.p.y - k * n.y); a.p.z += off.z - k * n.z; } }
     if (a.kind === 'spray' && !a.done) { const s = Math.atan2(a.p.x - this.at.x, a.p.z - this.at.z); a.row = S.row.map((k) => ({ x: a.p.x + Math.cos(s) * k, y: a.p.y, z: a.p.z - Math.sin(s) * k })); } // across the way she looks
     const wish = flat(a.p, this.at); // how far it would have to reach
     if (a.kind === 'slap' || a.kind === 'stomp' || a.kind === 'cup' || a.kind === 'zap' || a.kind === 'poke') { const d = flat(a.p, this.at), far = a.kind === 'cup' ? 1.05 : a.kind === 'poke' ? (a.low ? S.reach : S.upright) + 0.1 : a.kind === 'stomp' ? S.leg + (a.locked ? 0.05 : S.to) : a.kind === 'zap' ? S.reach + 0.1 + (a.locked ? 0 : S.lunge) : P.reach + 0.12; if (d > far) { a.p.x = this.at.x + ((a.p.x - this.at.x) * far) / d; a.p.z = this.at.z + ((a.p.z - this.at.z) * far) / d; } }
     this.watch(a.p);
-    if (a.t >= a.wind && !a.done) { a.done = true; const e = this.eye; a.stopped = a.kind !== 'spray' && a.kind !== 'bomb' && a.kind !== 'trap' && a.kind !== 'call' && c.world.blocked(e.x, e.y, e.z, a.p.x + a.n.x * 0.03, a.p.y + a.n.y * 0.03, a.p.z + a.n.z * 0.03); c.impact(this, a); }
+    if (a.t >= a.wind && !a.done) { a.done = true; a.stopped = a.kind !== 'spray' && a.kind !== 'bomb' && a.kind !== 'trap' && a.kind !== 'call' && this.barred(a, c.world); c.impact(this, a); }
     // The next shot of the gun follows at once, and after the last one he has to pump
     if (a.kind === 'gun' && a.done && a.t >= a.wind + EXPERT.gap && !a.counted) {
-      a.counted = true; this.blows++; if (a.hit || a.sorry) this.blows = 0; else if (this.blows < EXPERT.shots && this.clear && h.safe <= 0 && h.stun <= 0 && !h.cup && flat(this.at, h) < (a.low ? S.low : S.to)) { this.strike('gun', c, EXPERT.wind); return; }
+      a.counted = true; this.blows++; if (a.hit || a.sorry) this.blows = 0; else if (this.blows < EXPERT.shots && (this.clear || this.above) && h.safe <= 0 && h.stun <= 0 && !h.cup && flat(this.at, h) < (a.low ? S.low : S.to)) { this.strike('gun', c, EXPERT.wind); return; }
       if (this.blows >= EXPERT.shots) { this.tired = EXPERT.tired; c.emit('tired', { by: this.id }); }
       this.blows = 0;
     }
@@ -317,9 +319,16 @@ export class Guard {
     if (a.kind === 'throw' && !a.low && c.lead) { const way = this.yield(h, wish < EXPERT.near + EXPERT.behind ? EXPERT.near + EXPERT.behind : 0, c); if (way) return [way, P.walk]; } // while the arm goes up
     if (a.kind === 'stomp' && !a.locked && flat(this.at, a.p) > S.leg - 0.1) return [a.p, P.chase[c.stars]];
     if (!a.locked && !a.low && a.kind === 'zap' && wish > S.reach - 0.25) return [a.p, P.chase[c.stars] * 1.3];
-    if (!a.locked && !a.low && a.kind === 'gun' && wish > EXPERT.near) return [a.p, P.walk];
+    if (!a.locked && !a.low && a.kind === 'gun' && wish > EXPERT.near && !this.round(a.p, c.nav)) return [a.p, P.walk];
   }
 
+  round(p, nav) { return !nav.clear(this.at, nav.stand(p.x, p.z)); } // whether the way there leads round the desks
+  // Whether something stands between this person and where the blow goes
+  barred({ over, p, n }, world) {
+    const x = p.x + n.x * 0.03, y = p.y + n.y * 0.03, z = p.z + n.z * 0.03, { eye: e, at } = this; if (!over) return world.blocked(e.x, e.y, e.z, x, y, z);
+    const k = EXPERT.arc[0] / Math.max(EXPERT.arc[0], flat(at, p)), top = { x: x + (at.x - x) * k, y: y + EXPERT.arc[1], z: z + (at.z - z) * k };
+    return world.blocked(at.x, EXPERT.over[1], at.z, top.x, top.y, top.z) || world.blocked(top.x, top.y, top.z, x, y, z);
+  }
   toward(p) { const e = this.eye, x = e.x - p.x, y = e.y - p.y, z = e.z - p.z, l = Math.hypot(x, y, z) || 1; return { x: x / l, y: y / l, z: z / l }; } // from there to the eyes
 
   // ---------------- something crawls on them ----------------

@@ -148,7 +148,7 @@ const SOLID = { thigh: 0.072, shin: 0.05, upper: 0.045, fore: 0.038, trunk: 0.12
 export class Person {
   // world: what buildWorld() gives, to find the seat, room for a step and what is in the way of a blow
   constructor(library, guard, world) {
-    this.level = { k: 0, pump: 0, at: new THREE.Vector3(), to: new THREE.Vector3(1, 0, 0), lie: new THREE.Quaternion(), turn: new THREE.Quaternion() }; this.muzzle = new THREE.Vector3(); // the gun: see aim()
+    this.level = { k: 0, pump: 0, over: 0, at: new THREE.Vector3(), to: new THREE.Vector3(1, 0, 0), lie: new THREE.Quaternion(), turn: new THREE.Quaternion() }; this.muzzle = new THREE.Vector3(); // the gun: see aim()
     this.tread = this.raised = this.treading = 0; this.trod = null; this.tip = new THREE.Vector3();
     const look = ROLES[guard.role] ?? LOOKS[guard.id % LOOKS.length], { root, sole, limbs } = library.models[look.model], size = 0.975 + 0.05 * ((guard.id * 0.618) % 1), model = clone(root), skin = model.getObjectByProperty('isSkinnedMesh', true);
     model.scale.multiplyScalar(size);
@@ -236,7 +236,7 @@ export class Person {
     if (a) {
       const e = this.guard.eye, left = a.wind - a.t, up = a.kind === 'spray' || a.kind === 'gun' ? 0.3 : a.wind * 0.45;
       // What is between the eyes and the place gets hit instead
-      if (a.locked && b.cut === null) b.cut = (kind !== 'spray' && a.kind !== 'trap' && a.kind !== 'bomb' && this.world.ray(e.x, e.y, e.z, a.p.x + a.n.x * 0.03, a.p.y + a.n.y * 0.03, a.p.z + a.n.z * 0.03)) || false;
+      if (a.locked && b.cut === null) b.cut = (kind !== 'spray' && !a.over && a.kind !== 'trap' && a.kind !== 'bomb' && this.world.ray(e.x, e.y, e.z, a.p.x + a.n.x * 0.03, a.p.y + a.n.y * 0.03, a.p.z + a.n.z * 0.03)) || false;
       if (b.cut) this.target(b.cut, N.set(b.cut.nx, b.cut.ny, b.cut.nz), dt); else this.target(a.p, a.n, dt);
       b.weight = Math.max(damp(b.weight, 0, 7, dt), ease(clamp(a.t / up, 0, 1)));
       const s = clamp(1 - left / SWING[kind], 0, 1);
@@ -463,7 +463,7 @@ export class Person {
 
   // ---------------- arms ----------------
   arms(dt, hold) {
-    const g = this.guard, { rig, effort: e, run, chest, blow: b, shock, time, size } = this, armed = this.armed, crouch = ease(this.crouch), gun = this.point();
+    const g = this.guard, { rig, effort: e, run, chest, blow: b, shock, time, size } = this, armed = this.armed, crouch = ease(this.crouch), gun = this.point(dt);
     this.hands.forEach((hand, side) => {
       const out = side ? 1 : -1, arm = rig.arms[side], { upper, lower, end, a, b: fore } = arm, shoulder = upper.at;
       // Hanging down; each arm goes with the other leg
@@ -520,13 +520,14 @@ export class Person {
 
   // Both hands on the gun, in front of the chest; an attack points it at the place. Shooting pushes it back; then it is pumped,
   // and it waves when he calls. How far it is held like that, 0..1
-  point() {
+  point(dt) {
     const { level: l, blow: b, time } = this, other = b.kind === 'gun' ? 0 : b.weight, w = this.own === 'gun' && !this.guard.swat ? smoothstep(this.armed, 0.35, 1) * (1 - ease(this.panic)) * (1 - ease(this.glare)) * (1 - this.shock) * (1 - other) : 0;
     l.k = w; if (w === 0) return 0;
     const a = b.of?.kind === 'gun' ? b.of : null, k = b.kind === 'gun' ? ease(b.weight) : 0, tired = ease(this.winded), call = ease(this.calling), shoulder = this.rig.arms[1].upper.at, back = a?.done ? 0.06 * (1 - smoothstep(a.t, a.wind, a.wind + 0.22)) : 0;
     l.to.set(0.95, -0.12 + 0.015 * Math.sin(time * 2), -0.16).lerp(W.set(0.8, 0.5, -0.3), tired).lerp(W.set(0.5, 0.86 + 0.1 * Math.sin(time * 11), 0.1), call);
     l.at.set(0.23, -0.25, -0.05).lerp(W.set(0.2, -0.3, -0.1), tired).lerp(W.set(0.17, 0.3 + 0.05 * Math.sin(time * 11), 0.06), call);
-    if (k > 0) { const to = V.copy(this.toSelf(b.at, P)).sub(shoulder).add(W.set(0, 0.03, 0.05)).normalize(); l.to.lerp(to, k); l.at.lerp(W.copy(to).multiplyScalar(0.25).add(U.set(0.02, -0.12, -0.07)), k); }
+    l.over = damp(l.over, a?.over ? 1 : 0, 7, dt); // above the head
+    if (k > 0) { const o = ease(l.over), to = V.copy(this.toSelf(b.at, P)).sub(shoulder).add(W.set(0, lerp(0.03, 0, o), 0.05)).normalize(); l.to.lerp(to, k); l.at.lerp(W.copy(to).multiplyScalar(lerp(0.25, 0.1, o)).add(U.set(0.02, lerp(-0.12, 0.5, o), -0.07)), k); }
     l.to.normalize(); l.at.addScaledVector(l.to, -back).add(shoulder); l.pump = tired * 0.05 * (1 - Math.cos(time * 15));
     facing(W.copy(l.to).addScaledVector(UP, back * 2), UP, l.lie); handTurn(1, l.to, T.set(l.to.z, 0, -l.to.x), l.turn); return w;
   }

@@ -69,8 +69,9 @@ export const STAFF = {
 // leap is enough for all of them. The crowd makes room for him: nobody stands in his line, and all but the closest step back
 // behind him
 export const EXPERT = {
-  reach: 5, wide: deg(100), finds: [0.8, 2.6], // m; half angle; s until he is sure of what he sees through something, close by and at `reach`
+  reach: 8, wide: deg(100), finds: [0.8, 3.2], // m, half the office; half angle; s until he is sure of what he sees through something, close by and at `reach`
   shots: 3, wind: 0.68, gap: 0.14, near: 1.6, tired: 2.8, // how many; s of all but the first, and between two; m up to which he walks closer; s he pumps
+  over: [1.2, 2.2], arc: [0.12, 0.28], // m from which on he holds the gun overhead if an edge is in the way of his eyes, and how high that is; the shot comes down in an arc, from so far before the place and above it: no cabinet is a safe one
   hurry: 0.85, lane: 0.45, behind: 0.5, gives: 0.35, // times as fast as the others until he has come near and sees it himself; m to both sides of his line that are kept clear; m further away than he, for all but the closest; so much nearer than that and they step back
   call: 15, first: 4, helpers: 2, most: 7, hears: 5, volley: 1.3, ring: [0.2, 0.55], // s from one call to the next, and to the first; how many it takes, and how many throw at most; m from which; s until the slippers land, and how far around it (m)
 };
@@ -92,7 +93,7 @@ export const STRIKE = {
   spray: { wind: 0.9, lock: 0.1, radius: 0.34, rest: 1.2, every: 6.5, to: 2.4, lasts: 4.5, grow: 1.1, drain: 8, row: [0, -0.45, 0.45] }, // clouds side by side, m: s they stay, their growth, what they take per s
   trap: { wind: 1, lock: 0.45, radius: 0.15, rest: 1.4, every: 7, from: 0.8, to: 3.4, lasts: 24, most: 4, half: [0.13, 0.085], tap: 0.18, drop: 0.25 }, // a sheet of glue that stays on the floor; half its sides; what a tap does to get off, and what is lost per s
   zap: { wind: [0, 1.05, 1, 0.95, 0.92, 0.9], lock: 0.36, radius: 0.15, rest: 2.4, reach: 1.25, lunge: 0.8, harm: 70, shock: 0.4 }, // a racket under current: wide, and the only thing that hits in the air; m he runs at it meanwhile; s longer without control
-  gun: { wind: 1, lock: 0.4, radius: 0.16, rest: 0.8, to: 5.5, low: 2.6, harm: 65, lasts: 3.2, grow: 1.6, drain: 10, pool: 0.24 }, // low: from one knee; pool: radius of the fog it leaves
+  gun: { wind: 1, lock: 0.4, radius: 0.16, rest: 0.8, to: 8, low: 2.6, harm: 65, lasts: 3.2, grow: 1.6, drain: 10, pool: 0.24 }, // low: from one knee; pool: radius of the fog it leaves
   bomb: { wind: 1.15, lock: 0.42, radius: 0.9, rest: 2, every: 18, from: 0.9, to: 3.6, lasts: 7.5, grow: 0.25, drain: 8 }, // a can of fog: slow to spread, but far
   poke: { wind: [0, 1.1, 1.02, 0.95, 0.88, 0.82], lock: 0.38, radius: 0.07, rest: 0.8, reach: 1.62, from: 0.4, upright: 1.35, harm: 40 }, // the stick, see STOOP: on one knee, and as far as `upright` on their feet
   pat: { wind: 0.95, lock: 0.36, radius: 0.07, harm: 20 }, // by the one it crawls on, see RIDE

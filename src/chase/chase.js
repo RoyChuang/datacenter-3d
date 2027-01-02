@@ -226,7 +226,7 @@ export class Chase {
     if (this.stun > 0 || this.cup || this.glue || h.gone) return;
     for (const g of this.guards) for (const a of [g.action, g.swat]) {
       if (!a?.locked || a.done || !DODGE.kinds.includes(a.kind) || (this.safe > 0 && !(a.kind === 'cup' && this.prey)) || (a.kind === 'cup' && h.host) || (a === g.swat && h.host?.id !== g.id)) continue;
-      a.barred ??= a !== g.swat && this.world.blocked(g.eye.x, g.eye.y, g.eye.z, a.p.x + a.n.x * 0.03, a.p.y + a.n.y * 0.03, a.p.z + a.n.z * 0.03); if (a.barred) continue;
+      a.barred ??= a !== g.swat && g.barred(a, this.world); if (a.barred) continue;
       const left = a.wind - a.t, r = STRIKE[a.kind].radius + 0.018 + DODGE.near;
       if (dist(h, a.p) > r && Math.hypot(h.x + h.v.x * left - a.p.x, h.y + h.v.y * left - a.p.y, h.z + h.v.z * left - a.p.z) > r) continue; // it runs on
       if (!a.meant) { a.meant = true; this.emit('threat', { by: g.id, kind: a.kind }); }

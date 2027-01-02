@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CEILING } from '../../office/layout.js';
 import { STRIKE } from '../rules.js';
 import { Cable } from './cable.js';
 import { FRESH, MOST, NEST } from './place.js';
@@ -116,10 +117,17 @@ export function createFx(scene, world, things, den) {
     });
   }
   // The gun: a thin beam to where he aims, then a jet of poison. left: s until it gets there, < 0 afterwards
-  const tube = new THREE.CylinderGeometry(1, 1, 1, 10, 1, true).translate(0, 0.5, 0), ray = new THREE.Mesh(tube, new THREE.MeshBasicMaterial({ color: 0xff3b28, transparent: true, depthWrite: false })), jet = new THREE.Mesh(tube, new THREE.MeshLambertMaterial({ color: 0x86dc2c, emissive: 0x3c7a10 })), drop = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), jet.material); ray.visible = jet.visible = drop.visible = false; scene.add(ray, jet, drop);
-  const JET = { out: 0.13, off: 0.14 };
-  function shoot(from, to, left, locked) {
-    ray.visible = jet.visible = drop.visible = false; if (!from || left < -JET.off) return;
+  const BENDS = 14; // of a shot in an arc
+  const tube = new THREE.CylinderGeometry(1, 1, 1, 10, 1, true).translate(0, 0.5, 0), ray = new THREE.Mesh(tube, new THREE.MeshBasicMaterial({ color: 0xff3b28, transparent: true, depthWrite: false })), jet = new THREE.Mesh(tube, new THREE.MeshLambertMaterial({ color: 0x86dc2c, emissive: 0x3c7a10 })), bends = Array.from({ length: BENDS }, () => new THREE.Mesh(tube, ray.material)), drop = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), jet.material); ray.visible = jet.visible = drop.visible = false; scene.add(ray, jet, drop, ...bends);
+  const JET = { out: 0.13, off: 0.14 }, top = V(), bow = (from, to, s, out) => out.copy(from).multiplyScalar((1 - s) ** 2).addScaledVector(top, 2 * s * (1 - s)).addScaledVector(to, s * s);
+  // over: it goes up and comes down on the place from above
+  function shoot(from, to, left, locked, over) {
+    ray.visible = jet.visible = drop.visible = false; for (const o of bends) o.visible = false; if (!from || left < -JET.off) return;
+    if (over) {
+      N.set(to.x, to.y, to.z); top.lerpVectors(from, N, 0.72).setY(Math.min(CEILING - 0.04, Math.max(from.y, N.y) + 0.5)); const aims = left > JET.out, head = aims ? 1 : clamp(1 - left / JET.out, 0, 1), tail = aims ? 0 : clamp(-left / JET.off, 0, 1);
+      bends.forEach((o, i) => { const s = i / BENDS, e = (i + 1) / BENDS; if (s < tail || s > head) return; bow(from, N, s, o.position); bow(from, N, e, D).sub(o.position); const l = D.length(); o.quaternion.setFromUnitVectors(UP, D.divideScalar(l || 1)); const r = aims ? (locked ? 0.0035 : 0.0022) : 0.02; o.scale.set(r, l * 1.02, r); o.material = aims ? ray.material : jet.material; o.visible = true; });
+      ray.material.opacity = locked ? 0.85 : 0.4; if (!aims) { drop.visible = true; bow(from, N, head, drop.position); drop.scale.setScalar(0.042 * (1 - tail)); } return;
+    }
     D.subVectors(N.set(to.x, to.y, to.z), from); const l = D.length(); D.divideScalar(l);
     for (const o of [ray, jet]) { o.position.copy(from); o.quaternion.setFromUnitVectors(UP, D); }
     if (left > JET.out) { ray.visible = true; ray.scale.set(locked ? 0.0035 : 0.0022, l, locked ? 0.0035 : 0.0022); ray.material.opacity = locked ? 0.85 : 0.4; return; }

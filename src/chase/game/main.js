@@ -480,7 +480,7 @@ function stir(dt, real = dt) { // real: for who is in the picture, see perform()
     a.owed = 0; const p = a.update(a === show?.a ? real : pass + owed, cup?.by === g.id ? { p: cup.p, shake: rattle } : null); fx.mark(a, g, camera, !!show);
     if (g.speed > 0.3 && Math.floor(f * 2) !== Math.floor(a.phase * 2)) { const n = near(g); sound.step(n * n * 0.8); if (n > 0.8 && !hero.host) jolt((n - 0.8) * 1.2); }
     if (a.tool === 'cup' && !cup) { inHand = true; fx.cup.position.copy(p); fx.cup.position.y -= 0.1; fx.cup.rotation.set(0, 0, 0); }
-    if (a.tool === 'gun') { const k = g.action; if (k?.kind === 'gun') fx.shoot(a.muzzle, a.blow.at, k.wind - k.t, k.locked); else if (g.tired > 0 && Math.floor(a.time * 2.387) !== Math.floor((a.time - pass) * 2.387)) sound.pump(0.3 + 0.7 * near(g)); }
+    if (a.tool === 'gun') { const k = g.action; if (k?.kind === 'gun') fx.shoot(a.muzzle, a.blow.at, k.wind - k.t, k.locked, k.over); else if (g.tired > 0 && Math.floor(a.time * 2.387) !== Math.floor((a.time - pass) * 2.387)) sound.pump(0.3 + 0.7 * near(g)); }
     if (a.tool === 'can') { can = true; fx.can.position.copy(p); fx.can.quaternion.copy(a.grip); const k = g.action; if (k?.kind === 'spray' && k.t > k.wind * 0.6) { const d = V(k.p.x, k.p.y, k.p.z).sub(p), l = d.length(); fx.puff(p.clone().addScaledVector(d, 0.08 / l), d.multiplyScalar(3 / l), 0.45, 0.16, 0xcfe9a8, 0.35); } }
   });
   hero.carried(dt); if (hero.scraped) { sound.rustle(0.8); hud.say('被蹭掉了', 'odd', 1.2); }
