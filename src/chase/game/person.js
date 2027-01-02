@@ -37,6 +37,12 @@ const LOOKS = [
 // The rest of a full office, put together from these
 const CLOTHES = ['#6f86a6', '#9c6b4f', '#4a6b5d', '#c7b7c9', '#a33f3f', '#e3d3b0', '#54506b', '#7fa0a8', '#c98f5a', '#2f4858', '#a8a39a', '#8d5a7a', '#6b7a45', '#dfe3e6', '#b56a52', '#3c3f45', '#93a8c9', '#c4a24e', '#58705a', '#d6a5a0'], TROUSERS = ['#23262d', '#3a3430', '#2b3a55', '#6e6250', '#4a4f58', '#5a6e8a', '#39424f'], HAIR = ['#16120f', '#2a1e18', '#0f0f11', '#3a281d', '#4a3526'], SKIN = [['#e2b08c', '#b87866'], ['#edc2a0', '#c9736a'], ['#cb9069', '#a9695a'], ['#e6b898', '#c27568'], ['#d9a27c', '#b5685c']], SHOES = [['#2b211b', '#1d1512'], ['#d9d6d0', '#efede8'], ['#3b3f47', '#d9d6d0'], ['#5a3d2a', '#2a211c']];
 CLOTHES.forEach((shirt, i) => { const [skin, mouth] = SKIN[(i * 2) % 5], [shoes, sole] = SHOES[(i * 3 + 1) % 4]; LOOKS.push({ model: (i * 3 + 1) % 4, shirt, pants: TROUSERS[(i * 4) % 7], hair: HAIR[(i * 3 + 2) % 5], skin, shoes, sole, mouth }); });
+// The three who come in through the main door, see STAFF in rules.js
+const ROLES = {
+  cleaner: { model: 4, shirt: '#b59ccb', pants: '#3a3f4c', hair: '#2b2523', skin: '#e0ae88', shoes: '#e9e6df', sole: '#efede8', mouth: '#c2483f' },
+  manager: { model: 5, shirt: '#eef0f2', pants: '#262a33', hair: '#1b1918', skin: '#dca583', shoes: '#15110f', sole: '#141110', mouth: '#a9695a' },
+  boss: { model: 6, shirt: '#2b3044', pants: '#2b3044', hair: '#1f1b19', skin: '#dfa27c', shoes: '#1c100a', sole: '#141110', mouth: '#a9604f' },
+};
 const PLAIN = { detail: '#ffffff', eye: '#f4f1ec', iris: '#4a2c18' };
 const GLOSS = { eye: 0.85, iris: 1, mouth: 0.3, shoes: 0.2, detail: 0.2, hair: 0.025, skin: 0.05 };
 
@@ -129,7 +135,7 @@ export class Person {
   // world: what buildWorld() gives, to find the seat, room for a step and what is in the way of a blow
   constructor(library, guard, world) {
     this.tread = this.raised = this.treading = 0; this.trod = null; this.tip = new THREE.Vector3();
-    const look = LOOKS[guard.id % LOOKS.length], { root, sole, limbs } = library.models[look.model], size = 0.975 + 0.05 * ((guard.id * 0.618) % 1), model = clone(root), skin = model.getObjectByProperty('isSkinnedMesh', true);
+    const look = ROLES[guard.role] ?? LOOKS[guard.id % LOOKS.length], { root, sole, limbs } = library.models[look.model], size = 0.975 + 0.05 * ((guard.id * 0.618) % 1), model = clone(root), skin = model.getObjectByProperty('isSkinnedMesh', true);
     model.scale.multiplyScalar(size);
     skin.geometry = clothe(library, look); skin.material = library.material; skin.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.6);
     Object.assign(this, { guard, world, size, skin, rig: new Rig(model, sole.map(({ x, y, ground }) => ({ x: x * size, y: y * size, ground: ground * size }))) });
@@ -144,7 +150,7 @@ export class Person {
     this.at = new THREE.Vector3(guard.at.x, 0, guard.at.z); this.yaw = guard.yaw - QUARTER; this.eye = new THREE.Vector3(guard.at.x, 1.5, guard.at.z);
     this.track = { x: still(guard.at.x), z: still(guard.at.z), yaw: still(this.yaw) };
     this.sat = guard.sit; this.crouch = guard.crouch; this.down = guard.sit > 0; this.fall = new THREE.Vector3();
-    Object.assign(this, { effort: 0, run: 0, armed: 0, up: 0, anger: 0, press: 0, shock: 0, glare: 0, pat: 0, shake: 0, panic: 0, itch: 0, patting: 1, slapped: 0, kicked: false, aim: still(0), nod: still(0), twist: still(0), eyes: { yaw: 0, pitch: 0 } });
+    Object.assign(this, { effort: 0, run: 0, armed: 0, up: 0, anger: 0, press: 0, shock: 0, glare: 0, calling: 0, winded: 0, pat: 0, shake: 0, panic: 0, itch: 0, patting: 1, slapped: 0, kicked: false, aim: still(0), nod: still(0), twist: still(0), eyes: { yaw: 0, pitch: 0 } });
     this.hips = new THREE.Vector3(); this.pelvis = new THREE.Quaternion(); this.chest = new THREE.Quaternion();
     this.hands = [0, 1].map(() => ({ at: new THREE.Vector3(), pole: new THREE.Vector3(), turn: new THREE.Quaternion(), hold: 0 })); // hold 0: the hand just follows the forearm
     this.soles = [0, 1].map(() => ({ at: new THREE.Vector3(), pole: new THREE.Vector3(), yaw: 0, pitch: 0 }));
@@ -183,14 +189,15 @@ export class Person {
     if (kicked && !this.kicked) { const x = -Math.cos(this.yaw), z = Math.sin(this.yaw), free = g.sit ? 0 : Math.min(...[0.4, 0.73].map((y) => (this.world.raycast(at.x, y, at.z, x, 0, z, 0.7, HIT) ? HIT.t : 0.7))); fall.set(x, 0, z).multiplyScalar(clamp(free - 0.3, 0, 0.32)); }
     this.kicked = kicked; this.shock = kicked ? smoothstep(t, 0, 0.18) * smoothstep(g.stagger, 0, 0.5) : 0;
     if (kicked) at.addScaledVector(fall, smoothstep(t, 0, 0.35) * smoothstep(g.stagger, 0, 0.7));
-    const up = g.hunting && g.blind <= 0 && !g.swat && g.panic <= 0; this.glare = damp(this.glare, g.blind > 0.3 ? 1 : 0, g.blind > 0 ? 13 : 6, dt); // both hands are needed
+    const up = g.hunting && g.blind <= 0 && !g.swat && g.panic <= 0 && g.offline <= 0; this.glare = damp(this.glare, g.blind > 0.3 ? 1 : 0, g.blind > 0 ? 13 : 6, dt); // both hands are needed
     // Something crawls on them: a hand goes there, or the leg is shaken; or they run about, arms in the air
     const a = g.swat, rid = a && !a.done ? 1 : 0; if (a && this.of !== a) this.patting = a.limb === 'arm' ? 1 - a.side : this.toSelf(a.p, V).z > 0 ? 1 : 0; this.of = a; if (a) this.shaking = a.side; this.slapped = a?.kind === 'pat' ? smoothstep(a.t, a.wind - 0.14, a.wind) : 0;
     this.pat = damp(this.pat, a?.kind === 'pat' ? 1 : 0, a ? 11 : 6, dt); this.shake = damp(this.shake, a?.kind === 'shake' ? rid : 0, 10, dt); this.panic = damp(this.panic, g.panic > 0 ? 1 : 0, 8, dt); this.itch = damp(this.itch, a || g.panic > 0 ? 0 : smoothstep(g.itch, 0.45, 1), 6, dt);
     this.trample(dt);
     if (!up || this.armed < 1) this.armed = clamp(this.armed + (up ? dt : -dt) / 0.45, 0, 1);
     this.crouch = towards(this.crouch, g.crouch, 2.6 * dt);
-    this.up = damp(this.up, g.phone && g.wait > 0 && g.state === 'patrol' ? 1 : 0, 6, dt);
+    this.up = damp(this.up, (g.offline > 0 && g.sit === 0) || (g.phone && g.wait > 0 && g.state === 'patrol') ? 1 : 0, 6, dt);
+    this.calling = damp(this.calling, g.action?.kind === 'call' ? 1 : 0, 9, dt); this.winded = damp(this.winded, g.tired > 0 && !g.going ? 1 : 0, g.tired > 0 ? 7 : 4, dt);
     this.anger = damp(this.anger, g.mark === '!' || g.sign === '怒' ? 1 : g.mark === '?' ? 0.35 : 0, 7, dt);
   }
 
@@ -206,8 +213,8 @@ export class Person {
   }
 
   strike(dt, hold) {
-    const b = this.blow, a = this.guard.action?.kind === 'stomp' ? null : this.guard.action, kind = a && (LIKE[a.kind] ?? a.kind);
-    if (a && b.of !== a) { if (b.weight > 0 && b.kind !== kind) { const { at, turn } = this.hands[1]; b.last.copy(at); b.way.copy(turn); b.slip = 1; } Object.assign(b, { of: a, kind, thing: a.kind, low: a.kind === 'poke' && a.low, cut: null, flown: false }); if (b.weight < 0.05) { b.at.copy(a.p); b.n.copy(a.n); b.bend = 0; } }
+    const b = this.blow, a = /^(stomp|call)$/.test(this.guard.action?.kind) ? null : this.guard.action, kind = a && (LIKE[a.kind] ?? a.kind);
+    if (a && b.of !== a) { if (b.weight > 0 && b.kind !== kind) { const { at, turn } = this.hands[1]; b.last.copy(at); b.way.copy(turn); b.slip = 1; } Object.assign(b, { of: a, kind, thing: a.kind, low: /^(poke|spray)$/.test(a.kind) && a.low, cut: null, flown: false }); if (b.weight < 0.05) { b.at.copy(a.p); b.n.copy(a.n); b.bend = 0; } }
     if (!a && b.of) { if (b.flown) this.armed = 0; b.of = null; b.flown = false; }
     if (a) {
       const e = this.guard.eye, left = a.wind - a.t, up = a.kind === 'spray' ? 0.35 : a.wind * 0.45;
@@ -244,7 +251,7 @@ export class Person {
       handTurn(1, fingers, palm, b.turn);
       b.goal.copy(p).addScaledVector(n, lerp(0.1, 0.115, k)).sub(V.copy(PALM).applyQuaternion(b.turn));
     }
-    if (b.kind === 'spray') { b.shift.set(0, 0, 0); b.bend = damp(b.bend, 0.12, 8, dt); b.drop = 0; return; }
+    if (b.kind === 'spray') { b.shift.set(0, 0, 0); b.bend = b.low ? 0 : damp(b.bend, 0.12, 8, dt); b.drop = 0; return; }
     const reach = (arm.a + arm.b) * 0.97, far = b.goal.dot(dir), aside = b.goal.x * dir.z - b.goal.z * dir.x, wide = rig.shoulderR.offset.z + arm.upper.offset.z, [low, mid, high] = [rig.spine.offset.y, rig.chest.offset.y, rig.shoulderR.offset.y + arm.upper.offset.y];
     let bend = 0;
     b.drop = 0.05 + 0.4 * size * smoothstep(0.75 - b.goal.y, 0, 0.6);
@@ -404,6 +411,8 @@ export class Person {
     }
     if (this.tread > 0.01) { const t = this.toSelf(this.tip, V), k = this.tread; hips.x += 0.3 * k * t.x; hips.z += 0.3 * k * t.z * (1 - this.raised) - 0.05 * k * this.raised * Math.sign(t.z); chest.premultiply(rotation(0, -0.16 * k, 0, A)); }
     if (this.glare > 0.01) { const k = this.glare * (1 - shock), t = time * 1.7 + g.id * 2.3; chest.premultiply(rotation(0.16 * Math.sin(t), -0.2, 0.07 * Math.sin(t * 1.3), A).slerp(NONE, 1 - k)); pelvis.premultiply(rotation(0.05 * Math.sin(t), -0.05, 0, A).slerp(NONE, 1 - k)); hips.y -= 0.03 * k * (1 - g.sit); }
+    if (this.winded > 0.01) { const k = this.winded, t = time * 6.5; hips.y -= 0.05 * k; hips.x -= 0.06 * k; chest.premultiply(rotation(0, (-0.62 + 0.07 * Math.sin(t)) * k, 0, A)); pelvis.premultiply(rotation(0, -0.22 * k, 0, A)); } // hands on the knees
+    if (this.calling > 0.01) chest.premultiply(rotation(0.1 * Math.sin(time * 9) * this.calling, 0.1 * this.calling, 0, A));
     if (this.itch > 0.01) { const k = this.itch, t = time * 9; chest.premultiply(rotation(0.07 * k * Math.sin(t), 0, 0.05 * k * Math.sin(t * 1.3), A)); pelvis.premultiply(rotation(-0.05 * k * Math.sin(t), 0, 0, A)); } // wriggles
     if (this.pat > 0.01 && g.swat) { const low = smoothstep(0.85 - g.swat.p.y, 0, 0.35) * (1 - g.sit), out = this.patting ? 1 : -1; chest.premultiply(rotation(out * 0.2 * this.pat, -0.75 * low * this.pat, out * 0.16 * this.pat, A)); }
     if (this.panic > 0.01) { const k = this.panic, t = time * 8; chest.premultiply(rotation(0.22 * k * Math.sin(t), 0.1 * k, 0.1 * k * Math.sin(t * 0.7), A)); }
@@ -459,6 +468,10 @@ export class Person {
       if (!side && b.weight > 0 && g.sit === 0) {
         if (b.kind === 'throw') mix(hand, b.weight, V.copy(b.dir).multiplyScalar(0.36).add(W.set(0, lerp(0.02, -0.3, b.swing), -0.06)).add(shoulder), POLE.set(-0.2, -0.9, -0.5)); // aims along the other arm
         else if (b.kind !== 'poke') { const w = b.weight * smoothstep(b.bend * lerp(0.5, 1, b.down), 0.15, 0.55); mix(hand, w, V.copy(rig.shinL.at).add(W.set(-0.1, 0.115, -0.03)), POLE.set(-0.5, 0.3, -1)); grip(hand, w, handTurn(0, F.set(0.85, -0.4, 0.35), T.set(-0.2, -1, 0), A)); }
+      }
+      if (this.winded > 0.01) { const leg = side ? rig.thighR : rig.thighL, k = ease(this.winded); mix(hand, k, V.copy(leg.at).add(W.set(0.27, -0.2, out * 0.03)), POLE.set(-0.3, 0.3, out)); if (!side) grip(hand, k, handTurn(0, F.set(0.5, -0.85, 0.1), T.set(-0.85, -0.5, 0), A)); }
+      if (this.calling > 0.01) { // one hand at the mouth, the other one waves the slipper
+        const k = ease(this.calling); mix(hand, k, side ? V.set(0.1 + 0.15 * Math.sin(time * 12), 0.42, 0.1).add(shoulder) : V.set(0.14, -0.02, -0.13).applyQuaternion(rig.head.turn).add(rig.head.at), POLE.set(-0.1, -0.8, out)); if (!side) grip(hand, k, handTurn(0, F.set(0.35, 1, 0.2), T.set(0.1, -0.2, 1), A));
       }
       if (this.glare > 0.01) { // palms over the eyes, elbows down
         const k = ease(this.glare), head = rig.head.turn, rub = 0.006 * Math.sin(time * 11 + side);
@@ -550,7 +563,7 @@ export class Person {
     this.toWorld(V.copy(PALM).applyQuaternion(turn).add(at), this.held); this.grip.copy(body.quaternion).multiply(turn).multiply(CAN);
 
     const other = a ? a.kind === 'cup' || a.kind === 'spray' : b.weight > 0.25 && (b.kind === 'cup' || b.kind === 'spray'), toss = a && TOSS[a.kind], away = !!toss && b.swing >= RELEASE;
-    const own = a?.kind === 'poke' || (this.guard.stick && this.guard.gear !== 'zap') ? 'stick' : this.guard.gear === 'zap' ? 'racket' : 'slipper'; if (this.guard.gear || own === 'stick') { if (own === 'stick' && this.own !== own) this.drawn = 0; this.own = own; }
+    const own = a?.kind === 'poke' || (this.guard.stick && this.guard.gear !== 'zap') ? 'stick' : this.guard.gear === 'zap' ? 'racket' : this.guard.gear === 'spray' && !(a?.kind === 'slap' || (b.weight > 0.1 && /^(slap|throw)$/.test(b.kind))) ? 'can' : 'slipper'; if (this.guard.gear || own === 'stick') { if (own === 'stick' && this.own !== own) this.drawn = 0; this.own = own; }
     this.tool = hold || a?.kind === 'cup' ? 'cup' : a?.kind === 'spray' ? 'can' : away ? null : toss || (this.armed > 0.35 && !other ? this.own : null);
     const shown = away ? (a.done && a.kind !== 'throw' ? null : toss) : HOLD[this.tool] ? this.tool : null; // what has landed and stays is drawn by fx.js
     for (const k in this.things) this.things[k].visible = k === shown;

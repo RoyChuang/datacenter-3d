@@ -3,6 +3,10 @@ import { DESK_H, PITCH, ROOM } from '../../office/layout.js';
 // The part of the office the chase takes place in: all of it. nav.bin is made for this area, see scripts/chase/build.mjs
 export const PLAY = { x: [ROOM.annexFar, ROOM.far], z: [ROOM.annexWindow - 0.02, ROOM.door] };
 export const NEST = { x: 8.35, y: 0, z: 2.64 }; // a hole at the foot of the column
+// From the corridor through the open wing of the main door
+export const GATE = [{ x: -1.85, z: 7.45 }, { x: -2.5, z: 7.3 }, { x: -2.62, z: 6.3 }, { x: -2.45, z: 5.5 }];
+// Boxes of the network on the walls, where the cable comes down to the floor. nx, nz: away from the wall
+export const BOXES = [{ x: 3.1, y: 0, z: 6.5, nx: 0, nz: -1 }, { x: -10.49, y: 0, z: 1.9, nx: 1, nz: 0 }, { x: 16.39, y: 0, z: 2, nx: -1, nz: 0 }, { x: 6, y: 0, z: -3.06, nx: 0, nz: 1 }];
 
 // Seat k of a row: the chair stands with its back to the next partition, people look towards -x. x, z: where the block starts and its middle
 const seat = (k, side, { x, z } = { x: 0, z: 0 }) => ({ x: x + k * PITCH + 1.0, z: z + side * 0.93, yaw: -Math.PI / 2, gap: { x: x + k * PITCH + 1.17, z: z + side * 1.6 }, away: side > 0 ? 0 : Math.PI });
@@ -38,6 +42,7 @@ const ROUTES = [
   [[14.6, -1.8], [16, 0], [15.2, 1.9], [12.4, 1.8], [16, -0.4], [11, -2]], // round the far end
   [[13.6, 3.3], [13.4, 2.1], [10, 1.8], [4.2, 2.2], [11.8, 2.2]], // from the meeting room
 ];
+const ROUNDS = { cleaner: [[-1.7, 3.5], [2.5, 2], [7.5, 1.9], [13, 2], [8, -1.9], [1, -1.8]], manager: [[-1.6, 1], [5, -1.8], [11, -1.8], [12, 2], [5, 2.1], [3, 5.8]], boss: [[-2.45, 5.5]] };
 
 // How many sit in the block in the middle, how many across the entrance and how many walk about on each day; how much
 // fear it takes until the nest is open; and how much food lies around at a time, and across the entrance besides. After the
@@ -51,7 +56,7 @@ const DAYS = [
 ];
 const MORE = 1500; // a day
 export const plan = (day) => { const d = DAYS[Math.min(day, DAYS.length) - 1]; return { ...d, need: d.need + MORE * Math.max(0, day - DAYS.length) }; };
-export const MOST = { people: FULL.length + Math.max(...DAYS.map((d) => d.sit + d.far + d.walk)), food: Math.max(...DAYS.map((d) => d.food + d.more)) };
+export const MOST = { people: 3 + FULL.length + Math.max(...DAYS.map((d) => d.sit + d.far + d.walk)), food: Math.max(...DAYS.map((d) => d.food + d.more)) };
 
 // The people of a day: some at their desks, some walking about; on the cover only where they do not step on the hero
 const ELSEWHERE = [ROUTES[4], ROUTES[2], [...ROUTES[4]].reverse()];
@@ -61,6 +66,9 @@ export function crowd(day, nav, poster = false) {
   const walkers = (poster ? ELSEWHERE : ROUTES).slice(0, walk).map((r) => { const route = r.map(([x, z]) => nav.stand(x, z)); return { route, at: route[+(r === ROUTES[0] && !poster)], yaw: 1.57 }; }); // the first one is close to the nest
   return [...seated, ...walkers].map((g, id) => ({ id, ...g }));
 }
+
+// The three who only come once there are enough stars, in that order; `first`: the number the next guard gets
+export const cast = (nav, first) => ['cleaner', 'manager', 'boss'].map((role, i) => ({ id: first + i, role, door: GATE, at: { ...GATE[0] }, route: ROUNDS[role].map(([x, z]) => nav.stand(x, z)) }));
 
 const APART = 1.35; // m between two pieces of food
 // Food stays for a while and then turns up somewhere else: s that it lies there, s until the next one, and how near the

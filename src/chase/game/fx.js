@@ -31,7 +31,10 @@ export function createFx(scene, world, things, den) {
       for (let side = 0; side < 2; side++) { const { x, y, z } = feet[side], near = Math.max(0, 1 - y / 0.12); pools.set(i * 3 + side, x, 0.0018, z, yaw, 0.34 - 0.08 * near, 0.54 - 0.08 * near, 0.05 + 0.85 * near * near); }
       pools.set(i * 3 + 2, (feet[0].x + feet[1].x) / 2, 0.0024, (feet[0].z + feet[1].z) / 2, yaw, 0.9, 1.1, 0.42 * (1 - sit));
     });
+    for (let i = actors.length; i < crowd; i++) for (let k = 0; k < 3; k++) pools.set(i * 3 + k, 0, 0, 0, 0, 0, 0, 0); crowd = actors.length; // gone home
   }
+
+  let crowd = 0;
 
   // Under the last things that were knocked over, see loose.js
   function litter(moved) {
@@ -41,18 +44,18 @@ export function createFx(scene, world, things, den) {
   let littered = 0;
 
   // ---------------- where it will hit ----------------
-  const aims = Array.from({ length: 4 }, () => ({ dark: decal(blob, 0x000000, 0, 2), edge: decal(ring(12), 0xffffff, 0, 3), time: decal(ring(20), 0xffffff, 0, 3) }));
-  const COLOR = { cup: 0x58b7ff, spray: 0xa6e04a, bomb: 0xa6e04a, trap: 0xfff0a0, zap: 0xc79bff };
+  const aims = Array.from({ length: 12 }, () => ({ dark: decal(blob, 0x000000, 0, 2), edge: decal(ring(12), 0xffffff, 0, 3), time: decal(ring(20), 0xffffff, 0, 3) }));
+  const QUIET = /^(shake|call)$/, COLOR = { cup: 0x58b7ff, spray: 0xa6e04a, bomb: 0xa6e04a, trap: 0xfff0a0, zap: 0xc79bff };
   const facing = V(); // in the air the rings face the camera
   function targets(guards, from) {
     let used = 0;
-    for (const { action, swat } of guards) for (const a of [action, swat]) {
-      if (!a || a.done || a.kind === 'shake' || used === aims.length) continue;
+    for (const { action, swat } of guards) for (const a of [action, swat]) for (const p of a?.row ?? [a?.p]) {
+      if (!a || a.done || QUIET.test(a.kind) || used === aims.length) continue;
       const { dark, edge, time } = aims[used++], r = (a.kind === 'bomb' ? 0.2 : STRIKE[a.kind].radius) + 0.012, k = clamp(a.t / a.wind, 0, 1), c = a.locked ? 0xff3b28 : COLOR[a.kind] ?? 0xffc043;
-      const on = a.kind === 'pat' || (a.on ?? null) !== null ? 0.012 : 0, n = a.air ? facing.subVectors(from, a.p).normalize() : a.n; // a body is round
-      lay(dark, a.p, n, r * 2.5, 0.002 + on); dark.material.opacity = 0.15 + 0.65 * k * k;
-      lay(edge, a.p, n, r * 2, 0.003 + on); edge.material.opacity = 0.9; edge.material.color.set(c);
-      lay(time, a.p, n, r * 2 * (1 + 1.6 * (1 - k)), 0.003 + on); time.material.opacity = 0.35 + 0.6 * k; time.material.color.set(c);
+      const on = a.kind === 'pat' || (a.on ?? null) !== null ? 0.012 : 0, n = a.air ? facing.subVectors(from, p).normalize() : a.n; // a body is round
+      lay(dark, p, n, r * 2.5, 0.002 + on); dark.material.opacity = 0.15 + 0.65 * k * k;
+      lay(edge, p, n, r * 2, 0.003 + on); edge.material.opacity = 0.9; edge.material.color.set(c);
+      lay(time, p, n, r * 2 * (1 + 1.6 * (1 - k)), 0.003 + on); time.material.opacity = 0.35 + 0.6 * k; time.material.color.set(c);
     }
     for (; used < aims.length; used++) aims[used].dark.visible = aims[used].edge.visible = aims[used].time.visible = false;
   }
@@ -67,9 +70,9 @@ export function createFx(scene, world, things, den) {
 
   // ---------------- marks above heads ----------------
   const MARK = { '?': word('?', '#ffc043', 210), '!': word('!', '#ff4b3a', 210), '怒': word('怒', '#ff4b3a', 170) }, marks = new Map();
-  function mark(person, g, camera) {
+  function mark(person, g, camera, quiet) {
     if (!marks.has(g.id)) marks.set(g.id, { s: sprite(MARK['?'], 1, false), was: '', pop: 1, age: 0 });
-    const o = marks.get(g.id), { s } = o, k = g.sign; o.age = 0; s.visible = !!k;
+    const o = marks.get(g.id), { s } = o, k = quiet ? '' : g.sign; o.age = 0; s.visible = !!k;
     if (k && k !== o.was) { s.material.map = MARK[k]; o.pop = 1.6; } o.was = k; if (!k) return;
     person.top(s.position); s.scale.setScalar(clamp(s.position.distanceTo(camera.position) * 0.13, 0.05, 0.5) * o.pop); s.material.opacity = k === '?' ? 0.45 + 0.55 * clamp(g.gauge, 0, 1) : 1;
   }

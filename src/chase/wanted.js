@@ -16,6 +16,9 @@ export class Wanted {
     return this.stars > before ? 'up' : null;
   }
 
+  // One star fewer at once; whether there was one to lose
+  drop() { if (this.stars < 2) return false; this.heat = this.stars - 1; return true; }
+
   // seen: somebody has the roach in view; p: where it is then. Returns 'start', 'up', 'found', 'lost', 'down', 'free' or null
   step(dt, seen, p, { hidden = false, dead = false, feint = false } = {}) {
     if (seen) {

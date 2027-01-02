@@ -90,6 +90,14 @@ export function createSound() {
     spray(near) { hiss(5200, 0.7, 0.35 * near, 0.7, { a: 0.03 }); }, over() { [392, 330, 262, 196].forEach((f, i) => tone(f, f * 0.97, 0.28, 0.3, { type: 'triangle', when: i * 0.17 })); }, win() { [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, f, 0.24, 0.3, { type: 'triangle', when: i * 0.1 })); },
     // The heart of who hides: two beats, faster and louder the closer they look. fear: 0..1
     heart(dt, fear) { if (!ctx || fear < 0.08) { thump = 0.1; return; } thump -= dt * (0.9 + 1.5 * fear); if (thump < 0) { thump += 1; const v = 0.2 + 0.75 * fear; tone(72, 38, v, 0.12); tone(62, 34, v * 0.75, 0.14, { when: 0.15 }); } },
+    // Somebody comes in through the door, and the name: a blow on a big drum. The boss: two of them, and brass
+    door() { hiss(420, 0.7, 0.5, 0.22, { type: 'lowpass' }); tone(140, 70, 0.4, 0.2); [0.3, 0.72, 1.12].forEach((w) => { tone(100, 46, 0.5, 0.13, { when: w }); hiss(1300, 0.8, 0.16, 0.05, { when: w }); }); },
+    named(boss) { tone(86, 30, 1, 0.9); hiss(300, 0.6, 0.6, 0.4, { type: 'lowpass' }); hiss(5200, 0.5, 0.3, 0.7, { type: 'highpass' }); (boss ? [110, 131, 165, 220] : [220, 277, 330]).forEach((f) => { tone(f, f * 0.995, 0.16, boss ? 1.1 : 0.6, { type: 'sawtooth', a: 0.02 }); }); if (boss) { tone(72, 28, 1, 0.9, { when: 0.42 }); hiss(260, 0.6, 0.6, 0.4, { type: 'lowpass', when: 0.42 }); } },
+    shout(near) { [0, 0.16, 0.3, 0.46].forEach((w, i) => tone([250, 300, 270, 210][i], [290, 240, 300, 150][i], 0.28 * near, 0.13, { type: 'sawtooth', when: w, a: 0.02 })); },
+    // The cable, with the teeth; and everything in the office that goes off, or comes back
+    gnaw(share) { hiss(3000 + 900 * share, 2.2, 0.34, 0.04); hiss(1500, 1.4, 0.24, 0.05, { when: 0.07 }); tone(190 + 120 * share, 120, 0.14, 0.05, { type: 'triangle' }); },
+    offline() { [0, 0.06, 0.11].forEach((w) => hiss(4400, 1.2, 0.5, 0.05, { when: w, type: 'highpass' })); tone(880, 55, 0.4, 0.95, { type: 'sawtooth', when: 0.12 }); tone(440, 40, 0.4, 1.1, { type: 'triangle', when: 0.12 }); [0.9, 1.06].forEach((w) => tone(330, 262, 0.2, 0.13, { type: 'square', when: w })); },
+    online() { [392, 523, 784].forEach((f, i) => tone(f, f, 0.18, 0.15, { type: 'triangle', when: i * 0.1 })); },
     // A pulse that gets faster with the stars
     pulse(dt, stars, hunted) { if (!ctx || !stars) { beat = 0; return; } beat -= dt; if (beat < 0) { beat = [1, 0.52, 0.46, 0.41, 0.37, 0.33][stars] * (hunted ? 1 : 1.9); tone(hunted ? 110 : 82, 55, hunted ? 0.3 : 0.16, 0.16, { type: 'triangle' }); } },
   };

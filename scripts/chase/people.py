@@ -1,4 +1,4 @@
-"""Four rigged office workers, modelled from code.
+"""The rigged people of the office, modelled from code: four colleagues, the cleaner, the manager and the boss.
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/chase/people.py -- <out.glb> [name ...]
 
@@ -346,6 +346,8 @@ HAIR_LOCKS = {
              ([(10.0, 1.8, 7.9), (11.3, .2, 8.4), (10.9, -2.2, 8.1), (9.3, -4.2, 7.0)], .7)],
     'bob': [([(7.0, 2.6, 11.0), (9.8, .4, 9.6), (10.4, -2.2, 7.0), (9.2, -4.9, 3.6), (7.4, -6.6, -.6), (6.6, -7.3, -4)], 1.15), ([(5.0, 2.6, 12.2), (8.4, -.6, 11.0), (9.4, -3.8, 8.0), (8.0, -6.4, 3.8), (6.2, -7.8, -1), (5.6, -8.0, -6)], 1.2),
             ([(7.0, 2.8, 11.0), (9.2, 4.0, 8.8), (9.0, 5.5, 5.2), (7.8, 6.8, 1), (6.6, 7.5, -4)], 1.1), ([(5.0, 2.8, 12.0), (7.6, 5.0, 9.6), (7.4, 6.9, 5.0), (6.2, 7.9, 0), (5.4, 8.1, -6)], 1.15)],
+    # Seven long ones from the left side, laid over the top
+    'bald': [([(x - .6, 7.6, 5.0), (x, 5.6, 9.2), (x + .5, 1.6, 11.8), (x + .7, -2.6, 11.6), (x + .5, -6.4, 8.2)], .5) for x in (4.6, 3.3, 2.0, .7, -.6, -1.9, -3.2)],
 }
 
 
@@ -572,15 +574,44 @@ class Head:
         tail = tail + .5 * (1 - self.locks(ring * 1.6 + .03 * s, q * V3(.5, .5, .3), 51, .8)) * step(1.5, 6, s)
         return smin(d, tail, .5)
 
-    def strand(self, points, width, seed=0, flat=.4):
-        """One loose lock, thick in the middle."""
+    def hair_perm(self, q):
+        """Short and permed: a cap of round curls that covers half of the ears."""
+        z = q[:, 2]
+        d = self.scalp(q)
+        cut = self.hairline(q, ((0, 6.9), (25, 6.6), (42, 5.2), (55, 3.0), (65, .2), (74, -2.4), (83, -2.6), (95, -.6), (118, -1.0), (130, -4.6), (145, -7.2), (180, -7.8)))
+        w = q + .5 * np.stack([noise(q, 6, 61), noise(q, 6, 62), noise(q, 6, 63)], 1)
+        curls = np.abs(np.sin(1.5 * w[:, 0]) * np.sin(1.5 * w[:, 1] + .8) + np.sin(1.5 * w[:, 1]) * np.sin(1.5 * w[:, 2] + .4) + np.sin(1.5 * w[:, 2]) * np.sin(1.5 * w[:, 0] + 1.9))
+        d = d - (1.5 + .7 * step(0, 9, z)) * (.55 + .45 * step(0, -2.2, cut)) - .95 * np.minimum(curls, 1.2) + .5
+        return smax(d, cut - .6 * curls, .7)
+
+    def hair_slick(self, q):
+        """Combed back with a lot of wax; the temples have gone a long way up."""
+        x, y, z = q.T
+        d = self.scalp(q)
+        top = step(4.5, 9, z)
+        cut = self.hairline(q, ((0, 8.4), (14, 8.8), (30, 10.0), (43, 8.2), (53, 4.4), (62, 2.0), (70, -.4), (76, -2.2), (83, -1.6), (91, 2.6), (118, 2.2), (130, -2.4), (145, -5.6), (180, -6.2)))
+        relief = 1 - self.locks(.62 * y + .05 * x, q * V3(.25, 1, .6), 81, .5)
+        d = d - (.5 + .25 * step(-4, 4, z) + .75 * top * step(-9, 4, x)) * (.5 + .5 * step(0, -2.2, cut)) + .34 * relief * (.3 + .7 * top)
+        return smax(d, cut, .4)
+
+    def hair_bald(self, q):
+        """What is left of it: a ring from ear to ear."""
+        x, y, z = q.T
+        d = self.scalp(q)
+        cut = self.hairline(q, ((0, 14), (48, 14), (58, 7), (65, 2.2), (72, -.6), (78, -2.0), (84, -1.2), (91, 2.6), (118, 2.2), (130, -2.6), (145, -5.6), (180, -6.2)))
+        d = d - .85 * (.5 + .5 * step(0, -2, cut)) * step(7.2, 3.5, z + .12 * x) + .3 * (1 - self.locks(.5 * x + .5 * z, q, 91, 1.2))
+        return smax(smax(d, cut, .4), z + .12 * x - 6.2, .6)
+
+    def strand(self, points, width, seed=0, flat=.4, over=None):
+        """One loose lock, thick in the middle. over: what it lies on, if not on the hair."""
+        over = over or self.hair
         points = np.asarray(points, np.float32)
         t = np.linspace(0, len(points) - 1, 9)
         line = np.stack([spline(np.arange(len(points)), points[:, i], t) for i in range(3)], 1)
         radius = width * np.array([.35, .8, 1, 1, .95, .85, .65, .4, .06])
         for _ in range(4):                                          # half sunk into the hair, never under it
-            n = unit_rows(gradient(self.hair, line, .1))
-            line = line + n * np.clip(radius * flat * .45 - self.hair(line), -.15, 1)[:, None]
+            n = unit_rows(gradient(over, line, .1))
+            line = line + n * np.clip(radius * flat * .45 - over(line), -1 if over is not self.hair else -.15, 1)[:, None]
         v, tri = bar(line, radius, 6, flat, unit_rows(line))
         return Part('hair', self.world(v), tri, vertex_normals(v, tri), np.ones((len(v), 3)), 'head')
 
@@ -591,7 +622,7 @@ class Head:
         q = self.local(v)
         tone = 1 - .22 * step(.2, -1, noise(q * V3(1, 1, .4), 4, 77))
         parts = [Part('hair', v, t, n, np.repeat(tone[:, None], 3, 1), 'head')]
-        parts += [self.strand(p, w) for p, w in HAIR_LOCKS.get(self.f['hair'], ())]
+        parts += [self.strand(p, w, over=(lambda q: self.scalp(q) - .22) if self.f['hair'] == 'bald' else None) for p, w in HAIR_LOCKS.get(self.f['hair'], ())]
         if self.f['hair'] == 'tail':
             a = np.linspace(0, 2 * np.pi, 13)
             v, t = bar(np.stack([-10.3 + .35 * np.sin(a), 1.35 * np.cos(a), 6.75 + 1.3 * np.sin(a)], 1), .42, 6)
@@ -774,7 +805,8 @@ class Body:
     def sleeve(self, q, radii):
         return limb(mirror(q), self.arm, np.array([0, .25, .5, .8, 1.0, 1.25, 1.55, 1.85, 2]) * self.elbow * np.array([1] * 9), radii)
 
-    def shirt(self, q):
+    def halves(self, q):
+        """The shirt without the sleeves, the sleeves, and how far down the arm."""
         b, c = self.b, self.b['top']
         body = self.trunk(q, b['torso'], c['shoulders'])
         arm, s = self.sleeve(q, c['sleeve'])
@@ -793,7 +825,12 @@ class Body:
             body = smin(body, over - 1.2 + 9 * step(94, 116, z), 5)
         body = body + c.get('rib', .0) * step(c['hem'] + 5.2, c['hem'] + 4, z)
         body = hollow(body, c['hem'] + .05 * np.minimum(q[:, 0], 0) - z, .4, 5)
-        arm = smax(arm, .7 - 9 * step(15, 10, s) - body, .3)        # a gap between sleeve and side, so that they can part when the arm moves
+        arm = smax(arm, .7 - 9 * step(15, 10, s) - np.minimum(body, over), .3)   # a gap between sleeve and side, so that they can part when the arm moves
+        return body, arm, s
+
+    def shirt(self, q):
+        c = self.b['top']
+        body, arm, s = self.halves(q)
         d = smin(body, hollow(arm, s - c['length'] * self.wrist, c.get('wall', .42), 2.6), 2.2 - 1.9 * step(10, 15, s))
         return hollow(d, self.neckline(q), .5, 3)
 
@@ -1050,6 +1087,87 @@ class Body:
         dial = self.part('detail', v * V3(.12, 1.4, 1.4) @ frame + p + out * .72, t, face, 'arm', True)
         return [q if side > 0 else mirrored(q) for q in (band, case, dial)]
 
+    def tie(self, colour, top, bottom, width=7.2, point=True):
+        """Hangs down the front to a point, or into a jacket, with a knot at the collar."""
+        f = self.shirt
+        z = np.linspace(top, bottom, 20)
+        line = self.reach(f, np.stack([0 * z + 30, 0 * z, z], 1), V3(-1, 0, 0))
+        wide = spline((bottom, bottom + 4.2, top - 6, top), (.3, width, 4.0, 3.0), z) if point else np.minimum(spline((bottom, top - 6, top), (width, 4.4, 3.0), z), 2 * self.gap(z) + .5)
+        v, t = ball(10, 5)
+        knot = self.part('detail', v * V3(1.05, 1.75, 1.9) + line[0] + V3(.55, 0, .3), t, np.asarray(colour) * .85)
+        return [self.ribbon('detail', f, line, wide[:, None], .8, colour, across=V3(0, 1, 0)), knot]
+
+    def opening(self, q):
+        """Inside (< 0) is what a jacket leaves open of the shirt below."""
+        return np.maximum(np.abs(q[:, 1]) - self.gap(q[:, 2]), np.maximum(2 - q[:, 0], 112 - q[:, 2]))
+
+    def gap(self, z):
+        return spline((112, 130, 147), (.2, 4.6, 7.6), z)
+
+    def lapels(self, shade=.8):
+        """Turned over along the opening, with a notch below the collar; the edge further down, and two buttons."""
+        f, parts = self.shirt, []
+        z = np.r_[np.linspace(112, 137, 12), 137.4, np.linspace(139, 146.5, 5)]
+        wide = np.r_[spline((112, 120, 137), (.5, 3.9, 6.6), z[:12]), 3.6, spline((139, 146.5), (4.2, 4.6), z[13:])]
+        for s in (1, -1):
+            rows = []
+            for k, lift in ((-.03, -.1), (.0, .55), (.5, .85), (.97, .55), (1.0, -.05)):
+                p = self.reach(f, np.stack([0 * z + 30, s * (self.gap(z) + k * wide), z], 1), V3(-1, 0, 0))
+                rows.append(p + unit_rows(gradient(f, p, .05)) * lift)
+            v, t = sheet(rows)
+            if vertex_normals(v, t)[:, 0].sum() < 0:
+                t = t[:, ::-1]
+            parts.append(self.part('shirt', v, t, (shade,) * 3))
+        parts.append(self.seam(f, [(0, -.3, 112), (0, -.9, 98), (0, -2.2, self.b['top']['hem'] + .6)], (-1, 0, 0), width=.45, colour=(.25, .25, .25), material='shirt', lift=.14))
+        parts[-1] = parts[-1]._replace(kind='top')
+        for h in (110.5, 101):
+            p = self.reach(f, [V3(30, 1.2, h)], V3(-1, 0, 0))[0]
+            parts.append(self.button(p, unit_rows(gradient(f, p[None], .1))[0], .2, (.05, .045, .04), .95))
+        return parts
+
+    def cuff(self, side, colour):
+        """The end of a shirt sleeve that looks out of the jacket."""
+        down = unit(self.arm[2] - self.arm[1])
+        band = self.ring(self.hand, self.arm[2] - down * 1.4, down, -self.hand_axes[2], ((-2.4, .5), (-2.3, 1.05), (1.0, 1.0), (1.15, .2)), 18, 'detail', colour, 'arm', 8)
+        return band if side > 0 else mirrored(band)
+
+    def apron(self, colour, trim):
+        """A bib and a skirt down to the knee, with a pocket, straps up to the collar and one round the waist."""
+        def under(q):
+            m = mirror(q)
+            skirt = loft(m[:, 0], m[:, 1], m[:, 2], [(40, 1.6, 11.5, 9.5, 17.0, 2.2), (70, 1.2, 11.5, 10.5, 17.8, 2.2), (92, .4, 11.0, 11.0, 17.4, 2.2), (100, 0, 9, 9, 14, 2.2)])
+            shirt = smin(self.trunk(q, self.b['torso'], self.b['top']['shoulders']), self.lower(m) - 1.5 + 9 * step(96, 114, q[:, 2]), 5)
+            return smin(shirt, skirt, 3)
+
+        def panel(z, half, columns, lift, tint, edge):
+            a = np.r_[-1, -.95, np.linspace(-.945, .945, columns), .95, 1]   # the trim ends sharply
+            rows, tone = [], []
+            for h, w in zip(z, half):
+                turn = np.radians(a * w)
+                way = np.stack([np.cos(turn), np.sin(turn), 0 * turn], 1)
+                fold = .45 * np.sin(turn * 8.5) * step(92, 62, h)
+                rows.append(self.reach(under, V3(0, 0, h) + way * 32, -way) + way * (lift + fold)[:, None])
+                tone.append(np.where(np.abs(a)[:, None] > .947, edge, tint))
+            for i in (0, 1, -1):
+                tone[i] = np.tile(edge, (len(a), 1))
+            v, t = sheet(rows)
+            if vertex_normals(v, t)[:, 0].sum() < 0:
+                t = t[:, ::-1]
+            front = self.part('detail', v, t, kind='apron')._replace(colour=np.concatenate(tone).astype(np.float32))
+            back = self.part('detail', v - V3(.25, 0, 0), t[:, ::-1], kind='apron')
+            return [front, back._replace(colour=front.colour * .8)]
+        colour, trim = np.asarray(colour), np.asarray(trim)
+        z = np.r_[129, 127.9, 127.85, np.linspace(125, 106, 6), 102, 98, np.linspace(93, 53, 10), 51.8]
+        parts = panel(z, spline((51, 97, 104, 112, 129), (72, 74, 62, 46, 44), z), 27, 1.15, colour, trim)
+        parts += panel(np.array([93, 91.9, 91.85, 88, 84, 80, 79]), np.full(7, 28), 15, 2.3, colour * .82, trim)[:1]
+        parts.append(self.ring(under, V3(0, 0, 0), V3(0, 0, 1), V3(-1, 0, 0), ((99.2, .6), (99.3, 1.5), (102.2, 1.5), (102.3, .6)), 32, 'detail', trim, 'apron'))
+        t, top = np.linspace(0, 1, 12), self.j['neck'][2]               # the straps come out from under the collar
+        for side in (1, -1):
+            points = np.stack([0 * t + 4, side * spline((0, .3, 1), (7.0, 7.5, 7.3), t), spline((0, 1), (top + 1.5, 126.5), t)], 1)
+            way = unit_rows(np.stack([0 * t - 1, 0 * t, spline((0, .35, 1), (-1.2, -.3, 0), t)], 1))
+            parts.append(self.ribbon('detail', self.shirt, self.reach(self.shirt, points - way * 20, way), 1.9, .6, trim))
+        return parts
+
     def lanyard(self, colour):
         """Strap around the neck with a blank badge."""
         f, j = self.shirt, self.j
@@ -1109,8 +1227,9 @@ class Body:
                 arm = np.ones(len(v))
             else:
                 trunk = np.minimum(self.trunk(q, self.b['torso'], self.b['top']['shoulders']), self.hips(m))
-                blend = .3 + 2.9 * step(17, 9, s)                   # below the armpit the sleeve is a separate thing
-                arm = step(-1, 1, (trunk - d_arm) / blend) * step(-6, 2, s)
+                side, sleeve, _ = self.halves(q)                    # below the armpit the sleeve is a separate thing
+                apart, blend = step(9, 17, s), .3 + 2.9 * step(17, 9, s)
+                arm = step(-1, 1, ((trunk - d_arm) * (1 - apart) + (side - sleeve) * apart) / blend) * step(-6, 2, s)
             fore, hand = step(self.elbow - 4.2, self.elbow + 4.2, s), step(self.wrist - 1.6, self.wrist + 1.4, s)
             for side, on in (('L', left), ('R', ~left)):
                 w['upperArm' + side], w['foreArm' + side], w['hand' + side] = arm * (1 - fore) * on, arm * fore * (1 - hand) * on, arm * hand * on
@@ -1131,7 +1250,7 @@ class Body:
         u = hip[2] - 2 - z + .35 * (y - hip[1]) + .28 * np.minimum(x, 0)
         leg = step(-6.5, 6.5, u) * (1 - .65 * step(5.5, 0, y) * step(74, 84, z))
         blend = np.maximum(3.0 * step(74, 82, z), .05)
-        one = step(-1, 1, q[:, 1] / blend)
+        one = step(-12, 12, q[:, 1]) if kind == 'apron' else step(-1, 1, q[:, 1] / blend)   # an apron hangs from one leg to the other
         shin = step(4.8, -4.8, z - j['shinL'][2])
         for side, on in (('L', one), ('R', 1 - one)):
             w['thigh' + side], w['shin' + side] = low * leg * (1 - shin) * on, low * leg * shin * on
@@ -1362,19 +1481,28 @@ def build(b, joints):
     v, t, n = solid(shirt, box(-22, -62, 84), box(20, 62, 158), .0026, b['tris'][0], fine=cuffs, **inside_out[0],
                     loops=[lambda v: body.neckline(v / k) + 1.6, lambda v: v[:, 2] / k - (trousers['top'] + .9 if top.get('tucked') else top['hem'] + .8),
                            lambda v: np.where(np.abs(v[:, 1]) < 18 * k, -1, body.sleeve(v / k, np.ones(9))[1] - top['length'] * body.wrist + .7)])
+    cloth, pieces = [Part('shirt', v, t, n, full(v), 'top')], []
+    for value, tint in b.get('patches', ()):                        # parts of it in a colour of their own
+        v, t, inside = split(v, t, value(body, v / k))
+        n = unit_rows(sample(lambda p: gradient(shirt, p), v))
+        pieces.append(Part('detail', *pick(v, t[inside], n, full(v) * linear(tint).astype(np.float32)), 'top'))
+        v, t, n = pick(v, t[~inside], n)
     parts = [Part('shirt', v, t, n, full(v), 'top')]
     v, t, n = solid(pants, box(-22, -27, 1), box(18, 27, 112), .0024, b['tris'][1], fine=ends, **inside_out[1], loops=[lambda v: body.hem(v / k) + .8])
     parts.append(Part('pants', v, t, n, full(v), 'legs'))
+    cloth.append(parts[-1])
+    parts += pieces
     parts += head.skin_mesh(b['tris'][2], bust, lambda p: np.minimum(np.maximum(shirt(p) + .5 * k, body.neckline(p / k) + 2.5), (head.hair(head.local(p)) + .3) * head.scale),
                             lambda p: body.neckline(p / k))
     parts += head.hair_mesh(b['tris'][4])
     v, t, n = solid(hand, box(-12, 14, 60), box(24, 62, 140), .0015, b['tris'][3], hidden=lambda p: np.minimum(shirt(p) + .5 * k, body.sleeve(p / k, np.ones(9))[1] - top['length'] * body.wrist + 4.5), fine=lambda v: .7 * step(4, 2, np.abs(body.sleeve(v / k, np.ones(9))[1] - top['length'] * body.wrist)))
-    parts.append(Part('skin', v, t, n, full(v), 'arm'))
+    bare = lambda p: p if not b.get('gloves') else p._replace(material='detail', colour=np.tile(linear(b['gloves']).astype(np.float32), (len(p.v), 1)))
+    parts.append(bare(Part('skin', v, t, n, full(v), 'arm')))
     parts.append(mirrored(parts[-1]))
     for side in (1, -1):
-        parts += [*head.eyeball(side), head.brow(side), head.lash(side), *body.nails(side)]
+        parts += [*head.eyeball(side), head.brow(side), head.lash(side), *map(bare, body.nails(side))]
     parts += Shoe(body).build()
-    parts += [settle(p, body, parts[:2]) for p in b['extras'](body, head)]
+    parts += [settle(p, body, cloth) for p in b['extras'](body, head)]
     return body, parts
 
 
@@ -1412,6 +1540,23 @@ def extras_woman_b(body, head):
     return [body.neckband(.8)] + body.belt((.16, .085, .05)) + body.jeans_seams((.36, .22, .10), 'detail') + body.watch(-1, (.30, .17, .11), (.95, .93, .9))
 
 
+def extras_cleaner(body, head):
+    return [body.neckband(1.3)] + body.apron((.86, .30, .36), (.98, .93, .86))
+
+
+def extras_manager(body, head):
+    neck = lambda q: head.field(q * body.scale) / body.scale
+    return head.glasses((.42, .30, .12)) + body.belt((.045, .035, .03)) + [body.collar(neck, body.shirt, 4.8, .2, 2)] + body.tie((.42, .035, .05), 142.6, 104) \
+        + body.jeans_seams((.55, .55, .58), 'pants', False) + body.watch(1, (.06, .05, .05))
+
+
+def extras_boss(body, head):
+    neck = lambda q: head.field(q * body.scale) / body.scale
+    white = (.9, .9, .88)
+    return [body.collar(neck, body.shirt, 4.0, .7, 2, 168, material='detail', colour=white)] + body.lapels() + body.tie((.80, .50, .08), 142.6, 112.4, 6.4, point=False) \
+        + [body.cuff(1, white), body.cuff(-1, white)] + body.watch(1, (.72, .48, .12), (.95, .90, .75))
+
+
 MAN = [(96, 0, 10.5, 10.2, 15.3, 2.3), (102.5, 0, 10.3, 9.5, 14.9, 2.3), (106, .2, 11.2, 10.4, 15.6, 2.25), (113, 0, 11.3, 10.1, 15.5, 2.2), (123, -.6, 11.8, 10.8, 16.4, 2.25),
        (132, -1.2, 12.0, 11.6, 17.2, 2.3), (138, -1.8, 10.9, 11.7, 16.6, 2.2), (143.5, -2.4, 8.3, 10.0, 13.2, 2.1), (148, -2.5, 6.2, 7.2, 8.0, 2), (153, -1.8, 5.0, 5.2, 5.4, 2), (158, -.8, 3, 3, 3, 2)]
 WOMAN = [(90, -.5, 9.6, 11.8, 17.6, 2.25), (96, 0, 10.0, 10.9, 16.6, 2.2), (102.5, 0, 9.6, 9.2, 14.2, 2.2), (107, 0, 9.4, 8.6, 13.2, 2.15), (113, 0, 9.4, 8.8, 13.3, 2.1), (121, -.6, 9.8, 9.6, 14.4, 2.1),
@@ -1422,6 +1567,14 @@ MAN_LEGS = [(3, -.9, 6.5, 6.7, 5.9, 2), (9, -1.1, 6.3, 6.5, 5.8, 2), (20, -1.5, 
 WOMAN_HIPS = [(78, 0, 4, 5, 9, 2), (84, -.4, 7.6, 11.0, 16.6, 2.2), (89, -.6, 9.0, 12.0, 17.9, 2.2), (94, -.3, 9.8, 11.8, 17.5, 2.2), (99, 0, 10.0, 10.4, 15.9, 2.2), (105, 0, 9.6, 9.0, 14.1, 2.2), (109, 0, 9.5, 8.7, 13.5, 2.2)]
 WOMAN_LEGS = [(3, -1.9, 4.3, 4.7, 4.4, 2), (13, -1.9, 4.3, 4.8, 4.4, 2), (20, -1.7, 4.4, 5.2, 4.7, 2), (34, -.8, 4.9, 6.3, 5.5, 2), (43, .2, 5.3, 6.0, 5.7, 2), (52, .8, 6.0, 5.9, 6.1, 2), (64, .6, 7.3, 7.5, 7.5, 2),
               (78, .4, 8.5, 9.0, 8.8, 2.05), (88, .1, 8.5, 9.2, 9.1, 2.1), (96, 0, 6, 6, 6, 2)]
+
+
+def sleeves(body, q):
+    """Below zero on the sleeves, from above the elbow down."""
+    side, arm, s = body.halves(q)
+    return np.maximum(body.elbow - 5 - s, arm - side).astype(np.float32)
+
+
 BUST = [((6.0, 6.9, 127.5), (4.6, 5.4, 5.2), 3.2)]
 
 PEOPLE = {
@@ -1449,6 +1602,27 @@ PEOPLE = {
                     torso=WOMAN, top=dict(shoulders=(4.1, 4.1), sleeve=(4.4, 5.3, 5.5, 5.5, 5.4, 5, 5, 5, 5), length=.50, hem=99, tucked=True, neck=(146.0, .5), folds=.9),
                     trousers=dict(hips=WOMAN_HIPS, legs=[(z, x, f + (.5 if z < 40 else .1), r + (.5 if z < 40 else .1), w + (.5 if z < 40 else .1), e) for z, x, f, r, w, e in WOMAN_LEGS], hem=7.5, top=106, folds=.9),
                     mouth='#c27568', skin='#e6b898', hair='#3b241a', shirt='#b5766a', pants='#465a78', shoes='#ece9e4'),
+    # The cleaner: permed hair, an apron, sleeve covers and rubber gloves
+    'cleaner': dict(extras=extras_cleaner, tris=(3600, 3000, 4800, 1500, 4200), shoe=dict(kind='sneaker', size=.9, accent='#c9c4ba', sock='#f2f0ec', lace='#ffffff', lace_width=.26, tris=(1100, 600, 220)), sole='#efede8',
+                    height=1.58, shoulder=.150, hip=.094, seed=5, face=dict(size=1.0, hair='perm', lips=1.15, mouth=2.3, smile=.1, width=1.0, jaw=1.06, chin=.8, chin_out=-.5, cheek=1.45, brow_in=.05, brow=.5, nose=.7, nose_width=1.0, neck=4.9, adam=0, brows=.62, brow_z=.35, eye=1.5, open=.9, tilt=0, fold=.13, lashes=.7, blush=1.3, ears=.95), hand=1.06, arm=1.02,
+                    gloves='#f2b81e', patches=[(sleeves, '#4f86b8')], masses=BUST + [((3.0, 0, 106), (10.5, 14.5, 13), 5)],
+                    torso=[(z, x, f + 1.6, r + 1.4, w + (1.0 if z > 118 else 2.4), e) for z, x, f, r, w, e in WOMAN], top=dict(shoulders=(4.5, 5.0), sleeve=(5.2, 6.0, 5.8, 5.6, 5.9, 6.1, 5.9, 5.0, 4.0), length=.95, hem=92, neck=(147.0, .32), folds=.9),
+                    trousers=dict(hips=[(z, x, f + 1.0, r + .8, w + 1.0, e) for z, x, f, r, w, e in WOMAN_HIPS], legs=[(z, x, f + .5, r + .5, w + .6, e) for z, x, f, r, w, e in WOMAN_LEGS], hem=7, top=105, folds=1, stack=.5),
+                    mouth='#c2483f', skin='#e0ae88', hair='#2b2523', shirt='#b59ccb', pants='#3a3f4c', shoes='#e9e6df'),
+    # The manager: white shirt over a small belly, a tie, gold glasses, hair combed back
+    'manager': dict(extras=extras_manager, tris=(3800, 3200, 4800, 1400, 2200), shoe=dict(kind='derby', size=1.0, accent='#0c0a09', sock='#16181d', lace='#0c0a09', lace_width=.17, tris=(1200, 500, 240)), sole='#141110',
+                    height=1.75, shoulder=.170, hip=.094, seed=6, face=dict(size=1.04, hair='slick', lips=.7, mouth=2.6, smile=-.42, width=1.03, jaw=1.1, chin=1.1, cheek=1.05, brow=1.15, brow_in=-.45, nose=1.1, nose_width=1.1, neck=5.8, brows=1.2, open=.85, tilt=4, beard=.25, blush=.7), hand=1.02, arm=1.02,
+                    masses=[((3.4, 0, 110), (10.6, 13.6, 10.5), 5)],
+                    torso=[(z, x, f + .8, r + .6, w + .8, e) for z, x, f, r, w, e in MAN], top=dict(shoulders=(4.7, 5.5), sleeve=(5.6, 6.1, 5.8, 5.3, 5.1, 4.9, 4.4, 3.8, 3.8), length=.965, hem=97, tucked=True, neck=(149.0, .20), folds=.9),
+                    trousers=dict(hips=[(z, x, f + .7, r + .5, w + .8, e) for z, x, f, r, w, e in MAN_HIPS], legs=[(z, x, f + .3, r + .3, w + .4, e) for z, x, f, r, w, e in MAN_LEGS], hem=5.4, top=103, folds=1, stack=.55),
+                    mouth='#a9695a', skin='#dca583', hair='#1b1918', shirt='#eef0f2', pants='#262a33', shoes='#15110f'),
+    # The boss: a suit that has to hold a lot, a golden tie, and seven hairs over the top
+    'boss': dict(extras=extras_boss, tris=(5200, 2800, 5000, 1400, 1700), shoe=dict(kind='derby', size=1.03, accent='#150c07', sock='#16181d', lace='#150c07', lace_width=.17, tris=(1200, 500, 240)), sole='#141110',
+                 height=1.70, shoulder=.176, hip=.100, seed=7, face=dict(size=1.07, hair='bald', lips=.95, mouth=2.7, smile=-.5, width=1.1, jaw=1.24, chin=1.25, chin_out=.1, cheek=1.35, brow=1.25, brow_in=-.6, nose=1.2, nose_width=1.25, neck=6.5, adam=0, brows=1.7, brow_z=.1, open=.85, tilt=4, blush=1.1, ears=1.05), hand=1.06, arm=1.1,
+                 patches=[(Body.opening, '#eceeee')], masses=[((3.6, 0, 107), (15.5, 17.0, 16), 7)],
+                 torso=[(z, x, f + 2.2, r + 1.6, w + 2.0, e) for z, x, f, r, w, e in MAN], top=dict(shoulders=(5.5, 6.6), sleeve=(6.6, 7.2, 6.9, 6.4, 6.2, 6.0, 5.6, 5.1, 5.0), length=.94, hem=80, neck=(148.6, .24), folds=.55),
+                 trousers=dict(hips=[(z, x, f + 1.8, r + 1.2, w + 2.0, e) for z, x, f, r, w, e in MAN_HIPS], legs=[(z, x, f + .7, r + .7, w + .9, e) for z, x, f, r, w, e in MAN_LEGS], hem=5.2, top=101, folds=1, stack=.6),
+                 mouth='#a9604f', skin='#dfa27c', hair='#1f1b19', shirt='#2b3044', pants='#2b3044', shoes='#1c100a'),
 }
 
 COLOURS = {'eye': '#f4f1ec', 'iris': '#4a2c18', 'mouth': '#b5695c'}

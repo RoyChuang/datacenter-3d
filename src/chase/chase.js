@@ -1,4 +1,4 @@
-import { ANGER, CROWD, CUP, DAMAGE, DODGE, FEAR, GEAR, HERO, LULL, NOISE, RIDE, SHOUT, SIGHT, STARS, STOOP, STRIKE, SUN } from './rules.js';
+import { ANGER, BOSS, CROWD, CUP, DAMAGE, DODGE, FEAR, GEAR, HERO, LULL, NET, NOISE, RIDE, SHOUT, SIGHT, STARS, STOOP, STRIKE, SUN } from './rules.js';
 import { perks as upgraded } from './upgrades.js';
 import { Wanted } from './wanted.js';
 
@@ -6,7 +6,9 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
 /* The whole hunt, without anything to see. The game moves the roach and draws the people; this decides what they do.
 
-   const chase = new Chase({ world, nav, guards, perks }); // perks: see upgrades.js
+   const chase = new Chase({ world, nav, guards, perks, staff, boxes }); // perks: see upgrades.js; staff: guards with a role who are
+                                           // still outside, in the order of their stars: they are added to `guards` when they come in
+                                           // ('enters') and taken out again when they have left ('left'). boxes: where the network can be cut
    const events = chase.step(dt, {
      x, y, z, n: {x, y, z}, v: {x, y, z},  // where it stands, away from the surface, velocity
      speed, light, hidden,                 // m/s; 0 dark .. 1 bright; something close above it
@@ -21,16 +23,19 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
    chase.threat, chase.tempo                // the blow that is about to hit, or null; how fast time should go meanwhile, 0..1
    chase.dodge()                           // leaps out of its way: that one misses
    chase.scary, chase.boo()                 // whose face it is at, or null; frightens them, and those around
+   chase.box, chase.gnaw()                  // the box whose cable it can bite, or null; starts to, and has to keep still then
+   chase.usher(g, dt)                       // only this one moves: for the picture of somebody who comes in
    chase.fear, chase.haul, chase.worth     // what it has spread today, in all and by what; what everything counts times just now
    chase.bright, chase.flare()             // whether the great light is ready; blinds everybody */
 export class Chase {
-  constructor({ world, nav, guards, perks = upgraded(), random = Math.random }) {
-    Object.assign(this, { world, nav, guards, perks, random });
+  constructor({ world, nav, guards, staff = [], boxes = [], perks = upgraded(), random = Math.random }) {
+    Object.assign(this, { world, nav, guards, staff: [...staff], boxes, perks, random });
+    this.net = { left: 0, wait: 0, at: null }; this.chew = this.nick = null; // s without network, s until it is mended, and where it was cut; { box, t } while it bites, and how far it got when it had to let go
     this.wanted = new Wanted();
     this.health = HERO.health; this.armour = HERO.armour; this.stun = 0; this.safe = 0; this.prey = false; this.cup = null; this.escapes = 0; this.over = null; this.dead = false;
     this.clouds = []; this.gas = 0; this.choke = 'spray'; this.cough = 0; this.traps = []; this.glue = null; this.time = 0; this.events = []; this.sound = 0; this.again = 0; this.crash = null; this.blame = 0; this.kicked = false; this.was = {}; this.saw = new Set(); this.calls = []; this.hoarse = 0; this.sun = 1; this.ride = null;
     this.lull = 0; // s with nobody after it
-    this.fear = 0; this.haul = { scare: 0, dodge: 0, wreck: 0, eat: 0, home: 0 }; this.tops = new Set(); this.wave = { n: 0, points: 0, next: [] }; this.cry = false; // wave: how many have screamed one after the other, and who is next; cry: somebody just has
+    this.fear = 0; this.haul = { scare: 0, dodge: 0, wreck: 0, net: 0, eat: 0, home: 0 }; this.tops = new Set(); this.wave = { n: 0, points: 0, next: [] }; this.cry = false; // wave: how many have screamed one after the other, and who is next; cry: somebody just has
     this.feints = perks.feints; this.feint = false; // how often it still can play dead before their eyes, and whether it does
     this.threat = null; this.evade = 0; this.chain = this.dodges = this.longest = 0; // evade: s in which nothing hits it; how many blows have missed in a row, in all, and the longest row
   }
@@ -59,8 +64,10 @@ export class Chase {
     this.hero = hero;
     this.listen(dt, h, hero);
 
-    const c = { hero, world: this.world, nav: this.nav, guards: this.guards, under: (p) => this.under(p), wanted: w, stars: Math.max(1, w.stars), time: this.time, cups: this.cups, free: (kind, x, z) => this.room(kind, x, z), emit: (t, d) => this.emit(t, d), mayStrike: (g) => this.mayStrike(g), impact: (g, a) => this.impact(g, a), swatted: (g, a) => this.swatted(g, a) };
+    const c = this.c = { hero, world: this.world, nav: this.nav, guards: this.guards, under: (p) => this.under(p), wanted: w, stars: Math.max(1, w.stars), time: this.time, cups: this.cups, free: (kind, x, z) => this.room(kind, x, z), emit: (t, d) => this.emit(t, d), mayStrike: (g) => this.mayStrike(g), impact: (g, a) => this.impact(g, a), swatted: (g, a) => this.swatted(g, a), helpers: (g) => this.helpers(g) };
     for (const g of this.guards) g.step(dt, c);
+    const last = this.guards.at(-1); if (last?.gone) { this.guards.pop(); this.staff.unshift(last); last.hunting = false; last.back = Math.max(last.back ?? 0, this.time + 5); this.emit('left', { by: last.id, role: last.role }); } // the boss was the last to come
+    this.gnawing(dt, h);
     this.loom();
     this.apart(dt);
     if (h.kick && !this.kicked) this.kick(h);
@@ -82,12 +89,41 @@ export class Chase {
   orders(dt, news) {
     const w = this.wanted;
     this.again -= dt;
-    if (w.state === 'calm') { if (news === 'free') for (const g of this.guards) { if (g.hunting) { g.state = 'back'; g.path = []; } g.hunting = false; g.know = g.grudge = null; g.angry = 0; g.gauge = 0; g.kneel = null; g.stick = false; g.action = null; g.wait = 0; g.gear = null; } return; }
+    if (w.state === 'calm') { if (news === 'free') for (const g of this.guards) { if (g.hunting) { g.state = 'back'; g.path = []; } g.hunting = false; g.know = g.grudge = null; g.angry = 0; g.gauge = 0; g.kneel = null; g.stick = false; g.action = null; g.wait = 0; g.gear = null; if (g.role === 'boss' && !g.going) g.depart(false); } return; }
     if (this.again > 0 && !news) return;
     this.again = 1.5;
-    const far = (g) => Math.hypot(g.at.x - w.last.x, g.at.z - w.last.z) - (g.sure ? 100 : 0) - (g.hunting ? 1.5 : 0) - (g.action ? 200 : 0) - (g.angry > 0 ? 150 : 0), most = STARS.hunters[w.stars] + (this.guards.some((g) => g.angry > 0) ? ANGER.more : 0), list = [...this.guards].sort((a, b) => far(a) - far(b));
+    const next = this.staff[0]; if (next && w.state === 'hunted' && w.stars >= next.staff.star && (next.back ?? 0) <= this.time) this.enter(this.staff.shift());
+    const far = (g) => Math.hypot(g.at.x - w.last.x, g.at.z - w.last.z) - (g.sure ? 100 : 0) - (g.hunting ? 1.5 : 0) - (g.action ? 200 : 0) - (g.angry > 0 ? 150 : 0) - (g.staff && w.stars >= g.staff.star ? 400 : 0), most = STARS.hunters[w.stars] + (this.guards.some((g) => g.angry > 0) ? ANGER.more : 0), list = this.guards.filter((g) => !g.going).sort((a, b) => far(a) - far(b));
     list.forEach((g, i) => { const on = i < most; if (on && !g.hunting) { g.slow = i < CROWD.close ? 0 : CROWD.wave * Math.hypot(g.at.x - w.last.x, g.at.z - w.last.z); g.plan = 0; g.path = []; g.wait = 0; g.know = g.grudge && { ...g.grudge, time: this.time }; g.grudge = null; this.emit('joins', { by: g.id }); } if (!on && g.hunting) { g.state = 'back'; g.path = []; g.kneel = null; g.stick = false; } g.hunting = on; if (on) g.rank = i; else g.gear = null; });
+    for (const g of list) if (g.staff && g.hunting) { const own = w.stars >= g.staff.star && g.empty <= 0 ? g.staff.gear : null; if (!g.gear || (own && g.gear !== own)) { g.gear = own ?? GEAR[0]; g.ready = 1; } }
     for (const g of list) if (g.hunting && !g.gear) { g.gear = GEAR.find((kind) => !list.some((o) => o.gear === kind)) ?? GEAR[0]; g.ready = 1; } // whoever comes instead of another one brings what is missing
+  }
+
+  // ---------------- the three of STAFF ----------------
+  enter(g) { const first = !g.came; g.came = true; g.arrive(); g.hunting = true; g.slow = 0; g.state = 'chase'; g.gear = g.staff.gear; g.ready = 2; g.rest = 1; this.guards.push(g); this.emit('enters', { by: g.id, role: g.role, first }); }
+  usher(g, dt) { if (g.coming) g.step(dt, this.c); else if (g.facing) g.pose(dt, this.c, g.facing); }
+  // Who could throw a slipper now if the boss calls
+  helpers(boss) { const h = this.hero; return this.guards.filter((o) => { const d = Math.hypot(o.at.x - h.x, o.at.z - h.z); return o !== boss && o.sit === 0 && !o.action && !o.swat && !o.coming && !o.going && o.blind <= 0 && o.stagger <= 0 && o.panic <= 0 && o.offline <= 0 && o.id !== h.host?.id && o.crouch < 0.3 && d > STRIKE.throw.from && d < BOSS.reach; }); }
+  volley(boss) {
+    const h = this.hero, near = (o) => Math.hypot(o.at.x - h.x, o.at.z - h.z), who = this.helpers(boss).sort((a, b) => near(a) - near(b)).slice(0, BOSS.most), from = this.random() * 6.283, [least, most] = BOSS.ring;
+    who.forEach((o, i) => { o.strike('throw', this.c, BOSS.volley); const a = from + (i / Math.max(1, who.length - 1)) * 6.283, r = i && !h.host ? least + (most - least) * this.random() : 0; o.action.off = { x: Math.sin(a) * r, z: Math.cos(a) * r }; }); // the first one is meant for it, the others land around it
+    this.emit('volley', { by: boss.id, n: who.length });
+  }
+
+  // ---------------- the network ----------------
+  get box() { const h = this.hero; return !h || h.air || h.host || h.gone || this.net.wait > 0 || this.cup || this.glue || this.stun > 0 || this.over ? null : this.boxes.find((b) => Math.hypot(b.x - h.x, b.z - h.z) < NET.near && Math.abs(b.y - h.y) < 0.12) ?? null; }
+  gnaw() { const { box } = this; if (box && !this.chew) this.chew = { box, t: this.nick?.box === box && this.time < this.nick.until ? this.nick.t : 0 }; return !!this.chew; }
+  gnawing(dt, h) {
+    const { net, chew } = this; net.wait = Math.max(0, net.wait - dt);
+    if (net.left > 0 && (net.left -= dt) <= 0) { net.left = 0; this.emit('online'); this.clatter(net.at, NET.comes); }
+    if (!chew) return;
+    if (this.box !== chew.box || h.speed > 0.2 || h.lie) { this.chew = null; this.nick = { ...chew, until: this.time + NET.keeps }; this.emit('spat'); return; }
+    const was = chew.t; chew.t += dt; if (Math.floor(was * 5) !== Math.floor(chew.t * 5)) this.emit('gnaw', { share: chew.t / NET.bite });
+    if (chew.t < NET.bite) return;
+    this.chew = this.nick = null; net.left = NET.lasts; net.wait = NET.wait; net.at = { ...chew.box }; let n = 0; this.calls = [];
+    for (const g of this.guards) if (!g.staff && g.blind <= 0 && g.panic <= 0) { g.unplug(NET.lasts + this.random() * 0.8); n++; }
+    const points = this.earn('net', NET.fear * n); this.emit('offline', { n, points, p: net.at });
+    if (this.wanted.state === 'calm') this.blame = Math.min(DAMAGE.blame, this.blame + NET.heat); else { const up = this.wanted.add(NET.heat); if (up) this.emit(up, { stars: this.wanted.stars }); }
   }
 
   listen(dt, h, hero) {
@@ -107,20 +143,26 @@ export class Chase {
   // ---------------- fear ----------------
   get worth() { return this.wanted.bonus * (1 + FEAR.step * Math.min(this.chain, FEAR.chain)); }
   earn(kind, base, k = this.worth) { const n = Math.round(base * k); this.fear += n; this.haul[kind] += n; return n; }
-  startles(g) { return g.scare <= 0 && g.panic <= 0 && g.blind <= 0 && g.stagger <= 0; }
+  startles(g, face = false) { return g.scare <= 0 && g.panic <= 0 && g.blind <= 0 && g.stagger <= 0 && !g.coming && !g.going && (face || !(g.staff?.brave || g.role === 'boss')); } // face: face to face with it. The boss only falls for that
   get scary() {
     const h = this.hero; if (!h?.host || h.gone || this.cup || this.stun > 0 || this.over) return null;
-    const g = this.guards.find((o) => o.id === h.host.id); return g && this.startles(g) && dist(h, g.eye) < FEAR.face ? g : null;
+    const g = this.guards.find((o) => o.id === h.host.id); return g && this.startles(g, true) && dist(h, g.eye) < FEAR.face ? g : null;
   }
 
-  boo() { const g = this.scary; if (g) this.scream(g); return !!g; }
+  boo() {
+    const g = this.scary; if (!g) return false;
+    if (!g.staff?.brave) { this.scream(g); return true; }
+    g.scare = RIDE.again / 2; g.itch = 1; if (this.ride) this.ride.told = RIDE.knows; this.emit('brave', { by: g.id }); return true;
+  }
   // The first one, or whoever the one before has set off
   scream(g, first = true) {
     const { wave, perks } = this, w = this.wanted; if (first) Object.assign(wave, { n: 0, points: 0, next: [] });
-    g.scare = RIDE.again; g.panic = RIDE.panic; g.itch = 0; g.dash = null; this.cry = true;
-    const points = this.earn('scare', FEAR.scream * (1 + perks.more * wave.n++)); wave.points += points;
+    const boss = g.role === 'boss'; g.scare = RIDE.again; g.panic = RIDE.panic; g.offline = 0; g.itch = 0; g.dash = null; this.cry = true;
+    const points = this.earn('scare', FEAR.scream * (1 + perks.more * wave.n++) * (g.staff?.worth ?? 1)); wave.points += points;
     this.emit('scream', { by: g.id, n: wave.n, points, sum: wave.points });
-    const up = w.add(first ? STARS.crime.head : STARS.crime.scream); if (up) this.emit(up, { stars: w.stars });
+    if (g.staff?.drops) { if (g.gear === g.staff.gear) this.emit('drops', { by: g.id }); g.empty = g.staff.drops; if (g.gear) g.gear = GEAR[0]; g.action = null; }
+    if (boss) { g.depart(true); g.back = this.time + g.staff.back; this.emit('flees', { by: g.id, fewer: w.drop(), stars: w.stars }); }
+    const up = boss ? null : w.add(first ? STARS.crime.head : STARS.crime.scream); if (up) this.emit(up, { stars: w.stars });
     const far = (o) => Math.hypot(o.at.x - g.at.x, o.at.z - g.at.z), h = this.hero;
     for (const o of [...this.guards].sort((a, b) => far(a) - far(b))) if (o !== g && far(o) < perks.loud && this.startles(o) && !wave.next.some((c) => c.g === o)) wave.next.push({ g: o, left: FEAR.hop * (0.7 + 0.6 * this.random()) });
     if (!first) return;
@@ -151,7 +193,7 @@ export class Chase {
     if ((this.lull += dt) < LULL.first) return;
     this.lull -= LULL.every;
     const near = (o) => Math.hypot(o.at.x - h.x, o.at.z - h.z), walk = (o) => { const way = this.nav.path(o.at, h); return way.reduce((s, p, i) => s + Math.hypot(p.x - (way[i - 1] ?? o.at).x, p.z - (way[i - 1] ?? o.at).z), !way.length ? Infinity : o.lured > 0 ? -2 : 0); }; // m; rather the one who is on the way already
-    const [, g] = this.guards.filter((o) => !o.seat && o.blind <= 0 && o.stagger <= 0 && !o.hunting).sort((a, b) => near(a) - near(b)).slice(0, 3).map((o) => [walk(o), o]).sort(([a], [b]) => a - b)[0] ?? [];
+    const [, g] = this.guards.filter((o) => !o.seat && !o.going && !o.coming && o.offline <= 0 && o.blind <= 0 && o.stagger <= 0 && !o.hunting).sort((a, b) => near(a) - near(b)).slice(0, 3).map((o) => [walk(o), o]).sort(([a], [b]) => a - b)[0] ?? [];
     if (!g) return;
     const fresh = g.lured <= 0; g.lured = LULL.lasts; g.phone = false; g.learn(h, { time: this.time }, 0.3); g.time = 0; if (fresh) this.emit('curious', { by: g.id });
   }
@@ -209,7 +251,8 @@ export class Chase {
 
   impact(g, a) {
     const h = this.hero, r = STRIKE[a.kind].radius, hit = !this.cup && !a.evaded && this.evade <= 0 && !a.stopped && !(a.kind === 'cup' && h.host) && (this.safe <= 0 || (a.kind === 'cup' && this.prey)) && !h.gone && dist(h, a.p) < r + 0.018;
-    if (a.kind === 'spray' || a.kind === 'bomb') { this.clouds.push({ ...a.p, kind: a.kind, age: 0, r: 0.1 }); this.emit(a.kind, { by: g.id, p: a.p }); return; }
+    if (a.kind === 'call') { this.volley(g); return; }
+    if (a.kind === 'spray' || a.kind === 'bomb') { for (const p of a.row ?? [a.p]) if (p === a.row?.[0] || !a.row || !this.world.blocked(a.p.x, a.p.y + 0.06, a.p.z, p.x, p.y + 0.06, p.z)) this.clouds.push({ ...p, kind: a.kind, age: 0, r: 0.1 }); this.emit(a.kind, { by: g.id, p: a.p }); return; } // not through a panel
     // Meant for what sits on a colleague
     const o = a.on !== null && a.on !== undefined && a.on !== g.id && !a.stopped && STRIKE[a.kind].harm ? this.guards.find((k) => k.id === a.on) : null;
     if (o && Math.hypot(o.at.x - a.p.x, o.at.z - a.p.z) < RIDE.oops) { o.stagger = 1.7; o.action = null; o.itch = 0; a.sorry = true; }
@@ -226,7 +269,7 @@ export class Chase {
     const before = { armour: this.armour, health: this.health }, left = STRIKE[by].harm * (1 - this.perks.shell) - this.armour;
     this.armour = Math.max(0, -left); this.health = Math.max(0, this.health - Math.max(0, left));
     if (this.health <= 0) { this.over = by; this.emit('over', { by }); return; }
-    const { chain } = this; this.stun = before.armour ? HERO.daze : HERO.stun; this.safe = this.stun + HERO.safe * 0.5; this.prey = !before.armour; this.chain = 0;
+    const { chain } = this; this.stun = (before.armour ? HERO.daze : HERO.stun) + (STRIKE[by].shock ?? 0); this.safe = this.stun + HERO.safe * 0.5; this.prey = !before.armour; this.chain = 0;
     if (this.glue) { const { trap } = this.glue; this.traps = this.traps.filter((t) => t !== trap); this.glue = null; } // knocked off the glue as well
     // nobody hits it again while it is down, but the cup may come
     this.emit('hurt', { armour: this.armour, health: this.health, before, by, chain });
@@ -243,10 +286,10 @@ export class Chase {
     const ride = this.ride, teller = this.guards.find((o) => o !== g && o.sure);
     if (teller && !ride.told) { g.itch = Math.max(g.itch, RIDE.told); this.emit('onyou', { by: teller.id, to: g.id }); }
     ride.told = teller ? RIDE.knows : Math.max(0, ride.told - dt);
-    if (g.blind > 0 || g.stagger > 0 || g.panic > 0) { ride.head = 0; return; }
+    if (g.blind > 0 || g.stagger > 0 || g.panic > 0 || g.offline > 0 || g.coming || g.going) { ride.head = 0; return; }
     if (!ride.told) { ride.head = 0; g.itch = Math.max(0, g.itch - dt); return; }
     ride.head = limb === 'head' ? ride.head + dt : 0;
-    if (ride.head > RIDE.head && g.scare <= 0) { this.scream(g); return; }
+    if (ride.head > RIDE.head && g.scare <= 0 && !g.staff?.brave) { this.scream(g); return; }
     if (g.swat || g.action) return;
     const front = h.n.x * Math.sin(g.yaw) + h.n.z * Math.cos(g.yaw) > 0.3; g.itch += (dt * RIDE.fast[limb === 'trunk' ? (front ? 'front' : 'back') : limb]) / g.patience;
     if (g.itch < 1) return;
@@ -318,6 +361,7 @@ export class Chase {
 
   kick(h) {
     for (const g of this.guards) {
+      if (g.coming) continue;
       const a = g.action, y = Math.min(Math.max(h.y, 0), g.sit ? 1.25 : 1.7), body = Math.hypot(h.x - g.at.x, h.y - y, h.z - g.at.z) < 0.32, hand = a && !a.done && dist(h, a.p) < 0.3 && h.y > a.p.y + 0.03;
       if (!body && !hand) continue;
       this.kicked = true; g.stagger = 1.7; g.action = null; g.rest = 1; g.gauge = 1.2;

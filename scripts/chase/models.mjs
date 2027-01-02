@@ -46,7 +46,14 @@ function lighten(name) {
       const index = Uint32Array.from(read(p.indices)), attributes = new Float32Array(n * 6);
       for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { attributes[i * 6 + k] = normal[i * 3 + k]; attributes[i * 6 + 3 + k] = color[i * wide + k] / most; }
       const unit = name === 'people' ? 0.02 : 0.0012; // m that a completely different normal counts as
-      const [kept] = S.simplifyWithAttributes(index, position, 3, attributes, 6, [0.5, 0.5, 0.5, 1, 1, 1].map((w) => w * unit), null, Math.min(index.length, Math.max(120, Math.round(index.length / 3 * share)) * 3), error, ['ErrorAbsolute']);
+      // Where two colours meet on what somebody wears, the line stays as it is
+      const lock = new Uint8Array(n); let lines = 0;
+      if (name === 'people' && doc.materials[p.material].name.startsWith('detail')) for (let i = 0; i < index.length; i += 3) {
+        const [a, b, c] = index.subarray(i, i + 3); let most = 0; for (let k = 3; k < 6; k++) { const v = [a, b, c].map((j) => attributes[j * 6 + k]); most = Math.max(most, Math.max(...v) - Math.min(...v)); }
+        if (most > 0.2) { lock[a] = lock[b] = lock[c] = 1; lines++; }
+      }
+      const wanted = lines + Math.max(120, Math.round((index.length / 3 - lines) * share));
+      const [kept] = S.simplifyWithAttributes(index, position, 3, attributes, 6, [0.5, 0.5, 0.5, 1, 1, 1].map((w) => w * unit), lines ? lock : null, Math.min(index.length, wanted * 3), error, ['ErrorAbsolute']);
       before += index.length / 3; after += kept.length / 3;
       return { material: p.material, name: doc.materials[p.material].name.replace(/\.\d+$/, ''), position, attributes, kept, joints: at.JOINTS_0 === undefined ? null : read(at.JOINTS_0), weights: at.WEIGHTS_0 === undefined ? null : read(at.WEIGHTS_0) };
     });
