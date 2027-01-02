@@ -138,11 +138,12 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 
 #panel { position: fixed; inset: 0; z-index: 4; display: grid; place-items: end center; padding: 16px var(--r) calc(var(--b) + 8px) var(--l); background: linear-gradient(transparent 20%, rgb(27 19 13 / 0.55)); overflow: auto; touch-action: pan-y; }
 /* The cover: dark all round, with light only on the roach. On a wide screen the title is on the left and the roach on the right */
-.cover { --spray: #b6ee3a; position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; padding: max(20px, 5vh) var(--r) calc(var(--b) + 16px) var(--l); cursor: pointer; text-align: center; background: linear-gradient(rgb(9 6 4 / 0.82), transparent 46%), linear-gradient(transparent 76%, rgb(9 6 4 / 0.85)), radial-gradient(75vw 34vh at 50% 62%, transparent 30%, rgb(9 6 4 / 0.8)); }
+.cover { --spray: #b6ee3a; position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; padding: max(20px, 5vh) var(--r) calc(var(--b) + 16px) var(--l); text-align: center; background: linear-gradient(rgb(9 6 4 / 0.82), transparent 46%), linear-gradient(transparent 76%, rgb(9 6 4 / 0.85)), radial-gradient(75vw 34vh at 50% 62%, transparent 30%, rgb(9 6 4 / 0.8)); }
 .cover h1 { margin: 0; width: min(94vw, 72vh, 760px); line-height: 0; } .cover h1 canvas { width: 100%; height: auto; }
 .slogan { position: relative; margin: 10px 0 0; padding: 12px 1.5em 0; font-size: clamp(1rem, 4.4vw, 1.375rem); font-weight: 700; letter-spacing: 0.18em; text-indent: 0.18em; text-shadow: 0 1px 6px #000; }
 .slogan::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: linear-gradient(90deg, transparent, var(--spray), transparent); box-shadow: 0 0 14px 1px rgb(150 224 40 / 0.55); }
-.foot { margin-top: auto; display: flex; flex-flow: row wrap; justify-content: center; align-items: center; gap: 8px; } .foot .press { flex: 0 0 100%; }
+.foot { margin-top: auto; display: flex; flex-flow: row wrap; justify-content: center; align-items: center; gap: 8px; } .foot .go { width: auto; flex: 0 0 calc(50% - 4px); min-height: 66px; margin: 0; line-height: 1.25; } .foot small { display: block; font-size: 0.8125rem; font-weight: 700; opacity: 0.75; }
+.foot .versus { background: #b58cff; } .foot .versus:active { background: #d9c5ff; }
 .cover .press { width: auto; min-height: 54px; margin: 0; padding: 0 28px; border: 0; border-radius: 27px; background: none; color: var(--cream); font-size: 1.25rem; font-weight: 700; letter-spacing: 0.3em; text-indent: 0.3em; text-shadow: 0 0 12px #000, 0 1px 3px #000; animation: breathe 2.6s ease-in-out infinite; }
 .cover .press.wait { margin-top: auto; line-height: 54px; letter-spacing: 0.1em; animation: none; font-variant-numeric: tabular-nums; }
 .cover .press:focus-visible { outline: none; text-decoration: underline 2px var(--spray); text-underline-offset: 8px; }
@@ -153,7 +154,7 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
   .cover { align-items: flex-start; text-align: left; padding-left: max(var(--l), 5vw); background: linear-gradient(90deg, rgb(9 6 4 / 0.9) 20%, rgb(9 6 4 / 0.45) 56%, transparent 66%), radial-gradient(44vw 78vh at 75% 50%, transparent 40%, rgb(9 6 4 / 0.82)); }
   .cover h1 { width: min(52vw, 104vh, 900px); } .slogan { margin-left: 1vw; font-size: clamp(0.9375rem, 1.9vw, 1.5rem); }
   .shop ul { grid-template-columns: 1fr 1fr; } .card:has(.shop) { width: min(100%, 640px); } .card.intro:has(.shop) { width: min(62vw, 600px); }
-  .foot { flex-wrap: nowrap; justify-content: flex-start; gap: 14px; } .foot .press { flex: none; } .cover .press { padding: 0 14px; } .cover .press.wait { margin-left: 0; }
+  .foot { flex-wrap: nowrap; justify-content: flex-start; gap: 14px; } .foot .go { flex: none; padding: 0 30px; } .cover .press.wait { margin-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .cover .press { animation: none; } }
 

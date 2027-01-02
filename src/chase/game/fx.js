@@ -27,10 +27,10 @@ export function createFx(scene, world, things, den) {
     if (who.host) m.visible = false; else if (who.grounded) lay(m, who.position, who.normal, 0.055); else if (world.raycast(c.x, c.y, c.z, 0, -1, 0, 3, hit)) { far = hit.t; lay(m, hit, P.set(hit.nx, hit.ny, hit.nz), 0.055 + far * 0.1); } else m.visible = false;
     m.material.opacity = 0.55 * (1 - clamp(far / 1.4, 0, 0.8));
   }
-  // locked: on to the rival; then there is a ring under it, that tells where it stands or how far it is from the ground
-  function shadows(hero, actors, foe, locked) {
+  // marked: there is a ring under the rival, that tells where it stands or how far it is from the ground
+  function shadows(hero, actors, foe, marked) {
     shade(heroShadow, hero); if (foe) shade(foeShadow, foe); else foeShadow.visible = false;
-    foot.visible = foeShadow.visible && !!locked; if (foot.visible) { foot.position.copy(foeShadow.position); foot.quaternion.copy(foeShadow.quaternion); foot.scale.setScalar(0.066); }
+    foot.visible = foeShadow.visible && !!marked; if (foot.visible) { foot.position.copy(foeShadow.position); foot.quaternion.copy(foeShadow.quaternion); foot.scale.setScalar(0.066); }
     // Under each shoe, fainter as it lifts, and one for the body; seated people are over the baked shadow of their chair
     actors.forEach(({ feet, guard: { yaw, sit } }, i) => {
       for (let side = 0; side < 2; side++) { const { x, y, z } = feet[side], near = Math.max(0, 1 - y / 0.12); pools.set(i * 3 + side, x, 0.0018, z, yaw, 0.34 - 0.08 * near, 0.54 - 0.08 * near, 0.05 + 0.85 * near * near); }

@@ -9,7 +9,7 @@ import { Foe } from './foe.js';
 const START = { x: 7.2, z: 2.05, way: 1, apart: 0.9, from: [5, 8] }; // the aisle in front of the nest: the roach, and the rival so far along it; m between them before they have found each other
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), UP = V(0, 1, 0), { clamp, smoothstep } = MathUtils;
 const LUNGE = 0.85, CLOSE = 0.044; // m/s and m: how it steps up to the rival while it kicks standing
-const LOCK = { far: 3.4, lost: 1.6, kick: 2.3 }; // m up to which one is locked on to it; s without seeing it, until that goes; m from which a kick goes for it
+const LOCK = { far: 3.4, lost: 1.6, kick: 2.3, near: 0.28 }; // m up to which one is locked on to it; s without seeing it, until that goes; m from which a kick goes for it, locked on or not; rad next to it where a line still gets it
 const GUARD = { near: 0.6, face: 0.45 }; // m from which on it has its fists up, and keeps its face to the rival
 const AWAY = [[0.35, 0], [0.95, 1.1]]; // m/s back and up of a blow, and of one that throws
 const SAYS = { stab: '背腳連刺', pounce: '撲擊', web: '蛛絲', bite: '毒牙', scythe: '迴旋掃', drop: '天降' };
@@ -37,7 +37,7 @@ export function createVersus({ scene, world, nav, hero, rider, eyes, fx, sound, 
   const bar = (one, share, wins) => { const v = share.toFixed(3); if (one.was !== v) { one.was = v; one.style.setProperty('--left', v); one.querySelector('.life').setAttribute('aria-valuetext', `${Math.ceil(100 * share)}%`); one.classList.toggle('low', share <= 0.3 && share > 0); } [...one.querySelectorAll('u')].forEach((u, i) => u.classList.toggle('on', i < wins)); };
 
   const self = {
-    wants: true, locked: false, // wants: as it has been set by hand; locked: whether it is
+    wants: touch, locked: false, // wants: as it has been set by hand, and with a mouse one is free to begin with; locked: whether it is
     on: false, hunts: true, get duel() { return duel; }, get foe() { return foe; }, get bodies() { return [foe]; }, get level() { return level; }, set level(l) { level = l; try { localStorage.setItem(LAST, l); } catch { /* private window */ } },
     // Gets the rival, the first time; then everything back to the beginning
     async load() { if (foe) return; const { loadRival } = await import('../../rider/rival.js'), model = await loadRival({ height, envMap }); scene.add(model.object); model.body.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = false; o.renderOrder = 2; } }); foe = new Foe(scene, world, nav, model); foe.show(false); },
@@ -50,9 +50,9 @@ export function createVersus({ scene, world, nav, hero, rider, eyes, fx, sound, 
       const p = hero.position, n = hero.grounded ? hero.hold : UP, air = !hero.grounded, c = hero.centre;
       return { x: p.x, y: p.y, z: p.z, n: { x: n.x, y: n.y, z: n.z }, v: moved, air, wall: hero.climbing, high: air ? (world.raycast(c.x, c.y, c.z, 0, -1, 0, 0.3, hit) ? hit.t : 0.3) : 0, dash: hero.speed > 0.8 && !hero.line, swing: !!hero.line, hooked: !!foe && hero.line?.person === foe, kicks: kicking > KICK.aim, leaps: hero.kicking >= 0 || hero.delay > 0 };
     },
-    get aim() { return (duel.phase !== 'hunt' || duel.at?.clear) && foe.chest.distanceTo(hero.centre) < (self.locked ? LOCK.kick : 1.7) ? foe.chest : null; },
-    // The line goes there too, wherever one looks. sight: see aerial.js
-    sight(s) { if (self.locked && duel.at?.clear) s.way.subVectors(foe.chest, s.from).normalize(); return self.locked; },
+    get aim() { return (duel.phase !== 'hunt' || duel.at?.clear) && foe.chest.distanceTo(hero.centre) < LOCK.kick ? foe.chest : null; },
+    // The line goes there too, wherever one looks; if one is free, only if one looks next to it. sight: see aerial.js
+    sight(s) { if (duel.at?.clear && (self.locked || (duel.phase === 'fight' && a.subVectors(foe.chest, s.from).angleTo(s.way) < LOCK.near))) s.way.subVectors(foe.chest, s.from).normalize(); return self.locked; },
     // A finger next to it means it, too
     touched(tap) { if (!tap || !self.locked || !duel.at?.clear) return tap; b.copy(foe.chest).project(eyes.camera); return b.z < 1 && Math.hypot((tap.x - b.x) * eyes.camera.aspect, tap.y - b.y) < 0.24 ? { x: b.x, y: b.y } : tap; },
     toggle() { if (duel.phase === 'hunt') { hud.say('還沒找到喇牙', 'odd', 1.1); return; } self.wants = !self.wants; if (self.wants) hidden = 0; sound.lock(self.wants); hud.say(self.wants ? '鎖定' : '解除鎖定', self.wants ? 'good' : 'odd', 0.9); },
@@ -80,7 +80,7 @@ export function createVersus({ scene, world, nav, hero, rider, eyes, fx, sound, 
       foe.step(dt, duel, hero);
       const faces = (fights || duel.phase === 'ready') && hero.grounded && (self.locked ? at.clear && !hero.climbing : at.far < GUARD.face && at.level) && duel.stun <= 0; hero.eyeing = faces && (hero.speed < 0.75 || duel.blow) ? a.copy(foe.chest).clone() : null;
       hidden = at.clear || at.far < 0.5 || at.busy ? 0 : hidden + dt; self.locked = eyes.firm = self.wants && /^(ready|fight|out)$/.test(duel.phase) && at.far < LOCK.far && hidden < LOCK.lost;
-      eyes.rival = self.locked ? foe.chest : duel.phase !== 'done' && duel.phase !== 'hunt' && at.far < 2.2 && (at.clear || at.far < 0.5) ? foe.chest : null;
+      eyes.rival = self.locked ? foe.chest : touch && duel.phase !== 'done' && duel.phase !== 'hunt' && at.far < 2.2 && (at.clear || at.far < 0.5) ? foe.chest : null;
       if (fights && !duel.threat && duel.counter <= 0 && at.far < 0.35 && duel.foe.does === 'roam') tell('duel-kick', touch ? '靠近按「踢」，連按三下是連踢' : '靠近按右鍵或 K 踢，連按三下是連踢', '', 3);
       else if (fights && at.far > 1.2 && at.clear && !touch) tell('duel-line', '左鍵把線射到牠身上會拉過去，途中再踢更痛', '', 3.2);
     },
@@ -90,7 +90,7 @@ export function createVersus({ scene, world, nav, hero, rider, eyes, fx, sound, 
       switch (e.type) {
         case 'noise': { const k = clamp(1.15 - e.far / 9, 0.12, 1); sound.rasp(0.9 * k); heard = { p: at, left: 1.7, k }; tell('duel-hunt', touch ? '「沙沙」聲是喇牙，往那個方向找' : '「沙沙」聲是喇牙，往箭頭的方向找', 'odd', 3); break; }
         case 'spied': sound.sense(); hud.say(e.unseen ? '找到喇牙了！牠還沒發現你：從背後踢，兩倍傷害' : '找到喇牙了！', e.unseen ? 'good' : 'bad', 2.4); break;
-        case 'met': heard = null; self.wants = true; hidden = 0; tell('duel-lock', touch ? '已鎖定喇牙：招式都會往牠身上去，按「鎖」解除' : '已鎖定喇牙：招式都會往牠身上去，按 E 或滑鼠中鍵解除', 'good', 3.6); sound.named(false); jolt(0.8); eyes.idle = 9; if (e.by === 'roach') { hud.cheer('偷襲成功！', 4, '兩倍傷害，開打！', true); break; } sound.rasp(1); stop(0.12); hud.cheer(e.by === 'rival' ? '被牠發現了！' : '遇到了！', 2, `先贏 ${DUEL.wins} 回合`, false); break;
+        case 'met': heard = null; hidden = 0; if (touch) { self.wants = true; tell('duel-lock', '已鎖定喇牙：招式都會往牠身上去，按「鎖」解除', 'good', 3.6); } else if (!self.wants) tell('duel-lock', '到處飛都行，踢會自己往牠身上去；要鏡頭跟著牠按 E', 'good', 3.6); sound.named(false); jolt(0.8); eyes.idle = 9; if (e.by === 'roach') { hud.cheer('偷襲成功！', 4, '兩倍傷害，開打！', true); break; } sound.rasp(1); stop(0.12); hud.cheer(e.by === 'rival' ? '被牠發現了！' : '遇到了！', 2, `先贏 ${DUEL.wins} 回合`, false); break;
         case 'round': if (e.round > 1) stand(); if (duel.phase === 'hunt') { hud.cheer('找出喇牙', 1, '牠也在找你', false); break; } sound.gong(); hud.cheer(`第 ${e.round} 回合`, 1, e.round > 1 && duel.wins[0] === duel.wins[1] ? '最後一回合' : `先贏 ${DUEL.wins} 回合`, false); break;
         case 'fight': sound.named(false); sound.rasp(0.8); hud.cheer('開打！', 3, '', true); break;
         case 'wind': if (e.shot) break; if (e.kind === 'web') sound.lash(0.4 * n); else if (e.kind !== 'stab') sound.rasp(0.35 + 0.4 * n); else sound.wind(); tell(`duel-${e.kind}`, HOW[e.kind], 'bad', 3); break;
