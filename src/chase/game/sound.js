@@ -91,9 +91,11 @@ export function createSound() {
     spray(near) { hiss(5200, 0.7, 0.35 * near, 0.7, { a: 0.03 }); }, over() { [392, 330, 262, 196].forEach((f, i) => tone(f, f * 0.97, 0.28, 0.3, { type: 'triangle', when: i * 0.17 })); }, win() { [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, f, 0.24, 0.3, { type: 'triangle', when: i * 0.1 })); },
     // The heart of who hides: two beats, faster and louder the closer they look. fear: 0..1
     heart(dt, fear) { if (!ctx || fear < 0.08) { thump = 0.1; return; } thump -= dt * (0.9 + 1.5 * fear); if (thump < 0) { thump += 1; const v = 0.2 + 0.75 * fear; tone(72, 38, v, 0.12); tone(62, 34, v * 0.75, 0.14, { when: 0.15 }); } },
-    // Somebody comes in through the door, and the name: a blow on a big drum. The boss: two of them, and brass
+    // Somebody comes in through the door, and the name: a blow on a big drum. The last of them: two blows, and brass
     door() { hiss(420, 0.7, 0.5, 0.22, { type: 'lowpass' }); tone(140, 70, 0.4, 0.2); [0.3, 0.72, 1.12].forEach((w) => { tone(100, 46, 0.5, 0.13, { when: w }); hiss(1300, 0.8, 0.16, 0.05, { when: w }); }); },
-    named(boss) { tone(86, 30, 1, 0.9); hiss(300, 0.6, 0.6, 0.4, { type: 'lowpass' }); hiss(5200, 0.5, 0.3, 0.7, { type: 'highpass' }); (boss ? [110, 131, 165, 220] : [220, 277, 330]).forEach((f) => { tone(f, f * 0.995, 0.16, boss ? 1.1 : 0.6, { type: 'sawtooth', a: 0.02 }); }); if (boss) { tone(72, 28, 1, 0.9, { when: 0.42 }); hiss(260, 0.6, 0.6, 0.4, { type: 'lowpass', when: 0.42 }); } },
+    named(last) { tone(86, 30, 1, 0.9); hiss(300, 0.6, 0.6, 0.4, { type: 'lowpass' }); hiss(5200, 0.5, 0.3, 0.7, { type: 'highpass' }); (last ? [110, 131, 165, 220] : [220, 277, 330]).forEach((f) => { tone(f, f * 0.995, 0.16, last ? 1.1 : 0.6, { type: 'sawtooth', a: 0.02 }); }); if (last) { tone(72, 28, 1, 0.9, { when: 0.42 }); hiss(260, 0.6, 0.6, 0.4, { type: 'lowpass', when: 0.42 }); } },
+    // The goggles have found something behind a wall: a beep, higher the surer he is. share: 0..1
+    scan(share) { const f = 880 + 620 * share; tone(f, f, 0.1 + 0.1 * share, 0.06, { type: 'square' }); tone(f * 1.5, f * 1.5, 0.05 + 0.06 * share, 0.05, { type: 'square', when: 0.07 }); },
     shout(near) { [0, 0.16, 0.3, 0.46].forEach((w, i) => tone([250, 300, 270, 210][i], [290, 240, 300, 150][i], 0.28 * near, 0.13, { type: 'sawtooth', when: w, a: 0.02 })); },
     // The cable, with the teeth; and everything in the office that goes off, or comes back
     gnaw(share) { hiss(3000 + 900 * share, 2.2, 0.34, 0.04); hiss(1500, 1.4, 0.24, 0.05, { when: 0.07 }); tone(190 + 120 * share, 120, 0.14, 0.05, { type: 'triangle' }); },

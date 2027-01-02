@@ -1,4 +1,4 @@
-import { ANGER, BOSS, CROWD, CUP, DAMAGE, DODGE, FEAR, GEAR, HERO, LULL, NET, NOISE, RIDE, SHOUT, SIGHT, STARS, STOOP, STRIKE, SUN } from './rules.js';
+import { ANGER, EXPERT, CROWD, CUP, DAMAGE, DODGE, FEAR, GEAR, HERO, LULL, NET, NOISE, RIDE, SHOUT, SIGHT, STARS, STOOP, STRIKE, SUN } from './rules.js';
 import { perks as upgraded } from './upgrades.js';
 import { Wanted } from './wanted.js';
 
@@ -65,8 +65,8 @@ export class Chase {
     this.listen(dt, h, hero);
 
     const c = this.c = { hero, world: this.world, nav: this.nav, guards: this.guards, under: (p) => this.under(p), wanted: w, stars: Math.max(1, w.stars), time: this.time, cups: this.cups, free: (kind, x, z) => this.room(kind, x, z), emit: (t, d) => this.emit(t, d), mayStrike: (g) => this.mayStrike(g), impact: (g, a) => this.impact(g, a), swatted: (g, a) => this.swatted(g, a), helpers: (g) => this.helpers(g) };
-    for (const g of this.guards) g.step(dt, c);
-    const last = this.guards.at(-1); if (last?.gone) { this.guards.pop(); this.staff.unshift(last); last.hunting = false; last.back = Math.max(last.back ?? 0, this.time + 5); this.emit('left', { by: last.id, role: last.role }); } // the boss was the last to come
+    for (const g of this.guards) if (!g.gone) g.step(dt, c);
+    for (let g; (g = this.guards.at(-1))?.gone;) { this.guards.pop(); this.staff.unshift(g); g.hunting = false; this.emit('left', { by: g.id, role: g.role }); } // an id is a place in the list: who is out first waits there for those who came after
     this.gnawing(dt, h);
     this.loom();
     this.apart(dt);
@@ -89,26 +89,32 @@ export class Chase {
   orders(dt, news) {
     const w = this.wanted;
     this.again -= dt;
-    if (w.state === 'calm') { if (news === 'free') for (const g of this.guards) { if (g.hunting) { g.state = 'back'; g.path = []; } g.hunting = false; g.know = g.grudge = null; g.angry = 0; g.gauge = 0; g.kneel = null; g.stick = false; g.action = null; g.wait = 0; g.gear = null; if (g.role === 'boss' && !g.going) g.depart(false); } return; }
+    if (w.state === 'calm') { if (news === 'free') for (const g of this.guards) { if (g.hunting) { g.state = 'back'; g.path = []; } g.hunting = false; g.know = g.grudge = null; g.angry = 0; g.gauge = 0; g.kneel = null; g.stick = false; g.action = null; g.wait = 0; g.gear = null; if (g.staff && !g.going) g.depart(); } return; }
     if (this.again > 0 && !news) return;
     this.again = 1.5;
-    const next = this.staff[0]; if (next && w.state === 'hunted' && w.stars >= next.staff.star && (next.back ?? 0) <= this.time) this.enter(this.staff.shift());
+    const due = (g) => w.state === 'hunted' && w.stars >= g.staff.star, next = this.staff[0]; if (next && due(next)) this.enter(this.staff.shift());
+    for (const g of this.guards) if (g.going && !g.going.through && due(g) && !this.guards.some((o) => o.id < g.id && o.going)) g.stay(); // turns round, unless one of those before is already outside and can only come back after this one has left
     const far = (g) => Math.hypot(g.at.x - w.last.x, g.at.z - w.last.z) - (g.sure ? 100 : 0) - (g.hunting ? 1.5 : 0) - (g.action ? 200 : 0) - (g.angry > 0 ? 150 : 0) - (g.staff && w.stars >= g.staff.star ? 400 : 0), most = STARS.hunters[w.stars] + (this.guards.some((g) => g.angry > 0) ? ANGER.more : 0), list = this.guards.filter((g) => !g.going).sort((a, b) => far(a) - far(b));
     list.forEach((g, i) => { const on = i < most; if (on && !g.hunting) { g.slow = i < CROWD.close ? 0 : CROWD.wave * Math.hypot(g.at.x - w.last.x, g.at.z - w.last.z); g.plan = 0; g.path = []; g.wait = 0; g.know = g.grudge && { ...g.grudge, time: this.time }; g.grudge = null; this.emit('joins', { by: g.id }); } if (!on && g.hunting) { g.state = 'back'; g.path = []; g.kneel = null; g.stick = false; } g.hunting = on; if (on) g.rank = i; else g.gear = null; });
-    for (const g of list) if (g.staff && g.hunting) { const own = (w.stars >= g.staff.star || g.role === 'boss') && g.empty <= 0 ? g.staff.gear : null; if (!g.gear || (own && g.gear !== own)) { g.gear = own ?? GEAR[0]; g.ready = 1; } }
+    for (const g of list) if (g.staff && g.hunting) { const own = (w.stars >= g.staff.star || g.role === 'expert') && g.empty <= 0 ? g.staff.gear : null; if (!g.gear || (own && g.gear !== own)) { g.gear = own ?? GEAR[0]; g.ready = 1; } }
     for (const g of list) if (g.hunting && !g.gear) { g.gear = GEAR.find((kind) => !list.some((o) => o.gear === kind)) ?? GEAR[0]; g.ready = 1; } // whoever comes instead of another one brings what is missing
   }
 
   // ---------------- the three of STAFF ----------------
   enter(g) { const first = !g.came; g.came = true; g.arrive(); g.hunting = true; g.slow = 0; g.state = 'chase'; g.gear = g.staff.gear; g.ready = 2; g.rest = 1; this.guards.push(g); this.emit('enters', { by: g.id, role: g.role, first }); }
   usher(g, dt) { if (g.coming) g.step(dt, this.c); else if (g.facing) g.pose(dt, this.c, g.facing); }
-  // Who could throw a slipper now if the boss calls
-  helpers(boss) { const h = this.hero; return this.guards.filter((o) => { const d = Math.hypot(o.at.x - h.x, o.at.z - h.z); return o !== boss && o.sit === 0 && !o.action && !o.swat && !o.coming && !o.going && o.blind <= 0 && o.stagger <= 0 && o.panic <= 0 && o.offline <= 0 && o.id !== h.host?.id && o.crouch < 0.3 && d > STRIKE.throw.from && d < BOSS.reach; }); }
-  volley(boss) {
-    const h = this.hero, near = (o) => Math.hypot(o.at.x - h.x, o.at.z - h.z), who = this.helpers(boss).sort((a, b) => near(a) - near(b)).slice(0, BOSS.most), from = this.random() * 6.283, [least, most] = BOSS.ring;
-    who.forEach((o, i) => { o.strike('throw', this.c, BOSS.volley); const a = from + (i / Math.max(1, who.length - 1)) * 6.283, r = i && !h.host ? least + (most - least) * this.random() : 0; o.action.off = { x: Math.sin(a) * r, z: Math.cos(a) * r }; }); // the first one is meant for it, the others land around it
-    this.emit('volley', { by: boss.id, n: who.length });
+  // Who could throw a slipper now if the exterminator calls
+  helpers(by) { const h = this.hero; return this.guards.filter((o) => { const d = Math.hypot(o.at.x - h.x, o.at.z - h.z); return o !== by && o.sit === 0 && !o.action && !o.swat && !o.coming && !o.going && o.blind <= 0 && o.stagger <= 0 && o.panic <= 0 && o.offline <= 0 && o.id !== h.host?.id && o.crouch < 0.3 && d > STRIKE.throw.from && d < EXPERT.hears; }); }
+  volley(by) {
+    const h = this.hero, near = (o) => Math.hypot(o.at.x - h.x, o.at.z - h.z), who = this.helpers(by).sort((a, b) => near(a) - near(b)).slice(0, EXPERT.most), from = this.random() * 6.283, [least, most] = EXPERT.ring;
+    who.forEach((o, i) => { o.strike('throw', this.c, EXPERT.volley); const a = from + (i / Math.max(1, who.length - 1)) * 6.283, r = i && !h.host ? least + (most - least) * this.random() : 0; o.action.off = { x: Math.sin(a) * r, z: Math.cos(a) * r }; }); // the first one is meant for it, the others land around it
+    this.emit('volley', { by: by.id, n: who.length });
   }
+
+  // Who sees the roach through what it hides behind, or null
+  get pierced() { return this.guards.find((g) => g.through) ?? null; }
+  // m to those who could
+  get goggles() { const h = this.hero, g = this.guards.find((o) => o.role === 'expert' && !o.coming && !o.going && o.blind <= 0 && o.empty <= 0); return g && h && !h.home ? Math.hypot(g.at.x - h.x, g.at.z - h.z) : Infinity; }
 
   // ---------------- the network ----------------
   get box() { const h = this.hero; return !h || h.air || h.host || h.gone || this.net.wait > 0 || this.cup || this.glue || this.stun > 0 || this.over ? null : this.boxes.find((b) => Math.hypot(b.x - h.x, b.z - h.z) < NET.near && Math.abs(b.y - h.y) < 0.12) ?? null; }
@@ -143,7 +149,7 @@ export class Chase {
   // ---------------- fear ----------------
   get worth() { return this.wanted.bonus * (1 + FEAR.step * Math.min(this.chain, FEAR.chain)); }
   earn(kind, base, k = this.worth) { const n = Math.round(base * k); this.fear += n; this.haul[kind] += n; return n; }
-  startles(g, face = false) { return g.scare <= 0 && g.panic <= 0 && g.blind <= 0 && g.stagger <= 0 && !g.coming && !g.going && (face || !(g.staff?.brave || g.role === 'boss')); } // face: face to face with it. The boss only falls for that
+  startles(g, face = false) { return g.scare <= 0 && g.panic <= 0 && g.blind <= 0 && g.stagger <= 0 && !g.coming && !g.going && (face || !(g.staff?.brave || g.role === 'expert')); } // face: face to face with it. The exterminator only falls for that
   get scary() {
     const h = this.hero; if (!h?.host || h.gone || this.cup || this.stun > 0 || this.over) return null;
     const g = this.guards.find((o) => o.id === h.host.id); return g && this.startles(g, true) && dist(h, g.eye) < FEAR.face ? g : null;
@@ -157,12 +163,11 @@ export class Chase {
   // The first one, or whoever the one before has set off
   scream(g, first = true) {
     const { wave, perks } = this, w = this.wanted; if (first) Object.assign(wave, { n: 0, points: 0, next: [] });
-    const boss = g.role === 'boss'; g.scare = RIDE.again; g.panic = RIDE.panic; g.offline = 0; g.itch = 0; g.dash = null; this.cry = true;
+    const expert = g.role === 'expert'; g.scare = RIDE.again; g.panic = RIDE.panic; g.offline = 0; g.itch = 0; g.dash = null; this.cry = true;
     const points = this.earn('scare', FEAR.scream * (1 + perks.more * wave.n++) * (g.staff?.worth ?? 1)); wave.points += points;
     this.emit('scream', { by: g.id, n: wave.n, points, sum: wave.points });
-    if (g.staff?.drops) { if (g.gear === g.staff.gear) this.emit('drops', { by: g.id }); g.empty = g.staff.drops; if (g.gear) g.gear = GEAR[0]; g.action = null; }
-    if (boss) { g.depart(true); g.back = this.time + g.staff.back; this.emit('flees', { by: g.id, fewer: w.drop(), stars: w.stars }); }
-    const up = boss ? null : w.add(first ? STARS.crime.head : STARS.crime.scream); if (up) this.emit(up, { stars: w.stars });
+    if (g.staff?.drops) { if (g.gear === g.staff.gear) this.emit('drops', { by: g.id, fewer: expert && w.drop(), stars: w.stars }); g.empty = g.staff.drops; if (g.gear) g.gear = GEAR[0]; g.action = null; }
+    const up = expert ? null : w.add(first ? STARS.crime.head : STARS.crime.scream); if (up) this.emit(up, { stars: w.stars });
     const far = (o) => Math.hypot(o.at.x - g.at.x, o.at.z - g.at.z), h = this.hero;
     for (const o of [...this.guards].sort((a, b) => far(a) - far(b))) if (o !== g && far(o) < perks.loud && this.startles(o) && !wave.next.some((c) => c.g === o)) wave.next.push({ g: o, left: FEAR.hop * (0.7 + 0.6 * this.random()) });
     if (!first) return;

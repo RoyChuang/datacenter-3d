@@ -112,7 +112,7 @@ export function createFx(scene, world, things, den) {
       }
     });
   }
-  // The gun of the boss: a thin beam to where he aims, then a jet of poison. left: s until it gets there, < 0 afterwards
+  // The gun: a thin beam to where he aims, then a jet of poison. left: s until it gets there, < 0 afterwards
   const tube = new THREE.CylinderGeometry(1, 1, 1, 10, 1, true).translate(0, 0.5, 0), ray = new THREE.Mesh(tube, new THREE.MeshBasicMaterial({ color: 0xff3b28, transparent: true, depthWrite: false })), jet = new THREE.Mesh(tube, new THREE.MeshLambertMaterial({ color: 0x86dc2c, emissive: 0x3c7a10 })), drop = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), jet.material); ray.visible = jet.visible = drop.visible = false; scene.add(ray, jet, drop);
   const JET = { out: 0.13, off: 0.14 };
   function shoot(from, to, left, locked) {

@@ -55,23 +55,26 @@ export const GEAR = ['slipper', 'trap', 'bomb'];
 
 // Three who are not there in the morning. Each comes in through the main door with the `star`, is from then on among the
 // first after the roach, and brings something of their own; the racket takes the place of the slipper. pace: times as fast as the
-// others; worth: times as much fear when it frightens them. The first two stay for the day, the boss goes when the hunt is over
+// others; worth: times as much fear when it frightens them. Once in, they stay until the last star is gone, then all three leave
 export const STAFF = {
   cleaner: { star: 2, gear: 'spray', brave: true }, // nothing frightens her: she only gets angry
   manager: { star: 4, gear: 'zap', pace: 1.12, worth: 2, drops: 12 }, // s without the racket after that
-  boss: { star: 5, gear: 'gun', worth: 3, back: 30 }, // runs off, with one star; s until he dares to come back
+  expert: { star: 5, gear: 'gun', pace: 0.55, worth: 3, drops: 12 }, // from the pest control company. A fright takes one star, and for these s his gun and his sight through things
 };
-// The boss has the biggest weapon, a gun full of poison: it reaches across the room, up walls and to the ceiling, and leaves a
-// puddle of fog where it hits. He shoots several times in a row, each shot to be dodged, and has to pump it up again then. And he calls: everybody near throws
-// a slipper at the same moment, all around the roach, so that one leap is enough for all of them
-export const BOSS = {
+// The exterminator never runs, but nothing hides the roach from his goggles: within `reach` he sees it through desks, panels
+// and people, and only who gets further away than that is rid of him. The nest is the one place they do not look into.
+// He has the biggest weapon, a gun full of poison: it reaches across the room, up walls and to the ceiling, and leaves a
+// puddle of fog where it hits, but it needs a clear line. He shoots several times in a row, each shot to be dodged, and has to
+// pump it up again then. And he calls: everybody near throws a slipper at the same moment, all around the roach, so that one
+// leap is enough for all of them
+export const EXPERT = {
+  reach: 5, wide: deg(100), finds: [0.8, 2.6], // m; half angle; s until he is sure of what he sees through something, close by and at `reach`
   shots: 3, wind: 0.68, gap: 0.14, near: 2, tired: 2.8, // how many; s of all but the first, and between two; m up to which he walks closer while he aims; s he pumps
-  call: 15, first: 4, helpers: 2, most: 7, reach: 5, volley: 1.3, ring: [0.2, 0.55], // s from one call to the next, and to the first; how many it takes, and how many throw at most; m from which; s until the slippers land, and how far around it (m)
-  flees: 2.3, walks: 1.25, // m/s, to the door
+  call: 15, first: 4, helpers: 2, most: 7, hears: 5, volley: 1.3, ring: [0.2, 0.55], // s from one call to the next, and to the first; how many it takes, and how many throw at most; m from which; s until the slippers land, and how far around it (m)
 };
 
 export const PEOPLE = {
-  walk: 1.05, search: 1.15, chase: [0, 1.45, 1.6, 1.75, 1.85, 1.95], turn: 5.5, look: 7, // m/s, rad/s
+  walk: 1.05, door: 1.25, search: 1.15, chase: [0, 1.45, 1.6, 1.75, 1.85, 1.95], turn: 5.5, look: 7, // m/s, rad/s
   eye: { stand: 1.56, sit: 1.16, crouch: 0.5 },
   reach: 0.92, high: 2.15, // what a hand with a slipper gets to
   suspect: 3.2, pause: [1.2, 3],
@@ -92,7 +95,7 @@ export const STRIKE = {
   poke: { wind: [0, 1.1, 1.02, 0.95, 0.88, 0.82], lock: 0.38, radius: 0.07, rest: 0.8, reach: 1.62, from: 0.4, upright: 1.35, harm: 40 }, // the stick, see STOOP: on one knee, and as far as `upright` on their feet
   pat: { wind: 0.95, lock: 0.36, radius: 0.07, harm: 20 }, // by the one it crawls on, see RIDE
   shake: { wind: 1.1, lock: 0, radius: 0 }, // the leg
-  call: { wind: 1.1, lock: 0, radius: 0, rest: 1.6 }, // for the others, see BOSS
+  call: { wind: 1.1, lock: 0, radius: 0, rest: 1.6 }, // for the others, see EXPERT
   lead: [0, 0.7, 0.78, 0.86, 0.93, 1], // share of the roach's movement that is foreseen: running straight on gets it hit, a turn saves it
 };
 

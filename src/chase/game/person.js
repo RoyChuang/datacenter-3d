@@ -41,7 +41,7 @@ CLOTHES.forEach((shirt, i) => { const [skin, mouth] = SKIN[(i * 2) % 5], [shoes,
 const ROLES = {
   cleaner: { model: 4, shirt: '#b59ccb', pants: '#3a3f4c', hair: '#2b2523', skin: '#e0ae88', shoes: '#e9e6df', sole: '#efede8', mouth: '#c2483f' },
   manager: { model: 5, shirt: '#eef0f2', pants: '#262a33', hair: '#1b1918', skin: '#dca583', shoes: '#15110f', sole: '#141110', mouth: '#a9695a' },
-  boss: { model: 6, shirt: '#2b3044', pants: '#2b3044', hair: '#1f1b19', skin: '#dfa27c', shoes: '#1c100a', sole: '#141110', mouth: '#a9604f' },
+  expert: { model: 6, shirt: '#d8a024', pants: '#d8a024', hair: '#16120f', skin: '#d9a27c', shoes: '#151617', sole: '#0e0e0f', mouth: '#a9604f' },
 };
 const PLAIN = { detail: '#ffffff', eye: '#f4f1ec', iris: '#4a2c18' };
 const GLOSS = { eye: 0.85, iris: 1, mouth: 0.3, shoes: 0.2, detail: 0.2, hair: 0.025, skin: 0.05 };
@@ -87,6 +87,20 @@ function phone() {
   const paint = (g, hex) => { const c = new THREE.Color(hex), n = g.attributes.position.count; return g.setAttribute('color', new THREE.BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => [c.r, c.g, c.b][i % 3]), 3)); };
   const geometry = mergeGeometries([paint(new THREE.BoxGeometry(0.15, 0.008, 0.073), '#16171a'), paint(new THREE.PlaneGeometry(0.138, 0.066).rotateX(-QUARTER).translate(0, 0.0045, 0), '#bcd6f2')]);
   return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true }));
+}
+
+// The lenses of the goggles that see through walls: two discs that shine, with a glow around each. Green, and red for what
+// they have found. Fixed to the head, in front of the eyes of a model in its rest pose
+const LENS = { ahead: 0.0512, aside: 0.0072, r: 0.0268, glow: 0.15, calm: new THREE.Color(0x4dff8a), found: new THREE.Color(0xff3020) }; // m from the eyeball
+let shine = null;
+function goggles(rig) {
+  if (!shine) { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), f = g.createRadialGradient(32, 32, 0, 32, 32, 32); f.addColorStop(0, 'rgba(255,255,255,0.9)'); f.addColorStop(0.3, 'rgba(255,255,255,0.32)'); f.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = f; g.fillRect(0, 0, 64, 64); shine = new THREE.CanvasTexture(c); }
+  const head = rig.head.node, back = head.matrixWorld.clone().invert(), glass = new THREE.MeshBasicMaterial({ toneMapped: false }), halo = new THREE.SpriteMaterial({ map: shine, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }), group = new THREE.Group();
+  for (const [eye, side] of [[rig.eyeL.node, -1], [rig.eyeR.node, 1]]) {
+    const at = eye.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(LENS.ahead, 0, side * LENS.aside)), disc = new THREE.Mesh(new THREE.CircleGeometry(LENS.r, 20), glass), glow = new THREE.Sprite(halo);
+    disc.applyMatrix4(back.clone().multiply(new THREE.Matrix4().makeRotationY(QUARTER - side * 0.1).setPosition(at))); glow.position.copy(at).x += 0.012; glow.position.applyMatrix4(back); glow.scale.setScalar(LENS.glow / head.getWorldScale(new THREE.Vector3()).x); group.add(disc, glow);
+  }
+  head.add(group); return { glass, halo, heat: 0 };
 }
 
 // ---------------- a place to sit ----------------
@@ -141,6 +155,7 @@ export class Person {
     skin.geometry = clothe(library, look); skin.material = library.material; skin.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.6);
     Object.assign(this, { guard, world, size, skin, rig: new Rig(model, sole.map(({ x, y, ground }) => ({ x: x * size, y: y * size, ground: ground * size }))) });
     this.surface = new Skin(this, limbs); // for who crawls on them
+    this.goggles = guard.role === 'expert' ? goggles(this.rig) : null;
     this.body = new THREE.Group().add(model); this.library = library; this.things = {}; this.own = 'slipper'; this.phone = library.phone.clone();
     this.object = new THREE.Group().add(this.body, this.phone);
 
@@ -176,6 +191,7 @@ export class Person {
   update(dt, hold = null) {
     this.time += dt;
     this.move(dt); this.strike(dt, hold); this.walk(dt); this.look(dt); this.shape(dt); this.trunk(); this.legs(); this.arms(dt, hold); this.carry(dt, hold);
+    if (this.goggles) { const g = this.guard, o = this.goggles; o.heat = damp(o.heat, g.through || g.sure || g.action ? 1 : 0, 9, dt); const on = g.blind <= 0 && g.empty <= 0; o.glass.color.copy(LENS.calm).lerp(LENS.found, o.heat); o.halo.color.copy(o.glass.color); if (!on) o.glass.color.multiplyScalar(0.12); o.halo.opacity = !on ? 0 : 0.36 + 0.3 * o.heat + 0.1 * Math.sin(this.time * (2.2 + 9 * o.heat)); }
     return this.held;
   }
 

@@ -119,7 +119,7 @@ function beside() { // the hero is below the title or to the right of it, and ab
   const card = panel.firstElementChild.getBoundingClientRect(), wide = w > h;
   camera.setViewOffset(w, h, wide ? -card.right / 2 : 0, wide ? 0 : h * 0.24, w, h);
 }
-const WHY = { slap: '被藍白拖打中', stomp: '被一腳踩扁', throw: '被飛來的拖鞋打中', spray: '被殺蟲劑噴倒', zap: '被電蚊拍電到', gun: '被老闆的除蟲槍轟中', bomb: '被水煙罐熏倒', poke: '被棍子戳中', pat: '被一巴掌拍扁', cup: '沒能掙脫杯子' };
+const WHY = { slap: '被藍白拖打中', stomp: '被一腳踩扁', throw: '被飛來的拖鞋打中', spray: '被殺蟲劑噴倒', zap: '被電蚊拍電到', gun: '被除蟲公司的藥槍轟中', bomb: '被水煙罐熏倒', poke: '被棍子戳中', pat: '被一巴掌拍扁', cup: '沒能掙脫杯子' };
 const halt = () => { input.setActive(false); for (const g of guards) g.speed = 0; };
 const bought = (done) => { if (done) sound.done(); else sound.reel(); };
 const WHAT = { scare: '嚇人', dodge: '閃避', wreck: '搞破壞', net: '咬斷網路', eat: '偷吃', home: '被追著衝回家' };
@@ -153,12 +153,12 @@ function talk(dt) {
   });
 }
 
-const RISE = ['', '', '驚動清潔阿姨了！', '有人拿黏蟑紙來了', '連主管都來了！', '老闆來了，全辦公室出動！'];
+const RISE = ['', '', '驚動清潔阿姨了！', '有人拿黏蟑紙來了', '連主管都來了！', '除蟲公司來了，全辦公室出動！'];
 // Who comes in through the main door: title, name, what they say; and what to know about them, told afterwards
 const CARD = {
   cleaner: { title: '新敵人', name: '清潔阿姨', says: '「我什麼蟲沒打過！」', hint: '清潔阿姨：殺蟲劑一次噴一整排，躲桌底也會噴進去，而且嚇不倒' },
   manager: { title: '新敵人', name: '主管', says: '「上班時間哪來的蟑螂！」', hint: '主管：電蚊拍傷害很高，飛著也打得到；嚇到他，電蚊拍會掉' },
-  boss: { title: '最終頭目', name: '老闆', says: '「我的公司有蟑螂？！」', hint: '老闆：除蟲槍連射三發，很遠也打得到。射完要打氣，趁機爬上去嚇跑他！' },
+  expert: { title: '最終頭目', name: '除蟲公司', says: '「蟑螂？交給專業的。」', hint: '除蟲公司：透視鏡看得穿桌子和隔板，躲著也沒用，跑遠才甩得掉！' },
 };
 function react(e) {
   const g = guards[e.by], p = hero.position, who = CARD[g?.role]?.name, big = V(p.x, p.y, p.z);
@@ -169,12 +169,11 @@ function react(e) {
       const a = staff.find((o) => o.guard === g); actors.push(a); scene.add(a.object); a.update(0.001);
       if (e.first) { g.held = true; waits.push({ g, a, left: 6 }); } else { sound.door(); hud.say(`${who}又回來了！`, 'bad', 2); } break;
     }
-    case 'exit': if (hero.host?.guard === g) { hero.shed(); hud.say(`${who}衝出去了`, 'odd', 1.4); } break;
+    case 'exit': if (hero.host?.guard === g) { hero.shed(); hud.say(`${who}走出去了`, 'odd', 1.4); } break;
     case 'left': { const a = actors.pop(); scene.remove(a.object); break; }
     case 'brave': sound.rustle(0.9); says(g, 'brave'); hud.say(`${who}嚇不倒！她要拍了，快跳走`, 'bad', 2.2); break;
-    case 'drops': sound.knock('plastic', 0.9); hud.say(`${who}嚇到電蚊拍都掉了！`, 'good', 2.4); break;
-    case 'flees': sound.free(); hud.say(`${who}被你嚇跑了！${e.fewer ? '少一顆星' : ''}`, 'good', 3); break;
-    case 'tired': says(g, 'tired'); tell('tired', '老闆的槍沒氣了！趁現在爬到他臉上嚇他', 'good', 3.2); break;
+    case 'drops': sound.knock('plastic', 0.9); if (g.role === 'expert') { sound.free(); hud.say(`${who}嚇到槍掉了，透視鏡也歪了！${e.fewer ? '少一顆星' : ''}`, 'good', 3); } else hud.say(`${who}嚇到電蚊拍都掉了！`, 'good', 2.4); break;
+    case 'tired': says(g, 'tired'); tell('tired', '他的槍沒氣了！趁現在跑遠，或爬到他臉上嚇他', 'good', 3.2); break;
     case 'volley': sound.wind(); guards.filter((o) => o.action?.off).slice(0, 3).forEach((o) => says(o, 'volley', 0.8)); hud.say('拖鞋雨！變紅那一刻閃', 'bad', 1.6); break;
     case 'gnaw': sound.gnaw(e.share); jolt(0.2); fx.burst(chase.chew?.box ? V(chase.chew.box.x + 0.055 * chase.chew.box.nx, 0.012, chase.chew.box.z + 0.055 * chase.chew.box.nz) : big, hero.normal, 0x3f93ff, 2, 0.4); break;
     case 'spat': hud.say('沒咬斷，快回去接著咬', 'odd', 1.6); break;
@@ -188,7 +187,7 @@ function react(e) {
     case 'up': game.starred = game.time; sound.star(); hud.say(`${'★'.repeat(e.stars)} ${RISE[e.stars]}`, 'bad', 2.2); break;
     case 'kneels': {
       const far = Math.hypot(g.at.x - p.x, g.at.z - p.z); if (far > LURK || !chase.under(chase.hero)) break; // not at this table
-      sound.kneel(0.4 + 0.6 * near(g)); jolt(0.5); says(g, 'kneels', 0.9, 0.3); tell('kneels', '他蹲下來找了！別動比較不會被看到，或從另一邊溜走', 'bad', 3.4); break;
+      sound.kneel(0.4 + 0.6 * near(g)); jolt(0.5); says(g, 'kneels', 0.9, 0.3); if (g.role !== 'expert') tell('kneels', '他蹲下來找了！別動比較不會被看到，或從另一邊溜走', 'bad', 3.4); break;
     }
     case 'spied': sound.spied(); jolt(1.2); hitch = 0.3; caught = { g, left: 1.1 }; says(g, OWN[g.role]?.spied ?? LINES.spied); hud.say('被找到了！', 'bad', 1.2); if (e.stick) says(g, 'stick', 1, 1.6); break;
     case 'alarmed': says(g, 'alarmed', 0.5); break;
@@ -197,14 +196,14 @@ function react(e) {
     case 'found': if (caught) break; sound.start(); says(nearest((o) => o.sure), 'again'); hud.say('又被看到了！', 'bad', 1.2); break;
     case 'lost': if (chase.blind > 0) break; sound.lost(); says(nearest((o) => o.hunting), 'lost', 1, 0.5); hud.say('甩掉了，躲好別動', 'odd'); break;
     case 'down': sound.fewer(); hud.say(e.stars === STARS.top - 1 ? '少一顆星，有人回座位了' : '少一顆星，再躲一下', 'odd', 1.6); break;
-    case 'free': sound.free(); says(nearest((o) => o.state === 'back'), 'calm', 0.8, 0.4); hud.say('通緝解除', 'good'); break;
+    case 'free': sound.free(); says(nearest((o) => o.state === 'back'), 'calm', 0.8, 0.4); hud.say(guards.some((o) => o.staff) ? '通緝解除，抓你的人要走了' : '通緝解除', 'good'); break;
     case 'threat': if (game.time - sensed > 0.08) sound.sense(); sensed = game.time; if (!game.told.has('dodged')) hud.say(touch ? '圈變紅了！按「閃！」，或點想去的方向' : '圈變紅了！按空白鍵閃開', 'bad', 2.4); break;
     case 'dodged': {
       const n = near(g); game.told.add('dodged'); sound.dodged(e.chain, e.late); hitch = HITCH[+e.late]; jolt(0.5 + 0.7 * n); hud.cheer(e.late ? '好險！' : '閃過！', e.chain, `${e.chain > 1 ? `連閃 ${e.chain}　` : ''}+${e.points}`, e.late);
       if (e.chain === 3) tell('chain', '連閃越多、星星越多，做什麼都更值錢；被打到，連閃就歸零', 'good', 2.8);
       break;
     }
-    case 'wind': if (e.kind === 'call') { sound.shout(0.4 + 0.6 * near(g)); says(g, 'call'); hud.say('老闆叫大家一起丟！', 'bad', 1.6); break; } sound.wind(); if (e.kind === 'poke') { says(g, 'stick', 0.5); tell('poke', '棍子要戳進來了！變紅就閃，或換張桌子躲', 'bad', 2.8); } else if (e.kind === 'zap') tell('zap', '電蚊拍：圈比較大，飛在空中也會被打到', 'bad', 2.6); else if (e.kind === 'gun') tell('gun', '老闆瞄準你了！紅線變粗就閃，連閃三次', 'bad', 2.8); else if (e.kind !== 'cup') tell('wind', '圈圈會跟著你，變紅那一刻才閃', '', 2.6); else tell('cup', '杯子要蓋下來了，快跑！', 'bad', 1.6); break;
+    case 'wind': if (e.kind === 'call') { sound.shout(0.4 + 0.6 * near(g)); says(g, 'call'); hud.say('除蟲公司叫大家一起丟！', 'bad', 1.6); break; } sound.wind(); if (e.kind === 'poke') { says(g, 'stick', 0.5); tell('poke', '棍子要戳進來了！變紅就閃，或換張桌子躲', 'bad', 2.8); } else if (e.kind === 'zap') tell('zap', '電蚊拍：圈比較大，飛在空中也會被打到', 'bad', 2.6); else if (e.kind === 'gun') tell('gun', '除蟲槍瞄準你了！紅線變粗就閃，連閃三次', 'bad', 2.8); else if (e.kind !== 'cup') tell('wind', '圈圈會跟著你，變紅那一刻才閃', '', 2.6); else tell('cup', '杯子要蓋下來了，快跑！', 'bad', 1.6); break;
     case 'impact': {
       const n = near(g), P = V(e.p.x, e.p.y, e.p.z); if (e.kind !== 'cup') says(g, e.hit ? 'hit' : 'miss', e.hit ? 0.8 : 0.3, 0.45); (e.kind === 'cup' ? sound.cup : e.kind === 'stomp' ? () => sound.stomp(0.4 + 0.6 * n) : e.kind === 'zap' ? () => sound.zap(0.35 + 0.65 * n) : e.kind === 'gun' ? () => sound.gun(0.45 + 0.55 * n) : e.kind === 'poke' ? () => sound.poke(0.35 + 0.65 * n) : () => sound.slap(0.35 + 0.65 * n))(); jolt(e.hit ? 1 : 0.6 * n);
       const hit = BLOW[e.kind] ? loose.blow(P, e.n, BLOW[e.kind][0], BLOW[e.kind][1] * (e.hit ? 0.6 : 1), e.by) : []; if (hit.some((i) => i.broken && i.breaks)) says(g, 'wrecked', 0.8, 1.1);
@@ -342,6 +341,7 @@ function call() {
   if (chase.cup) hud.say('杯子裡施展不開', 'odd', 1.2); else if (!chase.bright) hud.say(`太陽拳還要 ${Math.ceil((1 - chase.sun) * SUN.wait)} 秒`, 'odd', 1.1);
   else { ray = 0; hero.velocity.multiplyScalar(0.3); sound.gather(RAY.go); }
 }
+let scanned = 0; // s until the goggles of the exterminator beep again
 function play(dt, c) {
   if (c.sun) call();
   if (ray >= 0) {
@@ -351,6 +351,7 @@ function play(dt, c) {
   }
   game.time += dt; restock(dt);
   if (!game.done && open()) { game.done = true; game.full = 1.2; }
+  const eye = chase.pierced; if (!eye) scanned = 0; else if (eye.gauge < 1 && (scanned -= dt) <= 0) { scanned = 0.42 - 0.2 * eye.gauge; sound.scan(eye.gauge); tell('scan', '被透視眼掃到了！躲著沒用，快跑遠一點', 'bad', 3); }
   if (game.full > 0 && (game.full -= dt) <= 0) hud.say('夠本了！衝回家才算數，或留下來繼續拚', 'good', 3.2);
   const stuck = chase.stun > 0 || chase.cup || chase.glue, lie = c.lie && !stuck, p = hero.position;
   if ((chase.cup || chase.glue) && (c.jump || c.kick)) chase.tap();
@@ -419,7 +420,7 @@ function lurk(dt) {
 // was busy with those just now. waits: who stands in the corridor until it suits, { g, a, left }; show: who is in the picture, { g, a, t, role }
 const SHOW = { walk: 1.7, name: 1.8, act: 3.1, rest: 5.3, whole: 6, skip: 3.3, again: 1.9 }, CUT = { from: V(-1.75, 0.5, 3.75), face: V(0.34, -0.1, -1), far: [1.02, 0.92], back: [1.5, 1.75], fov: [50, 40] }; let waits = [], lull = 0, show = null, sensed = 0, gentler = 0; // s; again: where skip is with somebody it knows; lull: until the next of them may; gentler: so long time still goes a little slower afterwards
 // What they show, seen from a little further away: a blow of theirs at a place so far ahead, to their right and so high, m; wind: s
-const ACT = { cleaner: { kind: 'spray', wind: 0.9, ahead: 0.8, aside: 0.2, high: 1.02 }, manager: { kind: 'zap', wind: 1.05, ahead: 0.62, aside: 0.12, high: 1.2 }, boss: { kind: 'gun', wind: 0.75, ahead: 1.6, aside: 0.16, high: 1.62, shots: 3, gap: 0.45 } }, known = new Set();
+const ACT = { cleaner: { kind: 'spray', wind: 0.9, ahead: 0.8, aside: 0.2, high: 1.02 }, manager: { kind: 'zap', wind: 1.05, ahead: 0.62, aside: 0.12, high: 1.2 }, expert: { kind: 'gun', wind: 0.75, ahead: 1.6, aside: 0.16, high: 1.62, shots: 3, gap: 0.45 } }, known = new Set();
 const lens = V(), onto = V(), aimed = V();
 function raise({ g, a }) { g.held = false; show = { g, a, t: 0, role: g.role, named: false, skip: false, from: known.has(g.role) ? SHOW.again : SHOW.skip, told: false, hits: 0 }; known.add(g.role); hud.intro({ role: g.role, ...CARD[g.role] }); sound.door(); aimed.copy(a.eye); }
 function boast(kind, p) {
@@ -430,7 +431,7 @@ function boast(kind, p) {
 }
 function perform(dt, now) {
   const { g, a } = show; show.t += dt; const { t } = show; input.read(dt); chase.usher(g, dt); if (t > 0.9) g.facing = camera.position;
-  if (!show.named && t > SHOW.name) { show.named = true; hud.named(); sound.named(g.role === 'boss'); jolt(1); }
+  if (!show.named && t > SHOW.name) { show.named = true; hud.named(); sound.named(g.role === 'expert'); jolt(1); }
   if (!show.told && t > show.from) { show.told = true; hud.skips(touch ? '點一下繼續' : '按空白鍵繼續'); }
   const act = ACT[g.role], s = t - SHOW.act;
   if (s > 0 && t < SHOW.rest && !show.over) {
@@ -472,7 +473,8 @@ const rattling = () => (chase.over ? 0 : (chase.cup ?? chase.glue)?.shake ?? 0);
 function stir(dt, real = dt) { // real: for who is in the picture, see perform()
   const { cup } = chase, rattle = rattling(), pass = ray > 0 && ray < RAY.go ? dt * 0.05 : dt; inHand = can = false; turn ^= 1; fx.shoot(null);
   actors.forEach((a, i) => {
-    const g = guards[i], f = a.phase, owed = a.owed ?? 0; if (touch && (i + turn) % 2 && !owed && !g.hunting && !g.action && Math.hypot(g.at.x - hero.position.x, g.at.z - hero.position.z) > DISTANT) { a.owed = pass; return; }
+    const g = guards[i]; a.object.visible = !g.gone; if (g.gone) return;
+    const f = a.phase, owed = a.owed ?? 0; if (touch && (i + turn) % 2 && !owed && !g.hunting && !g.action && Math.hypot(g.at.x - hero.position.x, g.at.z - hero.position.z) > DISTANT) { a.owed = pass; return; }
     a.owed = 0; const p = a.update(a === show?.a ? real : pass + owed, cup?.by === g.id ? { p: cup.p, shake: rattle } : null); fx.mark(a, g, camera, !!show);
     if (g.speed > 0.3 && Math.floor(f * 2) !== Math.floor(a.phase * 2)) { const n = near(g); sound.step(n * n * 0.8); if (n > 0.8 && !hero.host) jolt((n - 0.8) * 1.2); }
     if (a.tool === 'cup' && !cup) { inHand = true; fx.cup.position.copy(p); fx.cup.position.y -= 0.1; fx.cup.rotation.set(0, 0, 0); }

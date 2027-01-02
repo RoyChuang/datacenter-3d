@@ -35,7 +35,7 @@ function sheet() {
 export const POLE = 0.98;
 const stick = () => join([[rod(-0.16, POLE - 0.02, 0.0115, 0.0105), '#c99a5b'], [rod(POLE - 0.03, POLE, 0.0125), '#d8342a'], [rod(-0.17, -0.12, 0.013), '#d8342a'], [rod(-0.06, 0.06, 0.0135), '#2b2e35']]);
 
-// The gun of the boss: held at 0, a bottle of poison on top. The second part is what the other hand holds at FORE and pumps with
+// The gun of the exterminator: held at 0, a bottle of poison on top. The second part is what the other hand holds at FORE and pumps with
 export const MUZZLE = 0.47, FORE = 0.25;
 const along = (from, to, y, r0, r1) => rod(from, to, r0, r1).translate(0, y, 0);
 const gun = () => new THREE.Group().add(join([

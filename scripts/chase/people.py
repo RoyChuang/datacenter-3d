@@ -1,4 +1,4 @@
-"""The rigged people of the office, modelled from code: four colleagues, the cleaner, the manager and the boss.
+"""The rigged people of the office, modelled from code: four colleagues, the cleaner, the manager and the exterminator.
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/chase/people.py -- <out.glb> [name ...]
 
@@ -330,6 +330,38 @@ def bar(points, radius, sides=6, flat=1, up=None):
     return v, np.concatenate([t[:, ::-1], [(a, c, b) for a, b, c in ends], [(last + a, last + b, last + c) for a, b, c in ends]]).astype(np.int32)
 
 
+def lathe(centre, axis, profile, sides=20):
+    """Turned around an axis. profile: (height along the axis, radius) from one end to the other."""
+    axis = unit(np.asarray(axis, float))
+    u = unit(np.cross(axis, V3(0, 0, 1) if abs(axis[2]) < .9 else V3(0, 1, 0)))
+    w = np.cross(axis, u)
+    a = np.arange(sides) * 2 * np.pi / sides
+    way = np.cos(a)[:, None] * u + np.sin(a)[:, None] * w
+    return sheet([np.asarray(centre, float) + axis * h + way * max(r, .01) for h, r in profile], True)
+
+
+def emblem(centre, n, up, r):
+    """A roach with a line through it: [(vertices, triangles, colour)] on a surface with the normal n. The legs have two
+    tones, and not only for the look: models.mjs leaves alone what changes its colour within a triangle."""
+    n = unit(np.asarray(n, float))
+    side = unit(np.cross(np.asarray(up, float), n))
+    up = np.cross(n, side)
+    at = lambda x, y, z=.0: np.asarray(centre, float) + r * (side * x + up * y) + n * z
+    a = np.linspace(0, 2 * np.pi, 25)
+    red, dark, stripes = (.72, .03, .03), (.09, .035, .015), np.array([(.5, .24, .09), (.04, .015, .01)] * 2 * 3, np.float32)
+    disc = lathe(centre, n, ((-.15, r), (.12, r), (.16, .96 * r), (.16, 0)), 24)
+    body, t = ball(10, 5)
+    body = np.asarray(centre, float) + n * .2 + r * (body[:, [1]] * .29 * side + body[:, [0]] * .56 * up) + n * body[:, [2]] * .22
+    out = [(*disc, (.92, .9, .82)), (body, t[:, ::-1], dark)]
+    for x, y, e in ((1, .28, .5), (1, 0, .06), (1, -.24, -.5), (-1, .28, .5), (-1, 0, .06), (-1, -.24, -.5)):
+        out.append((*bar([at(x * .15, y, .25), at(x * .46, (y + e) / 2 + .04, .3), at(x * .6, e, .25)], .065 * r, 4), stripes))
+    for x in (1, -1):
+        out.append((*bar([at(x * .08, .42, .25), at(x * .22, .68, .3), at(x * .42, .76, .25)], .05 * r, 4), stripes))
+    out.append((*bar([at(np.cos(k) * .92, np.sin(k) * .92, .2) for k in a], .11 * r, 5), red))
+    out.append((*bar([at(-.64, .64, .45), at(.64, -.64, .45)], .1 * r, 5), red))
+    return out
+
+
 # ------------------------------------------------------------------ head
 
 # Shape of a face, as factors or centimetres; each person overrides some of it
@@ -543,6 +575,10 @@ class Head:
         d = d - thick * (.6 + .4 * step(0, -2.4, cut)) + .28 * (1 - self.locks(.42 * x + .1 * y, q * V3(1, 1.5, 1), 21, 1.9)) * top
         return smax(d, cut, .3)
 
+    def hair_capped(self, q):
+        """Short, and nothing of it under the cap, where it would only come through."""
+        return smax(self.hair_crew(q), q[:, 2] - 6 - .13 * q[:, 0], .4)
+
     def hair_bob(self, q):
         x, y, z = q.T
         d = loft(x, y, z, [(-10.5, -1.6, 7.6, 7.6, 7.3, 2.2), (-9, -1.5, 8.4, 8.3, 8.2, 2.2), (-6, -1.3, 8.8, 9.2, 8.95, 2.2), (-1, -.9, 9.0, 10.0, 9.05, 2.15), (4, -.3, 10.0, 10.4, 8.95, 2.1),
@@ -643,6 +679,72 @@ class Head:
         y = np.linspace(-1.05, 1.05, 7)
         parts.append(bar(np.stack([x0 + .12 - .1 * y ** 2, y, .35 + .18 * (1 - y ** 2)], 1), .14, 6))
         return [Part('detail', self.world(v), t, vertex_normals(v, t), np.tile(np.asarray(colour), (len(v), 1)), 'head') for v, t in parts]
+
+    def piece(self, v, t, colour, thin=False):
+        v = self.world(v)
+        return Part('detail', v, t, vertex_normals(v, t), np.broadcast_to(np.asarray(colour, np.float32), (len(v), 3)).copy(), 'head', thin)
+
+    def cap(self, colour, brim):
+        """Pulled down to the goggles, with the sign of the company over the brim."""
+        rim = lambda x: 4.5 + .13 * x
+        crown = lambda q: smax(ellipsoid(q, (.3, 0, 4.4), (11.0, 8.95, 9.7)) + .16 * np.exp(-(np.sin(3 * np.arctan2(q[:, 1], q[:, 0])) / .1) ** 2) * step(13.6, 11, q[:, 2]), rim(q[:, 0]) - q[:, 2], .35)
+        v, t, n = solid(lambda p: crown(self.local(p)) * self.scale, self.world((-12.5, -10.5, 1)), self.world((13, 10.5, 15.5)), .0018, 900)
+        parts = [Part('detail', v, t, n, np.tile(np.asarray(colour, np.float32), (len(v), 1)), 'head')]
+        a = np.radians(np.linspace(-64, 64, 17))
+        root = np.stack([.1 + 10.7 * np.cos(a), 8.7 * np.sin(a), 0 * a], 1)
+        root[:, 2] = rim(root[:, 0]) + .35
+        edge = root + np.stack([7.6 * np.cos(a) ** .6, .2 * np.sin(a), -.6 - 2.1 * np.sin(a) ** 2], 1)
+        arch = lambda k: root * (1 - k) + edge * k + V3(0, 0, .9) * np.sin(np.pi * k) * .5
+        thick = V3(0, 0, .32)
+        v, t = sheet([arch(k) - thick * .5 for k in (0, .5, .97)] + [edge] + [arch(k) + thick * .5 for k in (.97, .5, 0)])
+        parts += [self.piece(v, t, brim), self.piece(*lathe((.3, 0, 14.0), (0, 0, 1), ((0, 1.0), (.3, .9), (.45, 0)), 8), brim)]
+        top = V3(20, 0, 9.2)
+        for _ in range(20):
+            top[0] -= crown(top[None])[0] * .8
+        return parts + [self.piece(*x, True) for x in emblem(top, unit_rows(gradient(crown, top[None], .05))[0], (0, 0, 1), 2.5)]
+
+    def goggles(self, colour, lens):
+        """Two thick tubes in front of the eyes that look through walls, on a strap that runs over the ears."""
+        parts, under = [], lambda q: np.minimum(self.scalp(q), self.hair(q))
+        for s in (1, -1):
+            way, at = unit(V3(1, .1 * s, -.02)), V3(8.0, 3.45 * s, .1)
+            parts.append(self.piece(*lathe(at, way, ((-2, 3.1), (1.6, 3.15), (1.75, 2.85), (2.3, 2.85), (2.45, 3.3), (4.2, 3.35), (4.45, 3.2), (4.5, 2.75), (4.0, 2.65)), 20), colour))
+            parts.append(self.piece(*lathe(at, way, ((3.9, 2.75), (4.15, 2.6), (4.35, 1.4), (4.42, 0)), 20), lens))
+            parts.append(self.piece(*lathe(at + V3(1.6, 1.6 * s, 2.9), (0, .35 * s, 1), ((-.4, .8), (.9, .8), (1.05, .65), (1.05, 0)), 8), (.5, .5, .48)))
+        parts.append(self.piece(*bar([(10.4, -1.3, .3), (10.9, 0, .5), (10.4, 1.3, .3)], .75, 6), colour))
+        a = np.radians(np.linspace(38, 322, 41))
+        way = np.stack([np.cos(a), np.sin(a), 0 * a], 1)
+        height = spline((38, 62, 92, 130, 180), (.2, 1.5, 3.1, 2.7, 2.2), np.degrees(np.minimum(a, 2 * np.pi - a)))
+        rows = []
+        for h, lift in ((-1.15, .1), (-1.05, .42), (1.05, .42), (1.15, .1)):
+            p = way * 16 + np.stack([0 * a, 0 * a, height + h], 1)
+            for _ in range(24):
+                p = p - way * np.clip(under(p.astype(np.float32)), -2, 6)[:, None] * .85
+            rows.append(p + way * lift)
+        v, t = sheet(rows)
+        if (vertex_normals(v, t) * np.tile(way, (4, 1))).sum() < 0:
+            t = t[:, ::-1]
+        return parts + [self.piece(v, t, (.03, .03, .03))]
+
+    def respirator(self, colour, filters):
+        """Covers nose, mouth and chin: a rubber mask with a valve in front and a filter on either side."""
+        f = lambda q: smin(smin(ellipsoid(q, (7.9, 0, -5.3), (4.1, 4.3, 4.9)), ellipsoid(q, (7.2, 0, -9.3), (3.5, 3.6, 2.3)), 1.5), capsule(q, (9.5, 0, -6.6), (12.0, 0, -7.4), 1.9, 1.6), .8)
+        f = lambda q, f=f: smin(f(q), capsule(q, (9.5, 0, -1.3), (10.2, 0, -4.2), 1.15, 1.9), 1)
+        v, t, n = solid(lambda p: f(self.local(p)) * self.scale, self.world((1, -6, -13)), self.world((15.5, 6, 1)), .0016, 700, True)
+        parts = [Part('detail', v, t, n, np.tile(np.asarray(colour, np.float32), (len(v), 1)), 'head')]
+        parts.append(self.piece(*lathe((12.2, 0, -7.45), (1, 0, -.28), ((0, 1.75), (1.3, 1.7), (1.5, 1.5), (1.5, 1.1), (1.25, 1.0), (1.25, 0)), 14), (.13, .13, .13)))
+        for s in (1, -1):
+            at, way = V3(9.0, 3.6 * s, -7.3), V3(.62, .74 * s, -.26)
+            parts.append(self.piece(*lathe(at, way, ((-.5, 1.3), (1.0, 1.35), (1.1, 2.6), (1.3, 2.75), (2.9, 2.75), (3.1, 2.55), (3.1, 2.1), (2.9, 2.0)), 18), colour))
+            parts.append(self.piece(*lathe(at, way, ((2.85, 2.2), (3.0, 2.0), (3.0, 0)), 18), filters))
+            a = np.radians(np.linspace(30, 176, 17))
+            way = np.stack([np.cos(a), s * np.sin(a), 0 * a], 1)
+            p = way * 14 + np.stack([0 * a, 0 * a, spline((30, 80, 110, 176), (-5.4, -6.4, -7.0, -7.4), np.degrees(a))], 1)
+            skin = lambda q: np.minimum(self.skin(q), self.hair(q))
+            for _ in range(24):
+                p = p - way * np.clip(skin(p.astype(np.float32)), -2, 6)[:, None] * .85
+            parts.append(self.piece(*bar(p + way * (.25 + .45 * step(1.2, 2, a))[:, None], .6, 6, .4, way), (.03, .03, .03)))
+        return parts
 
     def on(self, f, y, z, x=9.5):
         """Points of the face (field f) in front of (y, z)."""
@@ -957,7 +1059,7 @@ class Body:
 
     def part(self, material, v, t, colour=(1, 1, 1), kind='top', thin=False):
         v = (np.asarray(v, np.float32) * self.scale).astype(np.float32)
-        return Part(material, v, t, vertex_normals(v, t), np.tile(np.asarray(colour, np.float32), (len(v), 1)), kind, thin)
+        return Part(material, v, t, vertex_normals(v, t), np.broadcast_to(np.asarray(colour, np.float32), (len(v), 3)).copy(), kind, thin)
 
     def ribbon(self, material, f, line, width, lift, colour=(1, 1, 1), kind='top', across=None, flat=False):
         """Flat strip that lies on the field f along a line (points already on the surface)."""
@@ -1123,6 +1225,36 @@ class Body:
         for h in (110.5, 101):
             p = self.reach(f, [V3(30, 1.2, h)], V3(-1, 0, 0))[0]
             parts.append(self.button(p, unit_rows(gradient(f, p[None], .1))[0], .2, (.05, .045, .04), .95))
+        return parts
+
+    def harness(self, colour, bottle, cap):
+        """Two bottles of poison on the back, and the straps that carry them."""
+        f, parts = self.shirt, []
+        a = np.radians(np.linspace(-46, 222, 34))
+        way = np.stack([np.cos(a), 0 * a, np.sin(a)], 1)
+        for s in (1, -1):
+            centre = np.stack([0 * a - 1.5, s * spline((-46, 20, 90, 150, 222), (10.5, 9.2, 8.3, 7.6, 6.0), np.degrees(a)), 0 * a + 126], 1)
+            line = self.reach(f, centre + way * 34, -way, 40)
+            parts.append(self.ribbon('detail', f, line, 3.6, .55, colour, across=V3(0, 1, 0)))
+            buckle = line[9]
+            n = unit_rows(gradient(f, buckle[None], .05))[0]
+            v, t = lathe(buckle + n * .4, n, ((-.3, 2.2), (.45, 2.2), (.6, 2.0), (.6, 0)), 4)
+            parts.append(self.part('detail', v, t, (.42, .42, .4), 'chest'))
+        back = float(self.reach(f, [V3(-34, 0, 124)], V3(1, 0, 0))[0][0])
+        for s in (1, -1):
+            at = V3(back - 4.6, 5.3 * s, 104)
+            v, t = lathe(at, (0, 0, 1), ((0, 0), (0, 3.9), (.6, 4.8), (1.4, 5.1), (6, 5.1), (6.05, 5.1), (25, 5.1), (29, 4.5), (31.2, 2.9), (32, 1.9), (33.2, 1.8)), 18)
+            tint = np.tile(np.asarray(bottle, np.float32), (len(v), 1))
+            tint[(v[:, 2] < 110.02)] = cap
+            parts.append(self.part('detail', v, t, kind='chest')._replace(colour=tint))
+            v, t = lathe(at, (0, 0, 1), ((12, 5.1), (12.05, 5.22), (19, 5.22), (19.05, 5.1)), 18)
+            parts.append(self.part('detail', v, t, (.92, .88, .2), 'chest'))
+            v, t = lathe(at, (0, 0, 1), ((32.6, 1.5), (32.8, 2.3), (34.6, 2.3), (34.9, 2.0), (34.9, 0)), 12)
+            parts.append(self.part('detail', v, t, cap, 'chest'))
+        pipe = lambda points, r, tint: parts.append(self.part('detail', *bar(points, r, 7), tint, 'chest'))
+        pipe([V3(back - 4.6, -5.3, 138.2), V3(back - 5.2, -2.6, 140.6), V3(back - 5.2, 2.6, 140.6), V3(back - 4.6, 5.3, 138.2)], .8, (.35, .35, .34))
+        plate = [V3(back - .2, 0, z) for z in (104, 105, 135, 136)]
+        parts.append(self.part('detail', *bar(plate, (8, 9.4, 9.4, 8), 8, .12, V3(1, 0, 0)), colour, 'chest'))
         return parts
 
     def cuff(self, side, colour):
@@ -1550,11 +1682,21 @@ def extras_manager(body, head):
         + body.jeans_seams((.55, .55, .58), 'pants', False) + body.watch(1, (.06, .05, .05))
 
 
-def extras_boss(body, head):
+def extras_expert(body, head):
     neck = lambda q: head.field(q * body.scale) / body.scale
-    white = (.9, .9, .88)
-    return [body.collar(neck, body.shirt, 4.0, .7, 2, 168, material='detail', colour=white)] + body.lapels() + body.tie((.80, .50, .08), 142.6, 112.4, 6.4, point=False) \
-        + [body.cuff(1, white), body.cuff(-1, white)] + body.watch(1, (.72, .48, .12), (.95, .90, .75))
+    black, f = (.03, .03, .03), body.shirt
+    z = np.linspace(145, 105.5, 24)
+    zip_ = body.ribbon('detail', f, body.reach(f, np.stack([0 * z + 30, 0 * z, z], 1), V3(-1, 0, 0)), 1.3, .25, black, across=V3(0, 1, 0))
+    at = body.reach(f, [V3(30, 3.8, 131)], V3(-1, 0, 0))[0]
+    sign = [body.part('detail', v, t, tint, 'chest', True) for v, t, tint in emblem(at, unit_rows(gradient(f, at[None], .05))[0], (0, 0, 1), 2.6)]
+    # Bands that shine: round the chest, the sleeves and the legs
+    band = lambda field, centre, axis, kind, sides, far, lift=.3: body.ring(field, centre, axis, V3(1, 0, 0), ((-1.8, .02), (-1.7, lift), (1.7, lift), (1.8, .02)), sides, 'detail', (.74, .77, .74), kind, far)
+    down = unit(body.arm[1] - body.arm[0])
+    limbs = [band(lambda q: body.halves(q)[1], body.arm[0] + down * 18.5, down, 'arm', 20, 9), band(body.pants, body.j['shinL'] * V3(1, 1, 0) + V3(0, 0, 33), V3(0, 0, 1), 'legs', 22, 11)]
+    bands = [band(lambda q: body.halves(q)[0], V3(0, 0, 119), V3(0, 0, 1), 'top', 40, 28)] + limbs + [mirrored(p) for p in limbs]
+    return head.cap((.67, .34, .018), (.03, .032, .035)) + head.goggles((.07, .075, .08), (.10, .9, .35)) + head.respirator((.06, .065, .07), (.85, .09, .28)) \
+        + [body.collar(neck, f, 4.4, -.2, 2, 168), zip_] + sign + body.belt((.03, .03, .03)) + body.harness((.03, .032, .035), (.08, .42, .07), (.03, .03, .03)) \
+        + bands
 
 
 MAN = [(96, 0, 10.5, 10.2, 15.3, 2.3), (102.5, 0, 10.3, 9.5, 14.9, 2.3), (106, .2, 11.2, 10.4, 15.6, 2.25), (113, 0, 11.3, 10.1, 15.5, 2.2), (123, -.6, 11.8, 10.8, 16.4, 2.25),
@@ -1616,13 +1758,13 @@ PEOPLE = {
                     torso=[(z, x, f + .8, r + .6, w + .8, e) for z, x, f, r, w, e in MAN], top=dict(shoulders=(4.7, 5.5), sleeve=(5.6, 6.1, 5.8, 5.3, 5.1, 4.9, 4.4, 3.8, 3.8), length=.965, hem=97, tucked=True, neck=(149.0, .20), folds=.9),
                     trousers=dict(hips=[(z, x, f + .7, r + .5, w + .8, e) for z, x, f, r, w, e in MAN_HIPS], legs=[(z, x, f + .3, r + .3, w + .4, e) for z, x, f, r, w, e in MAN_LEGS], hem=5.4, top=103, folds=1, stack=.55),
                     mouth='#a9695a', skin='#dca583', hair='#1b1918', shirt='#eef0f2', pants='#262a33', shoes='#15110f'),
-    # The boss: a suit that has to hold a lot, a golden tie, and seven hairs over the top
-    'boss': dict(extras=extras_boss, tris=(5200, 2800, 5000, 1400, 1700), shoe=dict(kind='derby', size=1.03, accent='#150c07', sock='#16181d', lace='#150c07', lace_width=.17, tris=(1200, 500, 240)), sole='#141110',
-                 height=1.70, shoulder=.176, hip=.100, seed=7, face=dict(size=1.07, hair='bald', lips=.95, mouth=2.7, smile=-.5, width=1.1, jaw=1.24, chin=1.25, chin_out=.1, cheek=1.35, brow=1.25, brow_in=-.6, nose=1.2, nose_width=1.25, neck=6.5, adam=0, brows=1.7, brow_z=.1, open=.85, tilt=4, blush=1.1, ears=1.05), hand=1.06, arm=1.1,
-                 patches=[(Body.opening, '#eceeee')], masses=[((3.6, 0, 107), (15.5, 17.0, 16), 7)],
-                 torso=[(z, x, f + 2.2, r + 1.6, w + 2.0, e) for z, x, f, r, w, e in MAN], top=dict(shoulders=(5.5, 6.6), sleeve=(6.6, 7.2, 6.9, 6.4, 6.2, 6.0, 5.6, 5.1, 5.0), length=.94, hem=80, neck=(148.6, .24), folds=.55),
-                 trousers=dict(hips=[(z, x, f + 1.8, r + 1.2, w + 2.0, e) for z, x, f, r, w, e in MAN_HIPS], legs=[(z, x, f + .7, r + .7, w + .9, e) for z, x, f, r, w, e in MAN_LEGS], hem=5.2, top=101, folds=1, stack=.6),
-                 mouth='#a9604f', skin='#dfa27c', hair='#1f1b19', shirt='#2b3044', pants='#2b3044', shoes='#1c100a'),
+    # From the pest control company: a yellow overall, gloves, a mask, goggles that see through walls and two bottles on the back
+    'expert': dict(extras=extras_expert, tris=(4200, 3200, 3000, 1500, 900), shoe=dict(kind='derby', size=1.06, accent='#0c0c0d', sock='#0c0c0d', lace='#0c0c0d', lace_width=.26, tris=(1200, 500, 240)), sole='#0e0e0f',
+                   height=1.80, shoulder=.178, hip=.096, seed=8, face=dict(size=1.03, hair='capped', width=1.02, jaw=1.06, chin=1.05, neck=5.9, mouth=2.6), hand=1.06, arm=1.1,
+                   gloves='#17191a', patches=[(lambda body, q: 138.5 - q[:, 2], '#1f2224')],
+                   torso=[(z, x, f + 1.3, r + 1.1, w + 1.3, e) for z, x, f, r, w, e in MAN], top=dict(shoulders=(5.0, 6.0), sleeve=(6.1, 6.7, 6.4, 6.0, 5.8, 5.6, 5.2, 4.4, 4.1), length=.95, hem=97, tucked=True, neck=(149.4, .20), folds=1.1),
+                   trousers=dict(hips=[(z, x, f + 1.2, r + .9, w + 1.2, e) for z, x, f, r, w, e in MAN_HIPS], legs=[(z, x, f + .7, r + .7, w + .8, e) for z, x, f, r, w, e in MAN_LEGS], hem=5.6, top=103, folds=1.1, stack=.7),
+                   mouth='#a9604f', skin='#d9a27c', hair='#16120f', shirt='#d8a024', pants='#d8a024', shoes='#151617'),
 }
 
 COLOURS = {'eye': '#f4f1ec', 'iris': '#4a2c18', 'mouth': '#b5695c'}

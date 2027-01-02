@@ -42,7 +42,7 @@ const ROUTES = [
   [[14.6, -1.8], [16, 0], [15.2, 1.9], [12.4, 1.8], [16, -0.4], [11, -2]], // round the far end
   [[13.6, 3.3], [13.4, 2.1], [10, 1.8], [4.2, 2.2], [11.8, 2.2]], // from the meeting room
 ];
-const ROUNDS = { cleaner: [[-1.7, 3.5], [2.5, 2], [7.5, 1.9], [13, 2], [8, -1.9], [1, -1.8]], manager: [[-1.6, 1], [5, -1.8], [11, -1.8], [12, 2], [5, 2.1], [3, 5.8]], boss: [[-2.45, 5.5]] };
+const ROUNDS = { cleaner: [[-1.7, 3.5], [2.5, 2], [7.5, 1.9], [13, 2], [8, -1.9], [1, -1.8]], manager: [[-1.6, 1], [5, -1.8], [11, -1.8], [12, 2], [5, 2.1], [3, 5.8]], expert: [[-2.45, 5.5]] };
 
 // How many sit in the block in the middle, how many across the entrance and how many walk about on each day; how much
 // fear it takes until the nest is open; and how much food lies around at a time, and across the entrance besides. After the
@@ -68,7 +68,7 @@ export function crowd(day, nav, poster = false) {
 }
 
 // The three who only come once there are enough stars, in that order; `first`: the number the next guard gets
-export const cast = (nav, first) => ['cleaner', 'manager', 'boss'].map((role, i) => ({ id: first + i, role, door: GATE, at: { ...GATE[0] }, route: ROUNDS[role].map(([x, z]) => nav.stand(x, z)) }));
+export const cast = (nav, first) => ['cleaner', 'manager', 'expert'].map((role, i) => ({ id: first + i, role, door: GATE, at: { ...GATE[0] }, route: ROUNDS[role].map(([x, z]) => nav.stand(x, z)) }));
 
 const APART = 1.35; // m between two pieces of food
 // Food stays for a while and then turns up somewhere else: s that it lies there, s until the next one, and how near the
