@@ -27,7 +27,9 @@ const BELOW = 0.35; // m: to what is not higher than that it goes straight, ther
 const ROUND = 0.5; // steered this much aside, it swings round a person instead
 const STRAIGHT = 0.75; // share of the gravity that is taken off at full pull
 const ASIDE = 5; // 1/s: how fast it stops drifting aside on the straight way to a wall
-const CREEP = 0.15; // m/s that it always winds in
+const CREEP = [0.15, 1.1], HURRY = [1.8, 3.2], STEERED = 0.5; // m/s that it always winds in: a swing lasts for so many s, then it goes up to where the line sticks, not as fast when steered
+const AT_END = 0.05; // m from there, or so many s in which it gets nowhere: the line has done its work
+const STALLED = [0.06, 0.5, 0.01]; // m/s, s, m that it has to get closer in that time on the straight way
 const SPARE = 1.3; // the free end may get this much longer than it was when shot, for a deeper swing
 const GIVE = 5; // 1/s: how fast that runs out,
 const GIVE_MOST = 2; // m/s
@@ -141,6 +143,7 @@ export class Line {
     this.end = this.length; // the same with regard to what lies below
     this.rate = radial.subVectors(centre, this.points[0]).divideScalar(this.length).dot(velocity); // m/s at which that end may grow
     this.taut = false;
+    this.stalled = 0; this.best = Infinity; // s; how near it has got on the straight way
     this.energy = 0;
     this.before = new Vector3();
   }
@@ -177,10 +180,11 @@ export class Line {
     const d = radial.subVectors(centre, p).length();
     // It gets longer on the way down only
     if (radial.x * velocity.x + radial.z * velocity.z > 0) this.reach = Math.min(this.reach, d);
-    this.reach = Math.max(this.reach - CREEP * h, 0);
+    const creep = CREEP[0] + (CREEP[1] - CREEP[0]) * clamp((this.age - HURRY[0]) / (HURRY[1] - HURRY[0]), 0, 1) * (wish > 0 ? STEERED : 1);
+    this.reach = Math.max(this.reach - creep * h, 0);
     this.end = this.zip ? 0 : Math.min(this.reach, this.clearance(centre, velocity));
     const spare = this.end - d, most = this.winch * (1 + DART[0] * Math.max(0, 1 - this.age / DART[1]));
-    const rate = spare < 0 ? -Math.min(most, CREEP - spare * 6) : Math.min(spare * GIVE, GIVE_MOST);
+    const rate = spare < 0 ? -Math.min(most, creep - spare * 6) : Math.min(spare * GIVE, GIVE_MOST);
     this.rate += (rate - this.rate) * ease(h, SMOOTH);
 
     this.before.copy(centre);
@@ -189,6 +193,14 @@ export class Line {
     const length = want.length();
     this.taut = length > limit;
     if (this.taut) velocity.subVectors(want.multiplyScalar(limit / length), radial).divideScalar(h);
+  }
+
+  // Whether the roach is under the ceiling where the line goes, or gets no further. `way`: m in the last h seconds. On the
+  // straight way to a wall it gets hold of that by itself
+  there(h, centre, way, size) {
+    const on = this.zip ? this.length < this.best - STALLED[2] : way > STALLED[0] * h; if (on || !this.zip) this.best = this.length;
+    this.stalled = on ? 0 : this.stalled + h;
+    return this.stalled > STALLED[1] || (!this.zip && this.points.length === 1 && centre.distanceTo(this.points[0]) < size + AT_END);
   }
 
   // The longest free end with which the swing clears what lies below it

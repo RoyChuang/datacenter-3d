@@ -203,6 +203,7 @@ export class Crawler {
       this.room = free ? this.room + dt : 0;
       if (this.room > GET_UP || (free && jump)) this.low = false;
     }
+    this.arrived = false; // it has just been under the ceiling, and the line has come off
     this.missed = line && !this.pulling && !this.shoot(tilt);
     if (!line && this.line) this.letGo();
     this.pulling = line;
@@ -872,7 +873,7 @@ export class Crawler {
     }
 
     from.copy(centre);
-    const free = this.sweep(h);
+    const free = this.sweep(h), got = from.distanceTo(centre);
     if (this.grounded) return;
     const still = !free && !line && !this.flying && from.distanceTo(centre) < 0.2 * h;
     this.wedged = still ? this.wedged + h : 0;
@@ -897,6 +898,8 @@ export class Crawler {
       if (!line.follow(h, centre, velocity, !free)) this.letGo();
       // There: what one sees of a person may reach further than what is solid of them
       else if (line.person && line.age > SLIP && centre.distanceTo(line.points[0]) < this.radius + THERE && this.board(line.person)) return;
+      // From there on it climbs, or falls
+      else if (line.there(h, centre, got, this.radius)) { this.letGo(); this.arrived = !line.zip; }
     } else if (!this.flying && this.kicking < 0) velocity.y -= gravity * h / 2;
     this.poise(h);
   }
