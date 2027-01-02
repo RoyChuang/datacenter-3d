@@ -39,6 +39,16 @@ export const CROWD = { wave: 0.14, close: 5, step: 0.11, again: 0.9 };
 // again every `every` s, and `rest` s later than that after a hunt; how long they keep at it, at which pace (m/s) from afar and from 3 m on, and how near they come (m)
 export const LULL = { first: 3, every: 5, rest: 7, lasts: 12, pace: [1.7, 1.1], near: 1 };
 
+// Under the furniture. Who knows that it went there gets down on one knee beside it and looks beneath; who finds it there
+// pulls out a stick, and keeps that for the rest of the hunt
+export const STOOP = {
+  above: 1.25, low: 0.85, // m up to which something has to be over a place, and how high a place may be, for that to help
+  from: [0.6, 1.5], apart: 0.7, // m from the knee to the place; between two who kneel
+  most: 3, chance: 0.7, hunch: 0.3, // how many go straight to where it vanished; how often one who searches looks under something, and how often just where it really is
+  look: 2.6, sweep: 0.5, down: 2.4, keep: 0.5, again: 0.45, // s, rad; 1/s; s it may be out again before they get up; s until they look for a better place
+  stare: 0.85, anew: 7, // s in which they only look it in the face; s until they are surprised like that again
+};
+
 // What those who take part bring along, in the order in which they join. All have a slipper as well, only the racket takes its place
 export const GEAR = ['slipper', 'spray', 'trap', 'zap', 'bomb'];
 
@@ -60,6 +70,7 @@ export const STRIKE = {
   trap: { wind: 1, lock: 0.45, radius: 0.15, rest: 1.4, every: 7, from: 0.8, to: 3.4, lasts: 24, most: 4, half: [0.13, 0.085], tap: 0.18, drop: 0.25 }, // a sheet of glue that stays on the floor; half its sides; what a tap does to get off, and what is lost per s
   zap: { wind: [0, 1.05, 1, 0.95, 0.9, 0.85], lock: 0.36, radius: 0.15, rest: 2.8, reach: 1.25, harm: 60 }, // a racket under current: wide, and the only thing that hits in the air
   bomb: { wind: 1.15, lock: 0.42, radius: 0.9, rest: 2, every: 18, from: 0.9, to: 3.6, lasts: 7.5, grow: 0.25, drain: 8 }, // a can of fog: slow to spread, but far
+  poke: { wind: [0, 1.1, 1.02, 0.95, 0.88, 0.82], lock: 0.38, radius: 0.07, rest: 0.8, reach: 1.62, from: 0.4, upright: 1.35, harm: 40 }, // the stick, see STOOP: on one knee, and as far as `upright` on their feet
   pat: { wind: 0.95, lock: 0.36, radius: 0.07, harm: 20 }, // by the one it crawls on, see RIDE
   shake: { wind: 1.1, lock: 0, radius: 0 }, // the leg
   lead: [0, 0.7, 0.78, 0.86, 0.93, 1], // share of the roach's movement that is foreseen: running straight on gets it hit, a turn saves it
@@ -69,7 +80,7 @@ export const STRIKE = {
 // within its `lock`, so the world slows down until that much has passed. One leap aside then always saves it; a blow that was
 // meant for the roach and missed counts as dodged, however it got away. Hits in a row that missed are a chain, which one hit breaks
 export const DODGE = {
-  kinds: ['slap', 'stomp', 'throw', 'zap', 'cup', 'pat'], near: 0.012, // m round the ring that still count as in it
+  kinds: ['slap', 'stomp', 'throw', 'zap', 'cup', 'poke', 'pat'], near: 0.012, // m round the ring that still count as in it
   time: [0, 1, 0.88, 0.78, 0.7, 0.62], // s, real ones, by stars
   lasts: 0.2, // s in which nothing hits it, at least
   late: 0.45, // share of the time that is left, below which it is a close shave, worth `shave` times as much

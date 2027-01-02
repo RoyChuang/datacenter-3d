@@ -31,10 +31,14 @@ function sheet() {
   return new THREE.Group().add(new THREE.Mesh(new THREE.BoxGeometry(2 * x, 0.002, 2 * z).translate(0, 0.0012, 0), new THREE.MeshLambertMaterial({ color: 0xcdb88c })), new THREE.Mesh(new THREE.PlaneGeometry(2 * x, 2 * z).rotateX(-Math.PI / 2).translate(0, 0.0026, 0), new THREE.MeshLambertMaterial({ map })));
 }
 
+// The handle of a broom, held at 0; its end is at POLE
+export const POLE = 0.98;
+const stick = () => join([[rod(-0.16, POLE - 0.02, 0.0115, 0.0105), '#c99a5b'], [rod(POLE - 0.03, POLE, 0.0125), '#d8342a'], [rod(-0.17, -0.12, 0.013), '#d8342a'], [rod(-0.06, 0.06, 0.0135), '#2b2e35']]);
+
 // A tin that stands on the floor and lets out fog
 const fogger = () => join([
   [new THREE.CylinderGeometry(0.036, 0.036, 0.07, 24).translate(0, 0.036, 0), '#c8372a'], [new THREE.CylinderGeometry(0.0363, 0.0363, 0.024, 24, 1, true).translate(0, 0.036, 0), '#fff3df'],
   [new THREE.CylinderGeometry(0.031, 0.037, 0.006, 24).translate(0, 0.073, 0), '#b9bfc4'], [new THREE.CylinderGeometry(0.037, 0.036, 0.004, 24).translate(0, 0.002, 0), '#b9bfc4'], [new THREE.CylinderGeometry(0.006, 0.008, 0.012, 12).translate(0, 0.081, 0), '#2b2e35'],
 ]);
 
-export const buildTools = () => ({ racket: racket(), sheet: sheet(), fogger: fogger() });
+export const buildTools = () => ({ racket: racket(), sheet: sheet(), fogger: fogger(), stick: stick() });

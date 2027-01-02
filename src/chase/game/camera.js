@@ -24,6 +24,7 @@ const AHEAD = [0.06, 0.13, 0.2]; // s: the camera comes closer before the roach 
 // On a touch screen: s without turning after which the view follows, 1/s in which it gets behind the way it goes, in front of a
 // wall, and towards where a line or a flight ends; rad that count for it at most; and where it looks up or down to after so many s, on the ground and on a wall
 const FREE = 0.4, FOLLOW = { go: 1.3, wall: 4, line: 3, most: 1.3 }, REST = { after: 2, rate: 0.9, ground: 0.3, wall: 0.12 };
+const STARE = [5, 10], UP_THERE = [-0.22, -0.42]; // 1/s in which the view turns to a face that looks under the table, and how far up, so that the floor stays in sight; the second once that has found it
 const THROUGH = [0.1, 0.17]; // m of room behind, below which it looks through what is there, and above which no longer
 const KEEPS = [0.012, 0.004, 0.05]; // m: what it cuts away begins so far behind the roach, and above its feet; on a wall so far below them
 const ROUND = [0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1, 2.8, -2.8];
@@ -42,7 +43,7 @@ export class ChaseCamera {
     this.rise = 0;
     this.aside = 0; // rad that it stands off a wall
     this.distance = DISTANCE.open;
-    this.shake = 0;
+    this.shake = 0; this.stare = this.back = null; this.met = false; // Vector3, see steer(); the pitch it had before; eye to eye
     this.tight = 0; // 0..1: closes in while time goes slowly
     this.idle = 0; // s since the last turn by hand
     this.auto = true; // the view may turn by itself
@@ -92,6 +93,9 @@ export class ChaseCamera {
       else if (walking && speed > 0.1 && Math.abs(heading) < 2.5) turn += THREE.MathUtils.clamp(heading, -most, most) * (1 - Math.exp(-FOLLOW.go * dt));
       if (this.idle > REST.after && grounded && walking) this.pitch += ((climbing ? REST.wall : REST.ground) - this.pitch) * (1 - Math.exp(-REST.rate * dt));
     }
+    // Towards something that one cannot help looking at, unless one turns away oneself
+    if (!this.stare && this.back !== null && turn === 0 && tilt === 0) { tilt = (this.back - this.pitch) * (1 - Math.exp(-STARE[0] * dt)); if (Math.abs(this.back - this.pitch) < 0.02) this.back = null; } else if (this.idle < dt) this.back = null;
+    if (this.stare && this.idle > 0.1) { this.back ??= this.pitch; WAY.subVectors(this.stare, centre); const k = 1 - Math.exp(-STARE[+this.met] * dt), flat = Math.hypot(WAY.x, WAY.z); turn += Math.atan2(look.z * WAY.x - look.x * WAY.z, look.x * WAY.x + look.z * WAY.z) * k; tilt += (THREE.MathUtils.clamp(-Math.atan2(WAY.y, flat) * 0.75, UP_THERE[+this.met], 0.3) - this.pitch) * k; }
     this.pitch = THREE.MathUtils.clamp(this.pitch + tilt, LOOK_UP, PITCH[1]);
     return turn;
   }

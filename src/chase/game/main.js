@@ -29,7 +29,7 @@ import { Pilot } from './pilot.js';
 import { loadThings } from './things.js';
 import { buildWorld } from './world.js';
 
-const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), { clamp, smoothstep } = THREE.MathUtils, TAU = Math.PI * 2, BYTES = 3.4e6;
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), { clamp, smoothstep, damp } = THREE.MathUtils, TAU = Math.PI * 2, BYTES = 3.4e6;
 const panel = document.querySelector('#panel');
 const logo = createLogo(), COVER = (rest) => `<div class="cover"><h1 aria-label="${TITLE}"></h1><p class="slogan">一隻小強，對抗整間辦公室</p>${rest}</div>`;
 const loading = (t) => { if (!logo.isConnected) { panel.innerHTML = COVER('<p class="press wait" role="status"></p>'); panel.querySelector('h1').append(logo); } panel.querySelector('.press').textContent = t; };
@@ -65,7 +65,7 @@ const span = ([a, b]) => a + Math.random() * (b - a);
 const plates = (armour) => Math.ceil((3 * armour) / HERO.armour); // of three that the hero wears
 function setup(day, poster = false) {
   for (const a of actors) { scene.remove(a.object); a.dispose(); }
-  ray = -1; after = 9; loose.reset(); stock.reset();
+  ray = -1; after = 9; dread = 0; caught = null; loose.reset(); stock.reset();
   const { need, food, more } = plan(day); game.day = day; game.eaten = game.full = game.loss = 0; game.done = false; bills.length = 0;
   guards = crowd(day, nav, poster).map((g) => new Guard(g)); claim(loose.items, guards); const able = perks(purse.levels); chase = new Chase({ world, nav, guards, perks: able }); for (const k of ['range', 'winch', 'sprint']) hero[k] = able[k];
   actors = guards.map((g) => { const a = new Person(people, g, world); scene.add(a.object); return a; });
@@ -117,7 +117,7 @@ function beside() { // the hero is below the title or to the right of it, and ab
   const card = panel.firstElementChild.getBoundingClientRect(), wide = w > h;
   camera.setViewOffset(w, h, wide ? -card.right / 2 : 0, wide ? 0 : h * 0.24, w, h);
 }
-const WHY = { slap: '被藍白拖打中', stomp: '被一腳踩扁', throw: '被飛來的拖鞋打中', spray: '被殺蟲劑噴倒', zap: '被電蚊拍電到', bomb: '被水煙罐熏倒', pat: '被一巴掌拍扁', cup: '沒能掙脫杯子' };
+const WHY = { slap: '被藍白拖打中', stomp: '被一腳踩扁', throw: '被飛來的拖鞋打中', spray: '被殺蟲劑噴倒', zap: '被電蚊拍電到', bomb: '被水煙罐熏倒', poke: '被棍子戳中', pat: '被一巴掌拍扁', cup: '沒能掙脫杯子' };
 const halt = () => { input.setActive(false); for (const g of guards) g.speed = 0; };
 const bought = (done) => { if (done) sound.done(); else sound.reel(); };
 const WHAT = { scare: '嚇人', dodge: '閃避', wreck: '搞破壞', eat: '偷吃', home: '被追著衝回家' };
@@ -156,14 +156,19 @@ function react(e) {
   const g = guards[e.by], p = hero.position, big = V(p.x, p.y, p.z);
   switch (e.type) {
     case 'curious': sound.curious(); says(g, 'curious', 0.6); tell('curious', '有人起疑了，離開他的視線', 'odd', 2.4); break;
-    case 'start': sound.start(); says(nearest((o) => o.sure), 'found'); hud.say('被發現了！', 'bad'); tell('last', '他們只知道最後看到你的地方', '', 3); break;
+    case 'start': if (caught) break; sound.start(); says(nearest((o) => o.sure), 'found'); hud.say('被發現了！', 'bad'); tell('last', '他們只知道最後看到你的地方', '', 3); break;
     case 'flare': sound.flare(); jolt(1.5); guards.filter((o) => close(o) > 0).sort((a, b) => close(b) - close(a)).slice(0, 4).forEach((o, i) => says(o, 'blind', 1, 0.35 + 0.45 * i)); hud.say('大家都看不見了，快躲！', 'good', 2.4); break;
     case 'bright': sound.bright(); hud.say('太陽拳充滿了', 'good', 1.4); break;
     case 'up': game.starred = game.time; sound.star(); hud.say(`${'★'.repeat(e.stars)} ${RISE[e.stars]}`, 'bad', 2.2); break;
+    case 'kneels': {
+      const far = Math.hypot(g.at.x - p.x, g.at.z - p.z); if (far > LURK || !chase.under(chase.hero)) break; // not at this table
+      sound.kneel(0.4 + 0.6 * near(g)); jolt(0.5); says(g, 'kneels', 0.9, 0.3); tell('kneels', '他蹲下來找了！別動比較不會被看到，或從另一邊溜走', 'bad', 3.4); break;
+    }
+    case 'spied': sound.spied(); jolt(1.2); hitch = 0.3; caught = { g, left: 1.1 }; says(g, LINES.spied); hud.say('被找到了！', 'bad', 1.2); if (e.stick) says(g, 'stick', 1, 1.6); break;
     case 'alarmed': says(g, 'alarmed', 0.5); break;
     case 'angry': says(g, cries(e.kind), 1, 0.15); tell('angry', '東西的主人生氣了，他會先追你！', 'bad', 3); break;
     case 'joins': if (chase.wanted.stars > 1) says(g, 'joins', 0.6, 0.9); break;
-    case 'found': sound.start(); says(nearest((o) => o.sure), 'again'); hud.say('又被看到了！', 'bad', 1.2); break;
+    case 'found': if (caught) break; sound.start(); says(nearest((o) => o.sure), 'again'); hud.say('又被看到了！', 'bad', 1.2); break;
     case 'lost': if (chase.blind > 0) break; sound.lost(); says(nearest((o) => o.hunting), 'lost', 1, 0.5); hud.say('甩掉了，躲好別動', 'odd'); break;
     case 'down': sound.fewer(); hud.say(e.stars === STARS.top - 1 ? '少一顆星，有人回座位了' : '少一顆星，再躲一下', 'odd', 1.6); break;
     case 'free': sound.free(); says(nearest((o) => o.state === 'back'), 'calm', 0.8, 0.4); hud.say('通緝解除', 'good'); break;
@@ -173,9 +178,9 @@ function react(e) {
       if (e.chain === 3) tell('chain', '連閃越多、星星越多，做什麼都更值錢；被打到，連閃就歸零', 'good', 2.8);
       break;
     }
-    case 'wind': sound.wind(); if (e.kind === 'zap') tell('zap', '電蚊拍：圈比較大，飛在空中也會被打到', 'bad', 2.6); else if (e.kind !== 'cup') tell('wind', '圈圈會跟著你，變紅那一刻才閃', '', 2.6); else tell('cup', '杯子要蓋下來了，快跑！', 'bad', 1.6); break;
+    case 'wind': sound.wind(); if (e.kind === 'poke') { says(g, 'stick', 0.5); tell('poke', '棍子要戳進來了！變紅就閃，或換張桌子躲', 'bad', 2.8); } else if (e.kind === 'zap') tell('zap', '電蚊拍：圈比較大，飛在空中也會被打到', 'bad', 2.6); else if (e.kind !== 'cup') tell('wind', '圈圈會跟著你，變紅那一刻才閃', '', 2.6); else tell('cup', '杯子要蓋下來了，快跑！', 'bad', 1.6); break;
     case 'impact': {
-      const n = near(g), P = V(e.p.x, e.p.y, e.p.z); if (e.kind !== 'cup') says(g, e.hit ? 'hit' : 'miss', e.hit ? 0.8 : 0.3, 0.45); (e.kind === 'cup' ? sound.cup : e.kind === 'stomp' ? () => sound.stomp(0.4 + 0.6 * n) : e.kind === 'zap' ? () => sound.zap(0.35 + 0.65 * n) : () => sound.slap(0.35 + 0.65 * n))(); jolt(e.hit ? 1 : 0.6 * n);
+      const n = near(g), P = V(e.p.x, e.p.y, e.p.z); if (e.kind !== 'cup') says(g, e.hit ? 'hit' : 'miss', e.hit ? 0.8 : 0.3, 0.45); (e.kind === 'cup' ? sound.cup : e.kind === 'stomp' ? () => sound.stomp(0.4 + 0.6 * n) : e.kind === 'zap' ? () => sound.zap(0.35 + 0.65 * n) : e.kind === 'poke' ? () => sound.poke(0.35 + 0.65 * n) : () => sound.slap(0.35 + 0.65 * n))(); jolt(e.hit ? 1 : 0.6 * n);
       const hit = BLOW[e.kind] ? loose.blow(P, e.n, BLOW[e.kind][0], BLOW[e.kind][1] * (e.hit ? 0.6 : 1), e.by) : []; if (hit.some((i) => i.broken && i.breaks)) says(g, 'wrecked', 0.8, 1.1);
       if (!e.hit || e.kind !== 'cup') fx.say(e.hit ? 'hit' : e.kind, P); for (let i = 0; i < 7; i++) { const a = (i / 7) * TAU; fx.puff(P.clone().addScaledVector(V(e.n.x, e.n.y, e.n.z), 0.01), V(Math.sin(a) * 0.25, 0.06, Math.cos(a) * 0.25), 0.5, 0.07, 0xe9dcc8, 0.45); } break;
     }
@@ -259,7 +264,7 @@ function move(dt, c, meal) {
   state = { on: hero.prone ? 'wall' : hero.on, speed: hero.grounded ? hero.speed : hero.line ? 0 : Math.hypot(hero.velocity.x, hero.velocity.z), turn: hero.turning, rise: hero.grounded ? 0 : hero.velocity.y, fly: hero.flying, kick: hero.kicking >= 0, eat: !!meal && hero.grounded, line: hero.line?.pivot ?? null, glide: aloft.slung && !hero.line };
 }
 // The roach against what stands about: a kick, a dash into it, or a hard landing. kicks, rush: its kick and velocity before this step
-const BLOW = { slap: [0.15, 1.7], throw: [0.14, 1.9], stomp: [0.16, 1.5], zap: [0.18, 1.3] }, FORCE = { kick: 1.7, dash: 0.55, fly: 0.36, again: 0.35 }; // m round where it comes down and kg m/s; the same for the roach, s between two
+const BLOW = { slap: [0.15, 1.7], throw: [0.14, 1.9], stomp: [0.16, 1.5], zap: [0.18, 1.3], poke: [0.1, 1.1] }, FORCE = { kick: 1.7, dash: 0.55, fly: 0.36, again: 0.35 }; // m round where it comes down and kg m/s; the same for the roach, s between two
 const bills = []; let bumped = 0, hush = 0; // bills: what has just been broken, { p, text, left }
 function barge(dt, kicks, rush) {
   bumped -= dt; const speed = rush.length(); if (game.mode !== 'play' || hero.host || bumped > 0 || (!kicks && speed < (hero.grounded && !aloft.time ? 0.8 : 1.9))) return;
@@ -365,6 +370,19 @@ function sidestep(c) {
   d.normalize(); hero.dodge(d.x, d.z); if (pilot && !hero.line) pilot.stop(); leapt = true; eyes.idle = -0.8; sound.dart();
   for (let i = 0; i < 6; i++) fx.puff(V(p.x, p.y + 0.01 + 0.006 * i, p.z), V(-d.x * 0.3 * Math.random(), 0.05, -d.z * 0.3 * Math.random()), 0.45, 0.06, 0xf4f8ff, 0.5);
 }
+// Under a table, while they look for it: how close it is to being found, 0..1. Its heart beats, it gets dark around it, and the
+// view turns to the face that comes down. caught: who has just found it there, and s for which it cannot look away
+const LURK = 2.4, gazing = V(); let dread = 0, caught = null; // m
+function lurk(dt) {
+  const p = hero.position, here = live() && !chase.over && !hero.host && !inDen(p) && chase.under(info(false)); let goal = 0, who = null, most = 0.3;
+  if (here) for (const g of guards) {
+    const d = Math.hypot(g.at.x - p.x, g.at.z - p.z); if (d > LURK || g.blind > 0 || (!g.hunting && g.state !== 'suspect')) continue;
+    const k = (1 - d / LURK) * 0.5 + 0.3 * g.crouch + 0.4 * Math.min(1, g.gauge) * g.crouch; goal = Math.max(goal, k); if (g.crouch > 0.3 && k > most) { most = k; who = g; }
+  }
+  if (caught && ((caught.left -= dt) < 0 || !live())) caught = null;
+  dread = damp(dread, clamp(goal, 0, 1), goal > dread ? 3 : 1.6, dt); who = caught?.g ?? (touch && chase.wanted.state !== 'hunted' ? who : null);
+  eyes.met = !!caught; eyes.stare = who ? gazing.copy(actors[guards.indexOf(who)].eye) : null;
+}
 const open = () => chase.fear >= game.need; // also while they are after it: the last dash home
 
 // ---------------- picture ----------------
@@ -407,7 +425,7 @@ function draw(dt, lie, now) {
   if (rattle) { const s = rattle * 0.006; rider.object.position.x += Math.sin(t * 60) * s; rider.object.position.z += Math.cos(t * 47) * s; }
   rider.update(dt, { ...state, dead: lie, hit: chase.stun > 0 || !!chase.over, speed: cup ? 0 : chase.glue ? 0.5 * rattle : state.speed, ...(posing ? { on: hero.prone ? 'wall' : hero.on === 'floor' ? 'floor' : 'air', speed: 0, turn: 0, rise: 0, kick: false, line: null, look: [0, 0], sun: hero.prone ? null : ray < RAY.gather ? 'sunGather' : 'sun', glow: smoothstep(ray, 0.1, RAY.go) } : null), ...(poster ? { look: [0.3, 0.08], glow: 0.35, wind: BREEZE } : null) });
   rider.fade.value = posing ? 1 : smoothstep(rider.bones.head.getWorldPosition(palm).distanceTo(camera.position), 0.014, 0.034); // not in the way of the view
-  const bright = Math.exp(-3.2 * after); const [room, lamp] = poster ? LIGHTS.cover : LIGHTS.play; sun.intensity = lamp; renderer.toneMappingExposure = after < 2 ? 1 + (gentle ? 0.4 : 2.4) * bright : room; hud.glare(Math.max(posing * (freeze ? 0.6 : 0), 0.75 * (1 - tempo)), after < 1.2 ? (gentle ? 0.45 : 1) * (1 - smoothstep(after, 0.1, 1.1)) : 0);
+  const bright = Math.exp(-3.2 * after); const [room, lamp] = poster ? LIGHTS.cover : LIGHTS.play; sun.intensity = lamp; renderer.toneMappingExposure = after < 2 ? 1 + (gentle ? 0.4 : 2.4) * bright : room; hud.glare(Math.max(posing * (freeze ? 0.6 : 0), 0.75 * (1 - tempo), 0.85 * dread), after < 1.2 ? (gentle ? 0.45 : 1) * (1 - smoothstep(after, 0.1, 1.1)) : 0);
   rider.bones.head.getWorldPosition(palm); fx.flare(palm, freeze ? clamp((ray - 0.25) / (RAY.go - 0.25), 0, 1) : after < 0.7 ? 1 : 0, after < 0.7 ? after / 0.7 : 0, t, camera);
   rider.object.visible = !(chase.safe > 0 && chase.stun <= 0 && !cup && Math.sin(t * 38) > 0.35);
   if (cup) { fx.cup.visible = true; fx.cup.position.set(cup.p.x, cup.p.y, cup.p.z); fx.cup.quaternion.setFromUnitVectors(V(0, 1, 0), V(cup.n.x, cup.n.y, cup.n.z)); fx.cup.position.x += Math.sin(t * 60) * 0.006 * rattle; } else if (!fx.cupFlying) fx.cup.visible = inHand;
@@ -463,8 +481,8 @@ function frame(now) {
   if (game.mode === 'pause') { renderer.render(scene, camera); return; }
   const c = input.read(dt), playing = live(), slow = warp(dt); let lie = false;
   if (playing) lie = play(slow, c); else { move(dt, STILL, null); if (game.mode !== 'title') clutter(dt); if (game.mode === 'title') { for (const g of guards) g.hunting = false; chase.step(dt, { ...info(false), gone: true }); } }
-  stir(slow); follow(dt, now); draw(slow, lie, now); renderer.localClippingEnabled = eyes.cut && game.mode !== 'title'; if (playing || game.mode === 'over') { talk(dt); overlay(dt, c.dash); }
-  sound.move(dt, { air: hero.grounded ? 0 : smoothstep(hero.speed, 0.8, 4.5), speed: hero.speed, flying: hero.flying, wings: hero.wings, walking: hero.grounded && hero.speed > 0.05 }); sound.pulse(dt, playing ? chase.wanted.stars : 0, chase.wanted.state === 'hunted');
+  lurk(dt); stir(slow); follow(dt, now); draw(slow, lie, now); renderer.localClippingEnabled = eyes.cut && game.mode !== 'title'; if (playing || game.mode === 'over') { talk(dt); overlay(dt, c.dash); }
+  sound.move(dt, { air: hero.grounded ? 0 : smoothstep(hero.speed, 0.8, 4.5), speed: hero.speed, flying: hero.flying, wings: hero.wings, walking: hero.grounded && hero.speed > 0.05 }); sound.heart(dt, playing ? dread : 0); sound.pulse(dt, playing && (dread < 0.25 || chase.wanted.state === 'hunted') ? chase.wanted.stars : 0, chase.wanted.state === 'hunted');
   renderer.render(scene, camera);
 }
 const tap = document.querySelector('#tap'); tap.addEventListener('pointerdown', (e) => { e.preventDefault(); chase.tap(); }); tap.addEventListener('click', (e) => { if (e.detail === 0) chase.tap(); });

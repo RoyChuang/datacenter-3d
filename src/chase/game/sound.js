@@ -17,7 +17,7 @@ function flaps(rate) {
 
 // Small synthesized sounds; silent until the first touch
 export function createSound() {
-  let ctx = null, out = null, noise = null, gale = null, wings = null, beat = 0, stride = 0, flutter = 0, muted = false, paused = false;
+  let ctx = null, out = null, noise = null, gale = null, wings = null, beat = 0, thump = 0, stride = 0, flutter = 0, muted = false, paused = false;
   const ready = () => ctx && !paused; // what is started in a pause would all sound at once after it
 
   function wake() {
@@ -55,6 +55,10 @@ export function createSound() {
     land(hard) { const k = unit(hard); hiss(700, 0.8, 0.12 + 0.35 * k, 0.08, { type: 'lowpass' }); tone(150, 60, 0.08 + 0.25 * k, 0.09); },
     step(near) { tone(95, 45, 0.5 * near, 0.14); hiss(300, 0.8, 0.12 * near, 0.07); },
     stomp(near) { tone(120, 34, 0.9 * near, 0.26); hiss(420, 0.6, 0.55 * near, 0.13, { type: 'lowpass' }); hiss(1400, 0.6, 0.25 * near, 0.05); },
+    // Somebody gets down beside the hiding place: the knee, cloth, and something that creeps up. Then eye to eye; and the stick
+    kneel(near) { tone(85, 40, 0.6 * near, 0.2); hiss(900, 0.7, 0.3 * near, 0.3, { a: 0.1 }); tone(98, 104, 0.3 * near, 0.5, { type: 'triangle', a: 0.9, when: 0.15 }); tone(104, 110, 0.24 * near, 0.5, { type: 'triangle', a: 0.9, when: 0.15 }); },
+    spied() { [622, 659, 932, 988].forEach((f) => tone(f * 0.97, f, 0.15, 0.75, { type: 'sawtooth', a: 0.012 })); tone(1976, 1865, 0.1, 0.5, { type: 'triangle', a: 0.01 }); tone(90, 32, 0.9, 0.7); hiss(3200, 0.6, 0.35, 0.3, { type: 'highpass' }); },
+    poke(near) { hiss(900, 0.8, 0.5 * near, 0.06); tone(390, 250, 0.5 * near, 0.09, { type: 'triangle' }); tone(150, 70, 0.45 * near, 0.1); },
     slap(near) { hiss(1500, 0.5, 0.8 * near, 0.09); tone(170, 60, 0.7 * near, 0.16); }, hurt() { tone(420, 90, 0.4, 0.3, { type: 'square' }); hiss(900, 0.6, 0.5, 0.15); },
     // The world slows down; a leap aside; a blow that has missed, higher with every one in a row
     sense() { tone(92, 40, 0.55, 0.5); hiss(240, 0.8, 0.35, 0.45, { type: 'lowpass', a: 0.03 }); },
@@ -84,6 +88,8 @@ export function createSound() {
     flare() { hiss(6000, 0.5, 0.6, 0.9, { type: 'highpass' }); hiss(500, 0.7, 0.6, 0.35); tone(110, 42, 0.6, 0.5); [1568, 2093, 2637, 3136].forEach((f, i) => tone(f, f * 0.985, 0.13, 1.5 - i * 0.2, { when: i * 0.012 })); },
     bright() { [988, 1319, 1976].forEach((f, i) => tone(f, f, 0.16, 0.2, { type: 'triangle', when: i * 0.07 })); },
     spray(near) { hiss(5200, 0.7, 0.35 * near, 0.7, { a: 0.03 }); }, over() { [392, 330, 262, 196].forEach((f, i) => tone(f, f * 0.97, 0.28, 0.3, { type: 'triangle', when: i * 0.17 })); }, win() { [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, f, 0.24, 0.3, { type: 'triangle', when: i * 0.1 })); },
+    // The heart of who hides: two beats, faster and louder the closer they look. fear: 0..1
+    heart(dt, fear) { if (!ctx || fear < 0.08) { thump = 0.1; return; } thump -= dt * (0.9 + 1.5 * fear); if (thump < 0) { thump += 1; const v = 0.2 + 0.75 * fear; tone(72, 38, v, 0.12); tone(62, 34, v * 0.75, 0.14, { when: 0.15 }); } },
     // A pulse that gets faster with the stars
     pulse(dt, stars, hunted) { if (!ctx || !stars) { beat = 0; return; } beat -= dt; if (beat < 0) { beat = [1, 0.52, 0.46, 0.41, 0.37, 0.33][stars] * (hunted ? 1 : 1.9); tone(hunted ? 110 : 82, 55, hunted ? 0.3 : 0.16, 0.16, { type: 'triangle' }); } },
   };

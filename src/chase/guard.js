@@ -1,4 +1,4 @@
-import { ANGER, CROWD, LULL, PEOPLE as P, RIDE, SIGHT as S, STRIKE } from './rules.js';
+import { ANGER, CROWD, LULL, PEOPLE as P, RIDE, SIGHT as S, STOOP, STRIKE } from './rules.js';
 import { notice, wrap } from './sight.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), towards = (v, to, step) => (Math.abs(to - v) <= step ? to : v + Math.sign(to - v) * step);
@@ -18,6 +18,8 @@ export class Guard {
     this.gaze = { yaw: this.yaw, pitch: -0.15 }; this.aim = { yaw: this.yaw, pitch: -0.15 }; this.glance = P.work[0] + random() * (P.work[1] - P.work[0]);
     this.action = null; this.rest = 0; this.gear = null; this.ready = 1; // gear: see GEAR; ready: s until it can be used again
     this.stagger = 0; this.blind = 0; this.hunting = false; // blind: s it lasts, hands before the eyes
+    this.kneel = null; this.look = 0; this.below = 0; this.seek = 0; // where they kneel to look under something, and what at: { x, z, of }; s since they are down; s it still counts as under there; s until they look for a place again
+    this.stick = false; this.known = 0; // whether they have got it; s until it surprises them again to find the roach under there
     this.rank = 0; this.slow = 0; // the how manieth of those after the roach; s until they join in
     this.angry = 0; this.grudge = null; // s it lasts that something of theirs was broken; where that was, until they have looked
     this.lured = 0; // s it still goes and looks what has been heard
@@ -37,22 +39,22 @@ export class Guard {
     this.eye.x = this.at.x + Math.sin(this.yaw) * s; this.eye.z = this.at.z + Math.cos(this.yaw) * s; this.eye.y = y + (e.crouch - y) * this.crouch;
   }
 
-  // c: { hero, world, nav, wanted, stars, emit, mayStrike }
+  // c: { hero, world, nav, guards, wanted, stars, emit, mayStrike, under }
   step(dt, c) {
     this.time += dt; this.scan += dt * (this.rate > 0.08 ? 0.12 : 1); this.rest -= dt; this.ready -= dt; // the eyes stay where something moved
-    this.scare -= dt; this.angry = Math.max(0, this.angry - dt); this.lured = this.hunting ? 0 : Math.max(0, this.lured - dt);
+    this.scare -= dt; this.known -= dt; this.seek -= dt; this.angry = Math.max(0, this.angry - dt); this.lured = this.hunting ? 0 : Math.max(0, this.lured - dt);
     if (this.blind > 0 || this.stagger > 0) { this.swat = null; this.panic = 0; }
     if (this.blind > 0) { this.grope(dt, c); return; }
     this.perceive(dt, c);
     let go = null, pace = 0;
-    if (this.stagger > 0) { this.stagger -= dt; this.action = null; this.aim.pitch = 0.3; } else if (this.panic > 0) [go, pace] = this.flee(dt, c); else if (this.swat) this.scratch(dt, c); else if (this.action) [go, pace] = this.act(dt, c) ?? [null, 0];
+    if (this.stagger > 0) { this.stagger -= dt; this.action = null; this.aim.pitch = 0.3; this.rise(dt); } else if (this.panic > 0) [go, pace] = this.flee(dt, c); else if (this.swat) this.scratch(dt, c); else if (this.action) [go, pace] = this.act(dt, c) ?? [null, 0];
     else [go, pace] = this.hunting ? this.hunt(dt, c) : this.live(dt, c);
     this.move(dt, c, go, pace);
     this.turn(dt);
     this.face();
   }
 
-  dazzle(s) { this.blind = s; this.action = null; this.rate = this.gauge = 0; this.know = null; this.path = []; this.plan = 0; this.wait = 0; this.phone = false; }
+  dazzle(s) { this.blind = s; this.action = null; this.rate = this.gauge = 0; this.know = null; this.path = []; this.plan = 0; this.wait = 0; this.phone = false; this.kneel = null; }
   // Stays where it is until it sees again. Who was after the roach then only knows where it was last seen
   grope(dt, c) {
     this.blind = Math.max(0, this.blind - dt); this.stagger = Math.max(0, this.stagger - dt); this.crouch = towards(this.crouch, 0, dt * 2.5); this.aim.yaw = this.yaw; this.aim.pitch = -0.4;
@@ -75,12 +77,46 @@ export class Guard {
     this.gauge = clamp(this.gauge + (this.rate > 0 ? this.rate : -S.forget * (this.hunting ? 2 : 1)) * S.check, 0, 1.3);
     if (this.rate > 0 && this.gauge >= S.curious) this.learn(h, c);
     if (before < S.curious && this.gauge >= S.curious && !alert) c.emit('curious', { by: this.id });
+    // Eye to eye under the table
+    if (this.crouch > 0.6 && this.gauge >= 1 && this.rate > 0 && this.known <= 0 && c.under(h)) { this.known = STOOP.anew; this.rest = Math.max(this.rest, STOOP.stare); c.emit('spied', { by: this.id, stick: !this.stick }); this.stick = true; }
   }
 
   learn(p, c, error = 0) { const r = this.random; this.know = { x: p.x + (r() - 0.5) * error, y: p.y, z: p.z + (r() - 0.5) * error, n: p.n, time: c.time }; if (!this.hunting && this.state !== 'suspect') { this.state = 'suspect'; this.time = 0; this.path = []; } }
   hear(p, c) { if (this.blind <= 0 && this.rate <= 0 && this.stagger <= 0) { if (this.hunting && c.wanted.state === 'lost') { this.learn(p, c, 0.5); this.plan = 0; this.wait = 0; } else if (!this.hunting) this.learn(p, c, 0.6); } }
 
   called(p, c) { if (this.hunting || this.rate > 0 || this.stagger > 0 || this.blind > 0) return false; this.learn(p, c, 0.4); this.time = 0; return true; } // somebody near cried out; whether that is news
+
+  // ---------------- on one knee ----------------
+  rise(dt) { this.crouch = towards(this.crouch, 0, dt * 2.5); this.kneel = null; this.look = 0; }
+  // Gets down beside what p is under and looks there. Returns where to go and how fast, or null: there is no place for that.
+  // Only one of them looks for a place in a step (c.planned): that takes a while
+  stoop(p, c, dt, pace) {
+    const [least, most] = STOOP.from; let k = this.kneel;
+    if (!k && this.crouch > 0.5 && this.rate > 0 && flat(this.at, p) < most && flat(this.at, p) > least / 2) k = this.kneel = { x: this.at.x, z: this.at.z, of: { x: p.x, z: p.z } };
+    if ((!k || (flat(k.of, p) > 0.3 && (this.rate <= 0 || flat(k, p) > most))) && this.seek <= 0 && !c.planned) { c.planned = true; const next = this.beside(p, c); this.seek = STOOP.again * (next ? 1 : 2);
+      if (next && (!k || flat(k, next) > 0.25)) this.look = 0; k = this.kneel = next; }
+    if (!k) return c.planned && this.seek <= 0 ? [null, 0] : null;
+    if (this.sit > 0) return [k, pace];
+    if (flat(this.at, k) > (this.crouch > 0.1 ? 0.45 : 0.14)) { this.look = 0; this.crouch = towards(this.crouch, 0, dt * 2.5); this.ahead(-0.6); return [this.crouch > 0.4 ? null : k, pace]; }
+    const was = this.crouch, off = wrap(Math.atan2(p.x - this.at.x, p.z - this.at.z) - this.yaw); this.crouch = towards(was, 1, dt * STOOP.down); this.yaw = wrap(this.yaw + clamp(off, -P.turn * dt, P.turn * dt)); this.watch(p); if (this.crouch === 1) this.look += dt; // straight at it: a hand further aside there may be a panel in the way
+    if (was < 0.5 && this.crouch >= 0.5) c.emit('kneels', { by: this.id });
+    return [null, 0];
+  }
+  // The place for the knee from where p can be seen that one gets to first
+  beside(p, { nav, world, guards }) {
+    const [least, most] = STOOP.from, r = Math.ceil(most / nav.cell), list = [], eye = P.eye.crouch; let best = null, way = Infinity, tries = 0;
+    for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) {
+      const s = nav.point(nav.at(p.x + i * nav.cell, p.z + j * nav.cell)), d = flat(s, p); if (d < least || d > most || !nav.free(s.x, s.z) || guards.some((o) => o !== this && o.kneel && flat(o.kneel, s) < STOOP.apart)) continue;
+      list.push({ s, d, far: flat(s, this.at) + 0.4 * Math.abs(d - 1) });
+    }
+    for (const { s, d, far } of list.sort((a, b) => a.far - b.far)) {
+      if (far >= way || (best && flat(best, s) < 0.8)) continue;
+      const x = s.x + ((p.x - s.x) / d) * 0.43, z = s.z + ((p.z - s.z) / d) * 0.43; if (world.blocked(s.x, eye, s.z, x, eye, z) || world.blocked(x, eye, z, p.x, p.y + 0.03, p.z)) continue;
+      const path = nav.path(this.at, s), l = path.reduce((sum, q, i) => sum + flat(q, path[i - 1] ?? this.at), path.length ? 0 : Infinity); if (l < way) { way = l; best = s; }
+      if (++tries === 3) break; // the other side of a row of desks may look near
+    }
+    return best && { ...best, of: { x: p.x, z: p.z } };
+  }
 
   // ---------------- not after anybody ----------------
   live(dt, c) {
@@ -89,12 +125,17 @@ export class Guard {
     if (this.state === 'suspect') {
       if (this.rate > 0) this.time = Math.min(this.time, most - 1);
       if (!this.know || this.time > most) { this.state = 'back'; this.path = []; this.know = null; return [null, 0]; }
-      this.watch(this.know);
+      // Gone under something: looks there as well
+      if (!this.seat && !cross && this.rate <= (this.crouch > 0.1 ? Infinity : 0) && flat(this.at, this.know) < 2.6 && c.under(this.know)) {
+        const go = this.stoop(this.know, c, dt, P.walk); if (go) { if (this.look < STOOP.look) this.time = Math.min(this.time, most - 0.5); return go; }
+      }
+      this.rise(dt); this.watch(this.know);
       if (cross) return [flat(this.at, this.know) > 1.1 ? this.know : this.seat?.out ?? null, P.chase[1]]; // also up from the desk
       if (this.lured > 0 && flat(this.at, this.know) > LULL.near) { if (this.rate <= 0) this.ahead(-0.5, Math.sin(this.scan * 2) * 0.5); return [this.know, LULL.pace[+(flat(this.at, this.know) < 3)]]; }
       if (this.time > 1 && !this.seat && flat(this.at, this.know) > 1.5) return [this.know, P.walk * 0.8];
       return [null, 0];
     }
+    this.rise(dt);
     if (this.seat) {
       if (this.state !== 'work') { if (flat(this.at, this.seat.out) > 0.15 && this.sit === 0) { this.ahead(-0.2); return [this.seat.out, P.walk]; } this.state = 'work'; }
       this.glance -= dt;
@@ -123,13 +164,20 @@ export class Guard {
     if (c.wanted.state === 'hunted' && h.host?.id !== this.id) {
       const last = c.wanted.last; // they call out to each other where it is
       if (this.rate <= 0 && last) this.know = { ...last, time: c.time };
-      this.state = 'chase'; this.crouch = towards(this.crouch, 0, dt * 2.5); this.watch(this.know ?? k); this.plan = 0;
-      const d = flat(this.at, h);
+      const d = flat(this.at, h); this.state = 'chase'; this.plan = 0;
+      // Under something, where nobody sees it from above: the first ones after it
+      this.below = this.rank < STOOP.most && (this.rate <= 0 || this.crouch > 0.1) && c.under(k) ? STOOP.keep : this.below - dt;
+      const go = this.below > 0 ? this.stoop(k, c, dt, P.chase[c.stars]) : null;
+      if (go) {
+        if (this.crouch === 1 && this.stick && this.rate > 0 && this.rest <= 0 && h.safe <= 0 && h.stun <= 0 && (!h.air || h.swing) && d > STRIKE.poke.from && d < STRIKE.poke.reach && c.mayStrike(this)) this.strike('poke', c);
+        return go;
+      }
+      this.rise(dt); this.watch(this.know ?? k);
       const over = h.y > P.high; // the head
       if (this.rest <= 0 && this.sit === 0 && (!h.air || h.swing || this.gear === 'zap') && c.mayStrike(this)) {
-        const away = flat(c.nav.stand(h.x, h.z), h), far = over || away > P.reach, kind = h.prey && h.stun > 0.1 && d < STRIKE.cup.within && h.y < P.high && !h.host && !c.cups && this.rate > 0 ? 'cup' : h.safe > 0 || h.stun > 0 ? null : this.special(c, d) ?? ((h.air && !h.swing) || this.gear === 'zap' ? null : d < STRIKE.stomp.to && h.y < 0.04 && !h.host && this.rate > 0 && this.random() < STRIKE.stomp.share ? 'stomp' : d < P.reach && h.y < P.high && this.rate > 0 ? 'slap'
+        const away = flat(c.nav.stand(h.x, h.z), h), far = over || away > P.reach, kind = h.prey && h.stun > 0.1 && d < STRIKE.cup.within && h.y < P.high && !h.host && !c.cups && this.rate > 0 ? 'cup' : h.safe > 0 || h.stun > 0 ? null : this.special(c, d) ?? ((h.air && !h.swing) || this.gear === 'zap' ? null : d < STRIKE.stomp.to && h.y < 0.04 && !h.host && this.rate > 0 && this.random() < STRIKE.stomp.share ? 'stomp' : this.stick && d > STRIKE.poke.from && d < STRIKE.poke.upright && h.y < P.high && this.rate > 0 ? 'poke' : d < P.reach && h.y < P.high && this.rate > 0 ? 'slap'
           : this.rate > 0 && d < STRIKE.throw.to && (far || d > 1.6) && (over || d > STRIKE.throw.from) ? 'throw' : null);
-        if (kind) { const S = STRIKE[kind]; this.action = { kind, t: 0, wind: S.wind[c.stars] ?? S.wind, p: { x: h.x, y: h.y, z: h.z }, n: h.n, locked: false, ...(kind === 'trap' ? this.spot : null) }; if (S.every) this.ready = S.every; c.emit('wind', { by: this.id, kind }); return [null, 0]; }
+        if (kind) { this.strike(kind, c); return [null, 0]; }
       }
       // A little apart from each other instead of all in one place
       const turn = this.rank * 2.4, goal = { x: k.x + Math.sin(turn) * 0.35 * Math.min(1, this.rank), z: k.z + Math.cos(turn) * 0.35 * Math.min(1, this.rank) };
@@ -137,17 +185,21 @@ export class Guard {
     }
     // Out of sight: first to where it was, then from place to place within the area
     this.state = 'search';
-    if (this.plan === 0) { this.goal = this.rank ? this.somewhere(c) : this.know ?? k; this.plan = 1; this.wait = 0; this.path = []; }
+    if (this.plan === 0) { const under = c.under(this.know ?? k); this.goal = this.rank < (under ? STOOP.most : 1) ? { ...(this.know ?? k), under } : this.somewhere(c); this.plan = 1; this.wait = 0; this.path = []; }
     if (this.wait > 0) {
       this.wait -= dt;
       this.crouch = towards(this.crouch, this.low && this.wait > 0.5 ? 1 : 0, dt * 2.2);
-      this.aim.yaw = this.base + Math.sin((this.time - this.since) * 2.1) * (this.low ? 0.6 : 1.2); this.aim.pitch = this.low ? 0 : -0.45 + 0.25 * Math.sin((this.time - this.since) * 1.3);
+      this.aim.yaw = this.base + Math.sin((this.time - this.since) * 2.1) * (this.low ? STOOP.sweep : 1.2); this.aim.pitch = this.low ? -0.3 : -0.45 + 0.25 * Math.sin((this.time - this.since) * 1.3);
       if (this.wait <= 0) this.goal = this.somewhere(c);
       return [null, 0];
     }
-    this.crouch = towards(this.crouch, 0, dt * 2.5);
+    if (this.goal.under) {
+      const go = this.stoop(this.goal, c, dt, P.search);
+      if (!go) this.goal.under = false; else if (!this.look) return go; else { this.low = true; this.wait = STOOP.look; this.since = this.time; this.base = Math.atan2(this.goal.x - this.at.x, this.goal.z - this.at.z); this.look = 0; return [null, 0]; }
+    }
+    this.rise(dt);
     const there = c.nav.stand(this.goal.x, this.goal.z);
-    if (flat(this.at, there) < 0.3) { const r = this.random; this.low = r() < 0.5; this.wait = this.low ? 2.4 : 1.5 + r(); this.since = this.time; this.base = flat(this.goal, this.at) > 0.15 ? Math.atan2(this.goal.x - this.at.x, this.goal.z - this.at.z) : this.yaw + (r() - 0.5) * 3; return [null, 0]; }
+    if (flat(this.at, there) < 0.3) { const r = this.random; this.low = r() < 0.3; this.wait = this.low ? 2.4 : 1.5 + r(); this.since = this.time; this.base = flat(this.goal, this.at) > 0.15 ? Math.atan2(this.goal.x - this.at.x, this.goal.z - this.at.z) : this.yaw + (r() - 0.5) * 3; return [null, 0]; }
     this.ahead(-0.5, Math.sin(this.time * 2) * 0.5);
     return [there, P.search];
   }
@@ -166,16 +218,27 @@ export class Guard {
     this.spot = { p: { x, y: 0, z }, n: { x: 0, y: 1, z: 0 }, yaw: a + (this.random() - 0.5) * 0.6 }; return 'trap';
   }
 
-  somewhere(c) { const w = c.wanted, a = this.random() * 6.283, r = w.radius * Math.sqrt(this.random()); return { x: w.last.x + Math.sin(a) * r, z: w.last.z + Math.cos(a) * r }; }
+  strike(kind, c) {
+    const S = STRIKE[kind], h = c.hero; this.action = { kind, t: 0, wind: S.wind[c.stars] ?? S.wind, p: { x: h.x, y: h.y, z: h.z }, n: h.n, locked: false, low: this.crouch > 0.5, ...(kind === 'trap' ? this.spot : null) };
+    if (S.every) this.ready = S.every; c.emit('wind', { by: this.id, kind });
+  }
+
+  // Mostly where one could hide; now and then it has a good nose
+  somewhere(c) {
+    const w = c.wanted, h = c.hero, r = this.random, want = r() < STOOP.chance; let p; this.kneel = null;
+    if (r() < STOOP.hunch && flat(h, w.last) < w.radius) return { x: h.x + (r() - 0.5) * 0.8, y: 0, z: h.z + (r() - 0.5) * 0.8, under: c.under(h) };
+    for (let i = 0; i < 4; i++) { const a = r() * 6.283, d = w.radius * Math.sqrt(r()); p = { x: w.last.x + Math.sin(a) * d, y: 0, z: w.last.z + Math.cos(a) * d }; p.under = c.under(p) && !c.nav.free(p.x, p.z); if (p.under === want) break; }
+    return p;
+  }
 
   act(dt, c) {
     const a = this.action, h = c.hero, S = STRIKE[a.kind];
-    a.t += dt;
+    a.t += dt; this.crouch = towards(this.crouch, a.low ? 1 : 0, dt * 2.5);
     a.locked = a.t >= a.wind - S.lock;
     // Aims at what is in view: gone under a desk, the blow goes to where it was
     if (!a.locked) a.on = h.host?.id ?? null;
     if (!a.locked && a.kind !== 'trap' && (!h.air || h.swing || a.kind === 'zap') && (this.rate > 0 || (a.kind === 'spray' && !h.home))) { const left = a.wind - a.t; for (const k of 'xyz') a.p[k] = h[k] + (h.stun > 0 || h.glue ? 0 : clamp(h.v[k] * STRIKE.lead[c.stars] * left, -0.8, 0.8)); a.air = h.air; a.n = !h.air ? h.n : a.kind === 'throw' ? this.toward(a.p) : { x: 0, y: 1, z: 0 }; if (a.p.y < 0) a.p.y = 0; }
-    if (a.kind === 'slap' || a.kind === 'stomp' || a.kind === 'cup' || a.kind === 'zap') { const d = flat(a.p, this.at), far = a.kind === 'cup' ? 1.05 : a.kind === 'stomp' ? S.leg + (a.locked ? 0.05 : S.to) : a.kind === 'zap' ? S.reach + 0.1 : P.reach + 0.12; if (d > far) { a.p.x = this.at.x + ((a.p.x - this.at.x) * far) / d; a.p.z = this.at.z + ((a.p.z - this.at.z) * far) / d; } }
+    if (a.kind === 'slap' || a.kind === 'stomp' || a.kind === 'cup' || a.kind === 'zap' || a.kind === 'poke') { const d = flat(a.p, this.at), far = a.kind === 'cup' ? 1.05 : a.kind === 'poke' ? (a.low ? S.reach : S.upright) + 0.1 : a.kind === 'stomp' ? S.leg + (a.locked ? 0.05 : S.to) : a.kind === 'zap' ? S.reach + 0.1 : P.reach + 0.12; if (d > far) { a.p.x = this.at.x + ((a.p.x - this.at.x) * far) / d; a.p.z = this.at.z + ((a.p.z - this.at.z) * far) / d; } }
     this.watch(a.p);
     if (a.t >= a.wind && !a.done) { a.done = true; const e = this.eye; a.stopped = a.kind !== 'spray' && a.kind !== 'bomb' && a.kind !== 'trap' && c.world.blocked(e.x, e.y, e.z, a.p.x + a.n.x * 0.03, a.p.y + a.n.y * 0.03, a.p.z + a.n.z * 0.03); c.impact(this, a); }
     if (a.t >= a.wind + 0.3) { this.action = null; this.rest = a.sorry ? RIDE.sorry : a.hit ? 0.05 : S.rest; } // after a hit there is the cup
@@ -209,7 +272,7 @@ export class Guard {
   turn(dt) {
     const off = clamp(wrap(this.aim.yaw - this.yaw), -1.35, 1.35), g = this.gaze;
     g.yaw = this.yaw + towards(clamp(wrap(g.yaw - this.yaw), -1.4, 1.4), off, P.look * dt); g.pitch = towards(g.pitch, this.aim.pitch, P.look * 0.7 * dt);
-    if (this.speed < 0.1 && this.sit === 0) { const d = wrap(this.aim.yaw - this.yaw), need = this.action ? 0.15 : 0.7; if (Math.abs(d) > need) this.yaw = wrap(this.yaw + clamp(d, -P.turn * dt, P.turn * dt)); }
+    if (this.speed < 0.1 && this.sit === 0) { const d = wrap(this.aim.yaw - this.yaw), need = this.action ? 0.15 : this.crouch > 0.3 ? 0.6 : 0.7; if (Math.abs(d) > need) this.yaw = wrap(this.yaw + clamp(d, -P.turn * dt, P.turn * dt)); }
   }
 
   move(dt, c, go, pace) {

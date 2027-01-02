@@ -19,7 +19,7 @@ export class Wanted {
   // seen: somebody has the roach in view; p: where it is then. Returns 'start', 'up', 'found', 'lost', 'down', 'free' or null
   step(dt, seen, p, { hidden = false, dead = false, feint = false } = {}) {
     if (seen) {
-      this.last = { x: p.x, y: p.y, z: p.z }; this.unseen = 0;
+      this.last = { x: p.x, y: p.y, z: p.z, n: p.n }; this.unseen = 0;
       const was = this.state; this.state = 'hunted'; this.radius = R.area[Math.max(1, this.stars)];
       if (was === 'calm') { this.heat = 1; return 'start'; }
       return this.add(R.rise[this.stars] * dt) ?? (was === 'lost' ? 'found' : null);

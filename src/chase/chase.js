@@ -1,4 +1,4 @@
-import { ANGER, CROWD, CUP, DAMAGE, DODGE, FEAR, GEAR, HERO, LULL, NOISE, RIDE, SHOUT, SIGHT, STARS, STRIKE, SUN } from './rules.js';
+import { ANGER, CROWD, CUP, DAMAGE, DODGE, FEAR, GEAR, HERO, LULL, NOISE, RIDE, SHOUT, SIGHT, STARS, STOOP, STRIKE, SUN } from './rules.js';
 import { perks as upgraded } from './upgrades.js';
 import { Wanted } from './wanted.js';
 
@@ -36,6 +36,8 @@ export class Chase {
   }
 
   emit(type, data = {}) { this.events.push({ type, ...data }); }
+  // Whether there is something over that place which hides it from people on their feet
+  under({ x, y, z, n }) { const up = y + 0.03 * (n?.y ?? 1); return y < STOOP.low && ((n?.y ?? 1) < -0.5 || this.world.blocked(x + 0.03 * (n?.x ?? 0), up, z + 0.03 * (n?.z ?? 0), x + 0.03 * (n?.x ?? 0), STOOP.above, z + 0.03 * (n?.z ?? 0))); }
   get cups() { return this.guards.some((g) => g.action?.kind === 'cup'); }
 
   get bright() { return this.sun >= 1 && !this.cup && this.stun <= 0 && !this.over; }
@@ -57,7 +59,7 @@ export class Chase {
     this.hero = hero;
     this.listen(dt, h, hero);
 
-    const c = { hero, world: this.world, nav: this.nav, wanted: w, stars: Math.max(1, w.stars), time: this.time, cups: this.cups, free: (kind, x, z) => this.room(kind, x, z), emit: (t, d) => this.emit(t, d), mayStrike: (g) => this.mayStrike(g), impact: (g, a) => this.impact(g, a), swatted: (g, a) => this.swatted(g, a) };
+    const c = { hero, world: this.world, nav: this.nav, guards: this.guards, under: (p) => this.under(p), wanted: w, stars: Math.max(1, w.stars), time: this.time, cups: this.cups, free: (kind, x, z) => this.room(kind, x, z), emit: (t, d) => this.emit(t, d), mayStrike: (g) => this.mayStrike(g), impact: (g, a) => this.impact(g, a), swatted: (g, a) => this.swatted(g, a) };
     for (const g of this.guards) g.step(dt, c);
     this.loom();
     this.apart(dt);
@@ -80,11 +82,11 @@ export class Chase {
   orders(dt, news) {
     const w = this.wanted;
     this.again -= dt;
-    if (w.state === 'calm') { if (news === 'free') for (const g of this.guards) { if (g.hunting) { g.state = 'back'; g.path = []; } g.hunting = false; g.know = g.grudge = null; g.angry = 0; g.gauge = 0; g.crouch = 0; g.action = null; g.wait = 0; g.gear = null; } return; }
+    if (w.state === 'calm') { if (news === 'free') for (const g of this.guards) { if (g.hunting) { g.state = 'back'; g.path = []; } g.hunting = false; g.know = g.grudge = null; g.angry = 0; g.gauge = 0; g.kneel = null; g.stick = false; g.action = null; g.wait = 0; g.gear = null; } return; }
     if (this.again > 0 && !news) return;
     this.again = 1.5;
     const far = (g) => Math.hypot(g.at.x - w.last.x, g.at.z - w.last.z) - (g.sure ? 100 : 0) - (g.hunting ? 1.5 : 0) - (g.action ? 200 : 0) - (g.angry > 0 ? 150 : 0), most = STARS.hunters[w.stars] + (this.guards.some((g) => g.angry > 0) ? ANGER.more : 0), list = [...this.guards].sort((a, b) => far(a) - far(b));
-    list.forEach((g, i) => { const on = i < most; if (on && !g.hunting) { g.slow = i < CROWD.close ? 0 : CROWD.wave * Math.hypot(g.at.x - w.last.x, g.at.z - w.last.z); g.plan = 0; g.path = []; g.wait = 0; g.know = g.grudge && { ...g.grudge, time: this.time }; g.grudge = null; this.emit('joins', { by: g.id }); } if (!on && g.hunting) { g.state = 'back'; g.path = []; g.crouch = 0; } g.hunting = on; if (on) g.rank = i; else g.gear = null; });
+    list.forEach((g, i) => { const on = i < most; if (on && !g.hunting) { g.slow = i < CROWD.close ? 0 : CROWD.wave * Math.hypot(g.at.x - w.last.x, g.at.z - w.last.z); g.plan = 0; g.path = []; g.wait = 0; g.know = g.grudge && { ...g.grudge, time: this.time }; g.grudge = null; this.emit('joins', { by: g.id }); } if (!on && g.hunting) { g.state = 'back'; g.path = []; g.kneel = null; g.stick = false; } g.hunting = on; if (on) g.rank = i; else g.gear = null; });
     for (const g of list) if (g.hunting && !g.gear) { g.gear = GEAR.find((kind) => !list.some((o) => o.gear === kind)) ?? GEAR[0]; g.ready = 1; } // whoever comes instead of another one brings what is missing
   }
 
@@ -346,7 +348,7 @@ export class Chase {
     for (let i = 0; i < G.length; i++) for (let j = i + 1; j < G.length; j++) {
       const a = G[i], b = G[j], dx = b.at.x - a.at.x, dz = b.at.z - a.at.z, d = Math.hypot(dx, dz) || 0.01;
       if (d > 0.5) continue;
-      for (const [g, s] of [[a, -1], [b, 1]]) { if (g.sit > 0) continue; const k = Math.min(0.5 - d, dt * 0.8) * s, x = g.at.x + (dx / d) * k, z = g.at.z + (dz / d) * k; if (this.nav.free(x, z)) { g.at.x = x; g.at.z = z; } }
+      for (const [g, s] of [[a, -1], [b, 1]]) { if (g.sit > 0 || g.crouch > 0.3) continue; const k = Math.min(0.5 - d, dt * 0.8) * s, x = g.at.x + (dx / d) * k, z = g.at.z + (dz / d) * k; if (this.nav.free(x, z)) { g.at.x = x; g.at.z = z; } }
     }
   }
 }

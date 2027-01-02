@@ -7,7 +7,7 @@ import placements from '../../office/assets/placements.json';
 import url from '../assets/people.glb?url';
 import { PARTS } from './parts.js';
 import { DESKS } from './place.js';
-import { GRIP, buildTools } from './tools.js';
+import { GRIP, POLE as LONG, buildTools } from './tools.js';
 import { Skin, measureSkin } from './skin.js';
 import { Rig, atHand, facing, follow, handTurn, measureSole, rotation, spring } from './rig.js';
 
@@ -118,11 +118,11 @@ const FLAT = handTurn(1, new THREE.Vector3(Math.cos(SLOPE), -Math.sin(SLOPE), 0)
 const CAN = facing(atHand(1, 0, 1), atHand(1, 0, 0, 1), new THREE.Quaternion()); // y towards the thumb
 
 // How each thing is held: a place on it, and where that is at the hand. What is thrown; which blow looks like which other
-const HOLD = { slipper: [HEEL_END, TIPS], racket: [new THREE.Vector3(GRIP, 0, 0), PALM], sheet: [new THREE.Vector3(-0.1, 0, 0), TIPS], fogger: [new THREE.Vector3(0, 0.037, 0), PALM] };
+const HOLD = { slipper: [HEEL_END, TIPS], racket: [new THREE.Vector3(GRIP, 0, 0), PALM], sheet: [new THREE.Vector3(-0.1, 0, 0), TIPS], fogger: [new THREE.Vector3(0, 0.037, 0), PALM], stick: [new THREE.Vector3(), PALM] };
 const TOSS = { throw: 'slipper', trap: 'sheet', bomb: 'fogger' }, LIKE = { trap: 'throw', bomb: 'throw', zap: 'slap' };
 
 const TREAD = { up: 0.62, down: 0.13, lift: 0.3, toe: 0.45 }; // s before the end at which the foot goes up, and comes down; m; rad that the toes point up
-const SWING = { slap: 0.24, cup: 0.32, throw: 0.42 }, RELEASE = 0.3; // s the last movement takes; share of it after which the slipper leaves the hand
+const SWING = { poke: 0.2, slap: 0.24, cup: 0.32, throw: 0.42 }, RELEASE = 0.3; // s the last movement takes; share of it after which the slipper leaves the hand
 const SOLID = { thigh: 0.072, shin: 0.05, upper: 0.045, fore: 0.038, trunk: 0.125, head: 0.105, shoe: 0.04 };
 
 export class Person {
@@ -148,7 +148,7 @@ export class Person {
     this.hips = new THREE.Vector3(); this.pelvis = new THREE.Quaternion(); this.chest = new THREE.Quaternion();
     this.hands = [0, 1].map(() => ({ at: new THREE.Vector3(), pole: new THREE.Vector3(), turn: new THREE.Quaternion(), hold: 0 })); // hold 0: the hand just follows the forearm
     this.soles = [0, 1].map(() => ({ at: new THREE.Vector3(), pole: new THREE.Vector3(), yaw: 0, pitch: 0 }));
-    this.blow = { kind: null, of: null, thing: null, weight: 0, down: 0, bend: 0, yaw: 0, far: 0, drop: 0, swing: 0, at: new THREE.Vector3(), n: new THREE.Vector3(0, 1, 0), dir: new THREE.Vector3(1, 0, 0), lie: new THREE.Quaternion(), goal: new THREE.Vector3(), turn: new THREE.Quaternion(), shift: new THREE.Vector3(), cut: null, from: new THREE.Vector3(), flown: false, slip: 0, last: new THREE.Vector3(), way: new THREE.Quaternion() };
+    this.blow = { kind: null, of: null, thing: null, weight: 0, down: 0, bend: 0, yaw: 0, far: 0, drop: 0, swing: 0, at: new THREE.Vector3(), n: new THREE.Vector3(0, 1, 0), dir: new THREE.Vector3(1, 0, 0), low: false, tip: new THREE.Vector3(), lie: new THREE.Quaternion(), goal: new THREE.Vector3(), turn: new THREE.Quaternion(), shift: new THREE.Vector3(), cut: null, from: new THREE.Vector3(), flown: false, slip: 0, last: new THREE.Vector3(), way: new THREE.Quaternion() };
 
     if (guard.seat) {
       const s = this.seat = { ...guard.seat, ...measure(world, guard.seat) }, knee = s.back + HIP * size + this.rig.legs[0].a, first = Math.random() < 0.5 ? 0 : 1, more = Math.random() * 0.1;
@@ -168,7 +168,7 @@ export class Person {
   // hold: { p, shake } while this person presses the cup down at p. Returns where the right hand holds things
   update(dt, hold = null) {
     this.time += dt;
-    this.move(dt); this.strike(dt, hold); this.walk(dt); this.look(dt); this.shape(dt); this.trunk(); this.legs(); this.arms(dt, hold); this.carry(hold);
+    this.move(dt); this.strike(dt, hold); this.walk(dt); this.look(dt); this.shape(dt); this.trunk(); this.legs(); this.arms(dt, hold); this.carry(dt, hold);
     return this.held;
   }
 
@@ -207,7 +207,7 @@ export class Person {
 
   strike(dt, hold) {
     const b = this.blow, a = this.guard.action?.kind === 'stomp' ? null : this.guard.action, kind = a && (LIKE[a.kind] ?? a.kind);
-    if (a && b.of !== a) { if (b.weight > 0 && b.kind !== kind) { const { at, turn } = this.hands[1]; b.last.copy(at); b.way.copy(turn); b.slip = 1; } Object.assign(b, { of: a, kind, thing: a.kind, cut: null, flown: false }); if (b.weight < 0.05) { b.at.copy(a.p); b.n.copy(a.n); b.bend = 0; } }
+    if (a && b.of !== a) { if (b.weight > 0 && b.kind !== kind) { const { at, turn } = this.hands[1]; b.last.copy(at); b.way.copy(turn); b.slip = 1; } Object.assign(b, { of: a, kind, thing: a.kind, low: a.kind === 'poke' && a.low, cut: null, flown: false }); if (b.weight < 0.05) { b.at.copy(a.p); b.n.copy(a.n); b.bend = 0; } }
     if (!a && b.of) { if (b.flown) this.armed = 0; b.of = null; b.flown = false; }
     if (a) {
       const e = this.guard.eye, left = a.wind - a.t, up = a.kind === 'spray' ? 0.35 : a.wind * 0.45;
@@ -230,7 +230,10 @@ export class Person {
     b.yaw = clamp(Math.atan2(-p.z, p.x), -1.3, 1.3) * smoothstep(away, 0.06, 0.25);
     const { dir } = b; dir.set(Math.cos(b.yaw), 0, -Math.sin(b.yaw));
     const along = U.copy(dir).addScaledVector(UP, 0.35); along.addScaledVector(n, -along.dot(n)).normalize(); // on the surface, away from the person
-    if (b.kind === 'slap' || b.kind === 'throw') {
+    if (b.kind === 'poke') {
+      if (b.low) { b.shift.set(0, 0, 0); b.bend = b.drop = 0; return; } // leans on the other hand already
+      const from = V.set(0.05, 1.36 * size, 0.17).sub(p), l = from.length(); b.goal.copy(p).addScaledVector(from, Math.min(LONG, l - 0.3) / l);
+    } else if (b.kind === 'slap' || b.kind === 'throw') {
       const wide = b.thing === 'zap', [end, at] = HOLD[wide ? 'racket' : 'slipper'];
       facing(along, n, b.lie);
       b.turn.copy(b.lie).multiply(FLAT);
@@ -289,7 +292,7 @@ export class Person {
       const d = b.shift.dot(b.dir) * (side ? 1 : 0.35) + (side ? 0.24 : -0.08) * b.bend, c = Math.cos(this.yaw), s = Math.sin(this.yaw);
       out.x += (b.dir.x * c + b.dir.z * s) * d; out.z += (b.dir.z * c - b.dir.x * s) * d;
       const mx = out.x + Math.cos(out.yaw) * 0.06 - b.at.x, mz = out.z - Math.sin(out.yaw) * 0.06 - b.at.z, l = Math.hypot(mx, mz) || 1, off = Math.max(0, 0.23 - l);
-      if (b.at.y < 0.2 && b.kind !== 'spray' && b.kind !== 'throw') { out.x += (mx / l) * off; out.z += (mz / l) * off; }
+      if (b.at.y < 0.2 && b.kind !== 'spray' && b.kind !== 'throw' && b.kind !== 'poke') { out.x += (mx / l) * off; out.z += (mz / l) * off; }
     }
     // Not into a wall
     const dx = out.x + Math.cos(out.yaw) * 0.17 - x, dz = out.z - Math.sin(out.yaw) * 0.17 - z, l = Math.hypot(dx, dz);
@@ -391,7 +394,8 @@ export class Person {
       hips.lerp(V.set(-0.06, 0.41 * size, 0.01), k);
       pelvis.slerp(rotation(0.05, -0.7, 0, A), k); chest.slerp(rotation(this.twist.x * 1.3, -1.3, this.twist.x * 0.3, A), k);
     }
-    if (b.weight > 0 && g.sit === 0) {
+    if (b.weight > 0 && b.low) chest.premultiply(rotation((b.yaw * 0.3 + lerp(-0.22, 0.2, b.down)) * b.weight, 0, 0, A)); // the shoulder goes along
+    else if (b.weight > 0 && g.sit === 0) {
       const w = b.weight, k = b.bend * lerp(0.5, 1, b.down), angle = this.tilt(k, b.far), twist = b.kind === 'throw' ? lerp(-0.55, 0.5, smoothstep(b.swing, 0, 0.5)) : lerp(-0.3, 0.3, b.down);
       hips.addScaledVector(LEAN, w);
       AXIS.set(b.dir.z, 0, -b.dir.x);
@@ -454,7 +458,7 @@ export class Person {
       }
       if (!side && b.weight > 0 && g.sit === 0) {
         if (b.kind === 'throw') mix(hand, b.weight, V.copy(b.dir).multiplyScalar(0.36).add(W.set(0, lerp(0.02, -0.3, b.swing), -0.06)).add(shoulder), POLE.set(-0.2, -0.9, -0.5)); // aims along the other arm
-        else { const w = b.weight * smoothstep(b.bend * lerp(0.5, 1, b.down), 0.15, 0.55); mix(hand, w, V.copy(rig.shinL.at).add(W.set(-0.1, 0.115, -0.03)), POLE.set(-0.5, 0.3, -1)); grip(hand, w, handTurn(0, F.set(0.85, -0.4, 0.35), T.set(-0.2, -1, 0), A)); }
+        else if (b.kind !== 'poke') { const w = b.weight * smoothstep(b.bend * lerp(0.5, 1, b.down), 0.15, 0.55); mix(hand, w, V.copy(rig.shinL.at).add(W.set(-0.1, 0.115, -0.03)), POLE.set(-0.5, 0.3, -1)); grip(hand, w, handTurn(0, F.set(0.85, -0.4, 0.35), T.set(-0.2, -1, 0), A)); }
       }
       if (this.glare > 0.01) { // palms over the eyes, elbows down
         const k = ease(this.glare), head = rig.head.turn, rub = 0.006 * Math.sin(time * 11 + side);
@@ -494,6 +498,11 @@ export class Person {
     if (b.kind === 'spray') {
       const to = this.toSelf(b.at, P).sub(shoulder).normalize();
       mix(hand, w, V.copy(shoulder).addScaledVector(to, 0.5), POLE.set(-0.2, -0.9, 0.4)); grip(hand, w, handTurn(1, to, T.crossVectors(UP, to), A));
+    } else if (b.kind === 'poke') {
+      // In line with the arm: drawn back first, then pushed until its end is there. What is near leaves more of it behind the hand
+      const { a, b: fore } = this.rig.arms[1], from = U.copy(shoulder).add(W.set(0, -0.15, 0.1).multiplyScalar(b.low ? 1 : 0.3)), to = F.copy(this.toSelf(b.at, P)).sub(from), far = to.length(), back = 0.34 * (1 - b.down); to.divideScalar(far);
+      facing(to, UP, b.lie); b.tip.copy(P).addScaledVector(to, -back);
+      mix(hand, w, V.copy(from).addScaledVector(to, clamp(far - LONG, 0.3, (a + fore) * 0.97) - back * 0.8).addScaledVector(UP, -0.05 * (1 - b.down)), POLE.set(-0.5, 0.25, 0.9)); grip(hand, w, A.copy(b.lie).multiply(FLAT));
     } else if (b.kind === 'throw') {
       const k = smoothstep(b.swing, 0, RELEASE * 1.4), on = smoothstep(b.swing, RELEASE, 1); // back over the shoulder, past the ear, and down to the other side
       V.copy(dir).multiplyScalar(-0.17).add(W.set(0, 0.24, 0.13)).lerp(W.copy(dir).multiplyScalar(0.46).addScaledVector(UP, 0.2), k).lerp(W.copy(dir).multiplyScalar(0.3).add(U.set(0, -0.36, -0.2)), on).add(shoulder);
@@ -535,20 +544,22 @@ export class Person {
 
   // ---------------- what they hold, and the scene ----------------
   thing(name) { return (this.things[name] ??= this.object.add(this.library.tools[name].clone()).children.at(-1)); }
-  carry(hold) {
+  carry(dt, hold) {
     const { rig, blow: b, object, body, phone } = this, a = this.guard.action, { at, turn } = rig.handR;
     object.position.copy(this.at); body.quaternion.setFromAxisAngle(UP, this.yaw);
     this.toWorld(V.copy(PALM).applyQuaternion(turn).add(at), this.held); this.grip.copy(body.quaternion).multiply(turn).multiply(CAN);
 
     const other = a ? a.kind === 'cup' || a.kind === 'spray' : b.weight > 0.25 && (b.kind === 'cup' || b.kind === 'spray'), toss = a && TOSS[a.kind], away = !!toss && b.swing >= RELEASE;
-    if (this.guard.gear) this.own = this.guard.gear === 'zap' ? 'racket' : 'slipper';
+    const own = a?.kind === 'poke' || (this.guard.stick && this.guard.gear !== 'zap') ? 'stick' : this.guard.gear === 'zap' ? 'racket' : 'slipper'; if (this.guard.gear || own === 'stick') { if (own === 'stick' && this.own !== own) this.drawn = 0; this.own = own; }
     this.tool = hold || a?.kind === 'cup' ? 'cup' : a?.kind === 'spray' ? 'can' : away ? null : toss || (this.armed > 0.35 && !other ? this.own : null);
     const shown = away ? (a.done && a.kind !== 'throw' ? null : toss) : HOLD[this.tool] ? this.tool : null; // what has landed and stays is drawn by fx.js
     for (const k in this.things) this.things[k].visible = k === shown;
     if (shown) {
       // In the hand, in the axes of the person
       const thing = this.thing(shown), [end, hand] = HOLD[shown], q = thing.quaternion.copy(turn).multiply(HELD), p = thing.position.copy(hand).applyQuaternion(turn).add(at).sub(V.copy(end).applyQuaternion(q));
-      if (b.weight > 0) {
+      if (shown === 'stick') { // slides out of the sleeve
+        thing.scale.x = this.drawn = Math.min(1, this.drawn + dt / 0.3); if (b.kind === 'poke') { const k = smoothstep(b.weight, 0, 0.7); q.slerp(b.lie, k); p.lerp(V.copy(b.tip).addScaledVector(U.set(1, 0, 0).applyQuaternion(b.lie), -LONG), k); }
+      } else if (b.weight > 0) {
         const wide = shown === 'racket'; A.setFromAxisAngle(UP, -this.yaw); const lie = this.toSelf(b.at, P).addScaledVector(N.copy(b.n).applyQuaternion(A), wide ? 0.012 : 0.001); if (shown === 'slipper') lie.addScaledVector(V.set(1, 0, 0).applyQuaternion(b.lie), -0.018);
         if (away) {
           if (!b.flown) { b.flown = true; b.from.copy(this.toWorld(p, V)); }
