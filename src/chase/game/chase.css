@@ -43,7 +43,9 @@ body.hurt::after { animation: hurt 0.6s ease-out; }
 #cool { visibility: hidden; height: 6px; width: min(96px, 100%); margin: 5px auto 0; border-radius: 3px; background: rgb(27 19 13 / 0.6); overflow: hidden; }
 #cool i { display: block; height: 100%; background: var(--amber); transform-origin: left; }
 #score { justify-self: end; display: grid; justify-items: end; font-weight: 700; font-variant-numeric: tabular-nums; font-size: 0.875rem; }
-#points { font-size: min(1.75rem, 11vw); font-weight: 900; line-height: 1.1; }
+#purse { display: flex; align-items: baseline; gap: 6px; } #points { font-size: min(1.75rem, 11vw); font-weight: 900; line-height: 1.1; }
+/* What everything counts times: grows with the stars and with every dodge */
+#worth { font-size: 1.125rem; font-weight: 900; font-style: normal; line-height: 1; } #worth.pop { animation: pop 0.3s; } #food.good { color: var(--green); }
 #loss:not([hidden]) { display: flex; flex-wrap: wrap; justify-content: end; align-items: baseline; column-gap: 5px; color: #ff8d80; line-height: 1.25; } #loss small { font-size: 0.75rem; color: var(--cream); }
 /* How much is left, and for a moment behind it what has just been lost */
 .bar { --left: 1; display: flex; align-items: center; gap: 4px; margin-top: 5px; }
@@ -74,6 +76,7 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 #pads { position: fixed; z-index: 2; right: var(--r); bottom: var(--b); }
 #pads button { position: absolute; right: 0; bottom: 0; width: 66px; height: 66px; font-size: min(1.0625rem, 28px); }
 #pads #jump { width: 92px; height: 92px; font-size: min(1.5rem, 38px); } #pads #kick { right: 104px; bottom: 4px; } #pads #lie { right: 82px; bottom: 80px; width: 60px; height: 60px; font-size: min(0.9375rem, 24px); }
+#pads #kick.now { background: var(--amber); color: var(--ink); border-color: #fff; transform: scale(1.15); box-shadow: 0 0 0 7px rgb(255 192 67 / 0.35); }
 #pads #jump.now { background: var(--red); color: #fff; border-color: #fff; transform: scale(1.18); transform-origin: 100% 100%; box-shadow: 0 0 0 8px rgb(255 75 58 / 0.35); }
 /* The ring fills as the light does; above the jump button, with a mouse in the corner */
 #sun { --sun: 1; position: fixed; z-index: 2; right: calc(var(--r) + 2px); bottom: calc(var(--b) + 104px); width: 68px; height: 68px; display: grid; place-content: center; justify-items: center; border: 0; color: rgb(255 243 223 / 0.75); background: radial-gradient(circle, #3b2a1c 60%, transparent 62%), conic-gradient(var(--amber) calc(var(--sun) * 360deg), rgb(27 19 13 / 0.75) 0); }
@@ -116,6 +119,7 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 @media (orientation: landscape) {
   .cover { align-items: flex-start; text-align: left; padding-left: max(var(--l), 5vw); background: linear-gradient(90deg, rgb(9 6 4 / 0.9) 20%, rgb(9 6 4 / 0.45) 56%, transparent 66%), radial-gradient(44vw 78vh at 75% 50%, transparent 40%, rgb(9 6 4 / 0.82)); }
   .cover h1 { width: min(52vw, 104vh, 900px); } .slogan { margin-left: 1vw; font-size: clamp(0.9375rem, 1.9vw, 1.5rem); }
+  .shop ul { grid-template-columns: 1fr 1fr; } .card:has(.shop) { width: min(100%, 640px); } .card.intro:has(.shop) { width: min(62vw, 600px); }
   .foot { flex-direction: row; gap: 14px; } .cover .press { padding: 0 14px; } .cover .press.wait { margin-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .cover .press { animation: none; } }
@@ -124,6 +128,18 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 .card h1 { margin: 0 0 6px; font-size: min(2.125rem, 8vw); font-weight: 900; line-height: 1.15; text-wrap: balance; }
 .card p { margin: 0 0 12px; text-wrap: pretty; }
 .card .big { font-size: 2.5rem; font-weight: 900; line-height: 1.1; color: var(--amber); font-variant-numeric: tabular-nums; }
+.card .big small { margin-left: 8px; font-size: 1rem; font-weight: 700; color: var(--cream); }
+.haul { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
+/* What can be bought with it: one row each, all of the row is the button */
+.shop { margin: 0 0 14px; font-variant-numeric: tabular-nums; } .shop h2 { display: flex; align-items: baseline; justify-content: space-between; margin: 0 0 6px; font-size: 1.125rem; font-weight: 900; }
+.shop h2 span { font-size: 0.875rem; font-weight: 700; } .shop h2 b { color: var(--amber); font-size: 1.25rem; font-weight: 900; }
+.shop ul { clear: both; display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.shop button { width: 100%; min-height: 54px; display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 12px; padding: 5px 12px; border-radius: 12px; border-color: rgb(255 192 67 / 0.7); background: rgb(255 243 223 / 0.08); text-align: left; line-height: 1.35; cursor: pointer; touch-action: pan-y; }
+.shop .name { display: flex; align-items: baseline; gap: 7px; } .shop .name b { font-weight: 900; } .shop .name small { font-size: 0.75rem; color: rgb(255 243 223 / 0.75); }
+.shop i { display: flex; gap: 3px; } .shop u { width: 9px; height: 9px; border: 1.5px solid var(--amber); border-radius: 50%; } .shop u.on { background: var(--amber); }
+.shop .does { grid-row: 2; font-size: 0.8125rem; font-weight: 500; } .shop em { grid-area: 1 / 2 / span 2; font-style: normal; font-weight: 900; color: var(--amber); text-align: right; } .shop em small { display: block; font-size: 0.6875rem; font-weight: 700; line-height: 1.1; }
+.shop [aria-disabled='true'] { border-color: rgb(255 243 223 / 0.2); cursor: default; } .shop [aria-disabled='true'] em { color: rgb(255 243 223 / 0.75); }
+.shop button:active { background: rgb(255 192 67 / 0.3); color: var(--cream); } .shop .new { animation: got 0.5s ease-out; } @keyframes got { from { background: var(--amber); } }
 .card dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; margin: 0 0 18px; font-size: 0.9375rem; line-height: 1.4; }
 .card dt { font-weight: 700; color: var(--amber); } .card dd { margin: 0; }
 .go, .more { width: 100%; border-radius: 2rem; cursor: pointer; touch-action: pan-y; }
@@ -140,7 +156,8 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 @media (max-width: 560px) { #tools { left: calc(var(--l) + 4px); top: calc(var(--t) + 112px); } #toast { top: calc(var(--t) + 168px); } }
 @media (min-width: 900px) and (min-height: 600px) { #hud { grid-template-columns: 172px 1fr 172px; } .bar i { width: 150px; height: 16px; border-radius: 8px; } }
 @media (max-height: 640px) and (orientation: landscape) { #tap { left: auto; right: calc(var(--r) + 28px); margin: 0; } } /* beside the roach, not over it */
+@media (max-height: 700px) { .shop ~ .go { position: sticky; bottom: 4px; box-shadow: 0 0 0 6px rgb(27 19 13 / 0.9); } } /* in reach while one scrolls */
 @media (max-height: 480px) { #toast { top: calc(var(--t) + 52px + 1.625rem); } #tap { left: auto; right: calc(var(--r) + 28px); width: 140px; height: 140px; margin: 0; bottom: calc(var(--b) + 24px); } #panel { place-items: center; } .card { width: min(100%, 560px); padding: 14px 20px 16px; } .card h1 { font-size: 1.625rem; } .card dl { grid-template-columns: auto 1fr auto 1fr; font-size: 0.875rem; } }
-@media (prefers-reduced-motion: reduce) { #tap, #sun.full, #stars i.on, #stars.lost i.on, #toast.on, .bar.low { animation: none; } #combo.on { animation-name: show; } @keyframes show { 0%, 80% { opacity: 1; } 100% { opacity: 0; } } #toast { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #tap, #sun.full, #stars i.on, #stars.lost i.on, #toast.on, .bar.low, #worth.pop, .shop .new { animation: none; } #combo.on { animation-name: show; } @keyframes show { 0%, 80% { opacity: 1; } 100% { opacity: 0; } } #toast { transition: none; } }
 @media (orientation: landscape) { #panel:has(.intro) { place-items: center start; padding-left: max(var(--l), 7vw); background: linear-gradient(90deg, rgb(27 19 13 / 0.45), transparent 70%); } .card.intro { width: min(62vw, 420px); } }
 @media (orientation: landscape) and (max-height: 480px) { .card.intro { width: 62vw; } }

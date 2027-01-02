@@ -84,7 +84,7 @@ export function createInput(canvas) {
   addEventListener('pointerup', lift);
   addEventListener('pointercancel', lift);
   document.documentElement.addEventListener('mouseleave', () => { pointer.x = null; });
-  document.addEventListener('pointerlockchange', () => { if (locked()) pointer.free = false; });
+  document.addEventListener('pointerlockchange', () => { if (!locked()) return; pointer.free = false; if (!active) document.exitPointerLock(); }); // the last: it came too late, the game has stopped again
 
   function dropThumb() { Object.assign(thumb, { id: null, dx: 0, dy: 0, out: 0 }); knob.style.transform = stick.style.left = stick.style.top = ''; }
 

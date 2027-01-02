@@ -103,6 +103,7 @@ export class Crawler {
     this.way = new Vector3(1, 0, 0); // the way it goes, along the surface
     this.slack = new Vector3(); // by which the picture lags behind a step
     this.against = 0; // s pushed against a wall
+    this.range = this.winch = this.sprint = 1; // what it has learnt, see upgrades.js: m that its line gets; how much faster that pulls; and it dashes
     this.blocked = false; // by a wall, in this step,
     this.barrier = new Vector3(); // which faces there
     this.perched = false; // it stands where nobody could, because it cannot fall either
@@ -814,7 +815,7 @@ export class Crawler {
     const thing = this.target.object && this.lures?.(this.target.object) ? this.tug(this.target) : null;
     if (thing) { this.flick = { points: [thing], left: FLICK.tug }; return true; }
     if (this.grounded) this.leave(a.copy(this.way).multiplyScalar(this.pace).addScaledVector(this.hold, PUSH_OFF));
-    this.line = new Line(this.world, this.target, this.centre, this.velocity, this.look);
+    this.line = new Line(this.world, this.target, this.centre, this.velocity, this.look, this.winch);
     this.kicking = -1;
     this.delay = this.spent = 0;
     return true;
@@ -971,9 +972,9 @@ export class Crawler {
       this.hold.copy(UP);
       this.climbing = false;
       const fast = Math.hypot(velocity.x, velocity.z);
-      if (this.walking) this.pace = clamp((velocity.x * steer.x + velocity.z * steer.z) / steer.length(), 0, PACE.dash);
+      if (this.walking) this.pace = clamp((velocity.x * steer.x + velocity.z * steer.z) / steer.length(), 0, PACE.dash * this.sprint);
       else {
-        this.pace = Math.min(fast, PACE.dash);
+        this.pace = Math.min(fast, PACE.dash * this.sprint);
         if (fast > 0.05) way.set(velocity.x / fast, 0, velocity.z / fast);
       }
     } else this.pace = clamp(velocity.y, 0, PACE.run);

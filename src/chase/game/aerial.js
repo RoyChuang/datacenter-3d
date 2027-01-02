@@ -8,9 +8,8 @@ import { place as somewhere } from './skin.js';
 export const GRAVITY = 9.81;
 export const TOP_SPEED = 4.5; // m/s on the line
 
-// Where a line goes: where one aims, and no further than this. Just beside it will do as well, in rings round the middle:
+// Where a line goes: where one aims, and no further than the roach's `range`. Just beside it will do as well, in rings round the middle:
 // rad and how many, wider while there is no time to aim
-export const RANGE = 5.5; // m
 const NEAREST = 0.15;
 const RINGS = [[0, 1], [0.05, 6], [0.1, 8]];
 const IN_AIR = 1.5;
@@ -72,7 +71,7 @@ export function ahead(from, look, tilt) {
 
 // Where a line shot now would stick, into `target` (which holds the last one); false when there is nothing.
 // sight: { from, way }, from the camera to what one aims at; the line itself starts at the roach, which may have something else before it
-export function findAnchor({ world, bodies, centre, position, hold, grounded, host, lures }, { from, way }, target) {
+export function findAnchor({ world, bodies, centre, position, hold, grounded, host, lures, range }, { from, way }, target) {
   aside.crossVectors(way, UP);
   if (aside.lengthSq() < 1e-6) aside.set(1, 0, 0);
   above.crossVectors(aside.normalize(), way);
@@ -85,11 +84,11 @@ export function findAnchor({ world, bodies, centre, position, hold, grounded, ho
       const a = (i / count) * Math.PI * 2 + Math.PI / 2;
       beam.copy(way).addScaledVector(aside, Math.tan(off) * Math.cos(a)).addScaledVector(above, Math.tan(off) * Math.sin(a)).normalize();
       cut.copy(from).addScaledVector(beam, start);
-      let t = world.raycast(cut.x, cut.y, cut.z, beam.x, beam.y, beam.z, RANGE, hit) ? hit.t : Infinity;
-      t = Math.min(t, bodies?.reach(cut, beam, Math.min(t, RANGE), host).t ?? Infinity);
+      let t = world.raycast(cut.x, cut.y, cut.z, beam.x, beam.y, beam.z, range, hit) ? hit.t : Infinity;
+      t = Math.min(t, bodies?.reach(cut, beam, Math.min(t, range), host).t ?? Infinity);
       if (t === Infinity) continue;
       beam.subVectors(cut.addScaledVector(beam, t), centre);
-      const length = Math.min(beam.length() + 0.03, RANGE);
+      const length = Math.min(beam.length() + 0.03, range);
       beam.normalize();
       const solid = world.raycast(centre.x, centre.y, centre.z, beam.x, beam.y, beam.z, length, hit), by = bodies?.reach(centre, beam, solid ? hit.t : length, host), person = by?.person ?? null;
       if (!person && (!solid || !inside(hit))) continue;
@@ -120,18 +119,18 @@ export function findAnchor({ world, bodies, centre, position, hold, grounded, ho
 }
 
 // Where a line ends that finds nothing
-export function astray({ world, centre }, { from, way }) {
-  beam.copy(from).addScaledVector(way, RANGE).sub(centre).normalize();
-  const t = world.raycast(centre.x, centre.y, centre.z, beam.x, beam.y, beam.z, RANGE, hit) ? hit.t : RANGE;
+export function astray({ world, centre, range }, { from, way }) {
+  beam.copy(from).addScaledVector(way, range).sub(centre).normalize();
+  const t = world.raycast(centre.x, centre.y, centre.z, beam.x, beam.y, beam.z, range, hit) ? hit.t : range;
   return new Vector3().copy(centre).addScaledVector(beam, t);
 }
 
 export class Line {
   // target: see findAnchor()
-  constructor(world, { x, y, z, nx, nz, person = null, seat = null, object = null }, centre, velocity, heading) {
+  constructor(world, { x, y, z, nx, nz, person = null, seat = null, object = null }, centre, velocity, heading, winch = 1) {
     this.world = world;
     this.person = person; this.seat = seat; this.object = object; // what it sticks to, if that can move
-    this.winch = person ? PULL_TO : PULL;
+    this.winch = winch * (person ? PULL_TO : PULL);
     this.points = [new Vector3(x, y, z)]; // the anchor, then the bends
     this.sides = [null]; // for every bend the direction away from the edge
     this.direct = heading.x * nx + heading.z * nz < -0.5 || y - centre.y < BELOW; // straight to a wall ahead instead of swinging into it

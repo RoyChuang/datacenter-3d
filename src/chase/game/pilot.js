@@ -1,5 +1,4 @@
 import { Vector3 } from 'three';
-import { RANGE } from './aerial.js';
 import { route } from './route.js';
 
 // For two thumbs: one taps where the roach should go and it does the rest. On the ground it stands on it walks there; to
@@ -43,7 +42,7 @@ export class Pilot {
     const beside = hero.grounded && !hero.climbing && !hero.host && way.y < 0 ? (from.y - hero.position.y) / -way.y : Infinity;
     if (beside < start && this.world.raycast(from.x + way.x * beside, hero.position.y + LEVEL, from.z + way.z * beside, 0, -1, 0, 2 * LEVEL, hit) && hit.ny > 0.7) { this.walk(); return; }
     p.copy(from).addScaledVector(way, start);
-    const far = hero.bodies.reach(p, way, RANGE, hero.host).t, solid = this.world.raycast(p.x, p.y, p.z, way.x, way.y, way.z, RANGE, hit);
+    const far = hero.bodies.reach(p, way, hero.range, hero.host).t, solid = this.world.raycast(p.x, p.y, p.z, way.x, way.y, way.z, hero.range, hit);
     if (solid && hit.t < far && hit.ny > 0.7 && hero.grounded && !hero.climbing && !hero.host && Math.abs(hit.y - hero.position.y) < LEVEL) this.walk();
     else { this.pulls = this.fresh = true; this.place = solid && hit.t < far && hit.ny > 0.7 ? { x: hit.x, y: hit.y, z: hit.z } : null; }
   }

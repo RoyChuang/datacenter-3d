@@ -1,11 +1,12 @@
-import { ANGER, CROWD, CUP, DAMAGE, DODGE, GEAR, HERO, LULL, NOISE, RIDE, SHOUT, SIGHT, STARS, STRIKE, SUN } from './rules.js';
+import { ANGER, CROWD, CUP, DAMAGE, DODGE, FEAR, GEAR, HERO, LULL, NOISE, RIDE, SHOUT, SIGHT, STARS, STRIKE, SUN } from './rules.js';
+import { perks as upgraded } from './upgrades.js';
 import { Wanted } from './wanted.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
 /* The whole hunt, without anything to see. The game moves the roach and draws the people; this decides what they do.
 
-   const chase = new Chase({ world, nav, guards });
+   const chase = new Chase({ world, nav, guards, perks }); // perks: see upgrades.js
    const events = chase.step(dt, {
      x, y, z, n: {x, y, z}, v: {x, y, z},  // where it stands, away from the surface, velocity
      speed, light, hidden,                 // m/s; 0 dark .. 1 bright; something close above it
@@ -19,14 +20,18 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
    chase.tap()                             // out from under the cup, off the glue
    chase.threat, chase.tempo                // the blow that is about to hit, or null; how fast time should go meanwhile, 0..1
    chase.dodge()                           // leaps out of its way: that one misses
+   chase.scary, chase.boo()                 // whose face it is at, or null; frightens them, and those around
+   chase.fear, chase.haul, chase.worth     // what it has spread today, in all and by what; what everything counts times just now
    chase.bright, chase.flare()             // whether the great light is ready; blinds everybody */
 export class Chase {
-  constructor({ world, nav, guards, random = Math.random }) {
-    Object.assign(this, { world, nav, guards, random });
+  constructor({ world, nav, guards, perks = upgraded(), random = Math.random }) {
+    Object.assign(this, { world, nav, guards, perks, random });
     this.wanted = new Wanted();
     this.health = HERO.health; this.armour = HERO.armour; this.stun = 0; this.safe = 0; this.prey = false; this.cup = null; this.escapes = 0; this.over = null; this.dead = false;
     this.clouds = []; this.gas = 0; this.choke = 'spray'; this.cough = 0; this.traps = []; this.glue = null; this.time = 0; this.events = []; this.sound = 0; this.again = 0; this.crash = null; this.blame = 0; this.kicked = false; this.was = {}; this.saw = new Set(); this.calls = []; this.hoarse = 0; this.sun = 1; this.ride = null;
     this.lull = 0; // s with nobody after it
+    this.fear = 0; this.haul = { scare: 0, dodge: 0, wreck: 0, eat: 0, home: 0 }; this.tops = new Set(); this.wave = { n: 0, points: 0, next: [] }; this.cry = false; // wave: how many have screamed one after the other, and who is next; cry: somebody just has
+    this.feints = perks.feints; this.feint = false; // how often it still can play dead before their eyes, and whether it does
     this.threat = null; this.evade = 0; this.chain = this.dodges = this.longest = 0; // evade: s in which nothing hits it; how many blows have missed in a row, in all, and the longest row
   }
 
@@ -44,11 +49,11 @@ export class Chase {
     const w = this.wanted;
     this.charge(dt / SUN.wait);
     this.stun = Math.max(0, this.stun - dt); this.safe = Math.max(0, this.safe - dt); this.evade = Math.max(0, this.evade - dt);
-    // Playing dead only fools those who were not looking just then
+    // Playing dead only fools those who were not looking just then, unless it has learnt to
     const lie = h.lie && !h.air && !this.stun && !this.cup;
-    if (lie && !this.was.lie) { this.dead = w.state !== 'hunted'; this.emit(this.dead ? 'dead' : 'bluff'); }
-    if (!lie) this.dead = false;
-    const hero = { ...h, dead: this.dead, stun: this.stun, safe: this.safe, prey: this.prey, cup: this.cup, glue: !!this.glue };
+    if (lie && !this.was.lie) { const seen = w.state === 'hunted'; this.feint = seen && this.feints > 0 && !h.host; if (this.feint) this.feints--; this.dead = !seen || this.feint; this.emit(this.feint ? 'feint' : this.dead ? 'dead' : 'bluff'); }
+    if (!lie) this.dead = this.feint = false;
+    const hero = { ...h, dead: this.dead, feint: this.feint, stun: this.stun, safe: this.safe, prey: this.prey, cup: this.cup, glue: !!this.glue };
     this.hero = hero;
     this.listen(dt, h, hero);
 
@@ -59,9 +64,9 @@ export class Chase {
     if (h.kick && !this.kicked) this.kick(h);
     if (!h.kick) this.kicked = false;
 
-    const cried = this.cling(dt, h), seen = !this.cup && (cried || this.guards.some((g) => g.sure));
+    this.cling(dt, h); this.spread(dt); const seen = !this.cup && (this.cry || this.guards.some((g) => g.sure)); this.cry = false;
     if (w.state === 'calm') this.saw = new Set(); else for (const g of this.guards) if (g.sure && !this.saw.has(g.id)) { this.saw.add(g.id); const up = this.saw.size > 1 ? w.add(STARS.crime.witness) : null; if (up) this.emit(up, { stars: w.stars }); }
-    const news = this.cup ? null : w.step(dt, seen, h, { hidden: h.hidden, dead: this.dead });
+    const news = this.cup ? null : w.step(dt, seen, h, { hidden: h.hidden, dead: this.dead, feint: this.feint });
     if (news) this.emit(news, { stars: w.stars });
     if (news === 'start' && this.blame > 0) { const up = w.add(this.blame); this.blame = 0; if (up) this.emit(up, { stars: w.stars }); }
     this.orders(dt, news);
@@ -97,15 +102,44 @@ export class Chase {
   // Something has fallen down: those around look there. The loudest of a moment counts
   clatter(p, reach) { if (reach > (this.crash?.reach ?? 0)) this.crash = { p: { x: p.x, y: p.y, z: p.z, n: { x: 0, y: 1, z: 0 } }, reach }; }
 
-  // Something is broken. p: where; price: NT$; owner: the id of whose it was, or null; yours: the roach did it, not a colleague
+  // ---------------- fear ----------------
+  get worth() { return this.wanted.bonus * (1 + FEAR.step * Math.min(this.chain, FEAR.chain)); }
+  earn(kind, base, k = this.worth) { const n = Math.round(base * k); this.fear += n; this.haul[kind] += n; return n; }
+  startles(g) { return g.scare <= 0 && g.panic <= 0 && g.blind <= 0 && g.stagger <= 0; }
+  get scary() {
+    const h = this.hero; if (!h?.host || h.gone || this.cup || this.stun > 0 || this.over) return null;
+    const g = this.guards.find((o) => o.id === h.host.id); return g && this.startles(g) && dist(h, g.eye) < FEAR.face ? g : null;
+  }
+
+  boo() { const g = this.scary; if (g) this.scream(g); return !!g; }
+  // The first one, or whoever the one before has set off
+  scream(g, first = true) {
+    const { wave, perks } = this, w = this.wanted; if (first) Object.assign(wave, { n: 0, points: 0, next: [] });
+    g.scare = RIDE.again; g.panic = RIDE.panic; g.itch = 0; g.dash = null; this.cry = true;
+    const points = this.earn('scare', FEAR.scream * (1 + perks.more * wave.n++)); wave.points += points;
+    this.emit('scream', { by: g.id, n: wave.n, points, sum: wave.points });
+    const up = w.add(first ? STARS.crime.head : STARS.crime.scream); if (up) this.emit(up, { stars: w.stars });
+    const far = (o) => Math.hypot(o.at.x - g.at.x, o.at.z - g.at.z), h = this.hero;
+    for (const o of [...this.guards].sort((a, b) => far(a) - far(b))) if (o !== g && far(o) < perks.loud && this.startles(o) && !wave.next.some((c) => c.g === o)) wave.next.push({ g: o, left: FEAR.hop * (0.7 + 0.6 * this.random()) });
+    if (!first) return;
+    const [soon, late] = SHOUT.delay; for (const o of this.guards) if (o !== g && far(o) < RIDE.loud) this.calls.push({ g: o, p: { x: h.x, y: h.y, z: h.z, n: h.n }, left: soon + this.random() * (late - soon) });
+  }
+  spread(dt) {
+    const { wave, perks } = this; for (const c of wave.next) c.left -= dt;
+    const due = wave.next.filter((c) => c.left <= 0); wave.next = wave.next.filter((c) => c.left > 0);
+    for (const { g } of due) if (wave.n < perks.most && this.startles(g)) this.scream(g, false);
+  }
+
+  // Something is broken. Returns what that is worth. p: where; price: NT$; owner: the id of whose it was, or null; yours: the roach did it, not a colleague
   wreck({ p, price = 0, owner = null, yours = true, kind }) {
-    if (this.over) return;
+    if (this.over) return 0;
+    const points = this.earn('wreck', FEAR.wreck + price / FEAR.price);
     if (yours && price >= DAMAGE.dear) {
       const heat = DAMAGE.least + (DAMAGE.most - DAMAGE.least) * Math.min(1, price / DAMAGE.top);
       if (this.wanted.state === 'calm') this.blame = Math.min(DAMAGE.blame, this.blame + heat); else { const up = this.wanted.add(heat); if (up) this.emit(up, { stars: this.wanted.stars }); }
     }
-    const g = this.guards.find((o) => o.id === owner); if (!g || Math.hypot(g.at.x - p.x, g.at.z - p.z) > ANGER.hears) return;
-    g.angry = ANGER.lasts; g.grudge = { x: p.x, y: p.y, z: p.z, n: { x: 0, y: 1, z: 0 } }; this.again = 0; this.emit('angry', { by: g.id, kind });
+    const g = this.guards.find((o) => o.id === owner); if (!g || Math.hypot(g.at.x - p.x, g.at.z - p.z) > ANGER.hears) return points;
+    g.angry = ANGER.lasts; g.grudge = { x: p.x, y: p.y, z: p.z, n: { x: 0, y: 1, z: 0 } }; this.again = 0; this.emit('angry', { by: g.id, kind }); return points;
   }
 
   // It has been quiet for too long: the nearest one who walks about has heard something
@@ -167,7 +201,7 @@ export class Chase {
   missed(g, a) {
     if (!a.meant || this.stun > 0 || this.cup || this.over) return;
     const w = this.wanted; this.longest = Math.max(this.longest, ++this.chain); this.dodges++; this.charge(DODGE.sun);
-    this.emit('dodged', { by: g.id, kind: a.kind, p: { ...a.p }, chain: this.chain, late: !!a.late, points: Math.round(DODGE.points * Math.min(this.chain, DODGE.most) * (a.late ? DODGE.shave : 1) * w.bonus) });
+    this.emit('dodged', { by: g.id, kind: a.kind, p: { ...a.p }, chain: this.chain, late: !!a.late, points: this.earn('dodge', FEAR.dodge * (a.late ? DODGE.shave : 1)) });
     const up = w.add(STARS.crime.dodge); if (up) this.emit(up, { stars: w.stars });
   }
 
@@ -187,7 +221,7 @@ export class Chase {
   }
 
   hurt(by) {
-    const before = { armour: this.armour, health: this.health }, left = STRIKE[by].harm - this.armour;
+    const before = { armour: this.armour, health: this.health }, left = STRIKE[by].harm * (1 - this.perks.shell) - this.armour;
     this.armour = Math.max(0, -left); this.health = Math.max(0, this.health - Math.max(0, left));
     if (this.health <= 0) { this.over = by; this.emit('over', { by }); return; }
     const { chain } = this; this.stun = before.armour ? HERO.daze : HERO.stun; this.safe = this.stun + HERO.safe * 0.5; this.prey = !before.armour; this.chain = 0;
@@ -197,31 +231,26 @@ export class Chase {
   }
 
   // ---------------- on somebody ----------------
-  // Whoever it sits on knows nothing of it until somebody else calls out; then it itches. What they do about it. True when they scream
+  // Whoever it sits on knows nothing of it until somebody else calls out; then it itches. What they do about it
   cling(dt, h) {
     for (const g of this.guards) if (g.id !== h.host?.id) { g.itch = Math.max(0, g.itch - dt); g.patience = Math.min(RIDE.itch, g.patience + RIDE.calm * dt); }
-    if (!h.host || this.cup || h.gone) { this.ride = null; return false; }
+    if (!h.host || this.cup || h.gone) { this.ride = null; return; }
     const g = this.guards.find((o) => o.id === h.host.id), { limb } = h.host;
     if (this.ride?.by !== g.id) { this.ride = { by: g.id, head: 0, told: 0 }; this.emit('aboard', { by: g.id }); }
+    if (limb === 'head' && !this.tops.has(g.id)) { this.tops.add(g.id); this.emit('top', { by: g.id, points: this.earn('scare', FEAR.top) }); }
     const ride = this.ride, teller = this.guards.find((o) => o !== g && o.sure);
     if (teller && !ride.told) { g.itch = Math.max(g.itch, RIDE.told); this.emit('onyou', { by: teller.id, to: g.id }); }
     ride.told = teller ? RIDE.knows : Math.max(0, ride.told - dt);
-    if (g.blind > 0 || g.stagger > 0 || g.panic > 0) { ride.head = 0; return false; }
-    if (!ride.told) { ride.head = 0; g.itch = Math.max(0, g.itch - dt); return false; }
+    if (g.blind > 0 || g.stagger > 0 || g.panic > 0) { ride.head = 0; return; }
+    if (!ride.told) { ride.head = 0; g.itch = Math.max(0, g.itch - dt); return; }
     ride.head = limb === 'head' ? ride.head + dt : 0;
-    if (ride.head > RIDE.head && g.scare <= 0) {
-      g.scare = RIDE.again; g.panic = RIDE.panic; g.itch = 0; g.dash = null;
-      const [soon, late] = SHOUT.delay; for (const o of this.guards) if (o !== g && Math.hypot(o.at.x - g.at.x, o.at.z - g.at.z) < RIDE.loud) this.calls.push({ g: o, p: { x: h.x, y: h.y, z: h.z, n: h.n }, left: soon + this.random() * (late - soon) });
-      const up = this.wanted.add(STARS.crime.head); this.emit('scream', { by: g.id }); if (up) this.emit(up, { stars: this.wanted.stars });
-      return true;
-    }
-    if (g.swat || g.action) return false;
+    if (ride.head > RIDE.head && g.scare <= 0) { this.scream(g); return; }
+    if (g.swat || g.action) return;
     const front = h.n.x * Math.sin(g.yaw) + h.n.z * Math.cos(g.yaw) > 0.3; g.itch += (dt * RIDE.fast[limb === 'trunk' ? (front ? 'front' : 'back') : limb]) / g.patience;
-    if (g.itch < 1) return false;
+    if (g.itch < 1) return;
     const kind = limb === 'shin' ? 'shake' : 'pat';
     g.swat = { kind, t: 0, wind: STRIKE[kind].wind, p: { x: h.x, y: h.y, z: h.z }, n: h.n, limb, side: h.host.side, locked: false, done: false }; g.phone = false;
     this.emit('itch', { by: g.id, kind });
-    return false;
   }
 
   // The hand comes down, or the leg has been shaken for long enough
@@ -279,8 +308,11 @@ export class Chase {
     } else if (c.left <= 0) { this.over = 'cup'; this.emit('over', { by: 'cup' }); }
   }
 
-  // Returns what the food is worth, and how much health it gave back
-  eat() { const w = this.wanted, healed = Math.min(HERO.meal, HERO.health - this.health); this.health += healed; this.charge(SUN.meal); const up = w.state !== 'calm' ? w.add(STARS.crime.eat) : null; if (up) this.emit(up, { stars: w.stars }); return { bonus: w.bonus, healed }; }
+  // Returns what the food is worth, times what, and how much health it gave back
+  eat() { const w = this.wanted, healed = Math.min(HERO.meal, HERO.health - this.health); this.health += healed; this.charge(SUN.meal); const up = w.state !== 'calm' ? w.add(STARS.crime.eat) : null; if (up) this.emit(up, { stars: w.stars }); const k = this.worth; return { points: this.earn('eat', FEAR.meal), worth: k, healed }; }
+
+  // Through its door: also for those that are after it. Returns what it has got together
+  home() { this.earn('home', FEAR.home * this.wanted.stars, 1); return this.fear; }
 
   kick(h) {
     for (const g of this.guards) {

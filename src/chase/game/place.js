@@ -39,17 +39,18 @@ const ROUTES = [
   [[13.6, 3.3], [13.4, 2.1], [10, 1.8], [4.2, 2.2], [11.8, 2.2]], // from the meeting room
 ];
 
-// How many sit in the block in the middle, how many across the entrance and how many walk about on each day; how many blows
-// have to be dodged until the nest is open; and how much food lies around at a time, and across the entrance besides. From the
-// last day on it stays the same
+// How many sit in the block in the middle, how many across the entrance and how many walk about on each day; how much
+// fear it takes until the nest is open; and how much food lies around at a time, and across the entrance besides. After the
+// last day only the fear gets more
 const DAYS = [
-  { sit: 3, far: 2, walk: 3, need: 10, food: 10, more: 3 },
-  { sit: 4, far: 2, walk: 4, need: 14, food: 12, more: 3 },
-  { sit: 4, far: 3, walk: 4, need: 18, food: 14, more: 3 },
-  { sit: 5, far: 3, walk: 5, need: 22, food: 15, more: 4 },
-  { sit: 5, far: 4, walk: 5, need: 26, food: 16, more: 4 },
+  { sit: 3, far: 2, walk: 3, need: 1000, food: 10, more: 3 },
+  { sit: 4, far: 2, walk: 4, need: 1800, food: 12, more: 3 },
+  { sit: 4, far: 3, walk: 4, need: 2800, food: 14, more: 3 },
+  { sit: 5, far: 3, walk: 5, need: 4000, food: 15, more: 4 },
+  { sit: 5, far: 4, walk: 5, need: 5500, food: 16, more: 4 },
 ];
-export const plan = (day) => DAYS[Math.min(day, DAYS.length) - 1];
+const MORE = 1500; // a day
+export const plan = (day) => { const d = DAYS[Math.min(day, DAYS.length) - 1]; return { ...d, need: d.need + MORE * Math.max(0, day - DAYS.length) }; };
 export const MOST = { people: FULL.length + Math.max(...DAYS.map((d) => d.sit + d.far + d.walk)), food: Math.max(...DAYS.map((d) => d.food + d.more)) };
 
 // The people of a day: some at their desks, some walking about; on the cover only where they do not step on the hero

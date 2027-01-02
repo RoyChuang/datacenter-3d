@@ -7,7 +7,7 @@ const $ = (s) => document.querySelector(s);
 const RED = '#ff4b3a', AMBER = '#ffc043', GREEN = '#4de08a', CREAM = '#fff3df', HEAT = ['#4de08a', '#a8ee4a', '#ffe14a', '#ffb53a', '#ff8a3a'];
 
 export function createHud(nav) {
-  const el = { hud: $('#hud'), jump: $('#jump'), marks: $('#marks'), stars: [...$('#stars').children], box: $('#stars'), state: $('#state'), cool: $('#cool'), points: $('#points'), food: $('#food'), loss: $('#loss'), sum: $('#loss b'), health: $('#health'), armour: $('#armour'), keys: $('#keys'), toast: $('#toast'), combo: $('#combo'), pads: $('#pads'), stick: $('#stick'), tap: $('#tap'), sun: $('#sun'), flash: $('#flash'), sight: $('#sight'), from: $('#tap span'), panel: $('#panel'), tools: $('#tools'), pause: $('#pause'), mute: $('#mute') };
+  const el = { hud: $('#hud'), jump: $('#jump'), marks: $('#marks'), stars: [...$('#stars').children], box: $('#stars'), state: $('#state'), cool: $('#cool'), points: $('#points'), food: $('#food'), loss: $('#loss'), sum: $('#loss b'), worth: $('#worth'), kick: $('#kick'), health: $('#health'), armour: $('#armour'), keys: $('#keys'), toast: $('#toast'), combo: $('#combo'), pads: $('#pads'), stick: $('#stick'), tap: $('#tap'), sun: $('#sun'), flash: $('#flash'), sight: $('#sight'), from: $('#tap span'), panel: $('#panel'), tools: $('#tools'), pause: $('#pause'), mute: $('#mute') };
   const map = $('#map').getContext('2d'), SIZE = 232, VIEW = 4.6, scale = SIZE / 2 / VIEW;
   const text = (node, t) => { if (node.textContent !== t) node.textContent = t; };
   const bar = (node, name, share) => { const v = share.toFixed(3); if (node.was === v) return; node.was = v; node.style.setProperty('--left', v); set(node, 'none', share <= 0); node.setAttribute('aria-label', `${name} ${Math.ceil(share * 100)}%`); };
@@ -106,14 +106,15 @@ export function createHud(nav) {
     chart, arrows, touches, keys, pauseButton: el.pause, muteButton: el.mute,
     resize() { due = 0; for (const o of marks) o.text = ''; },
     show(on) { el.hud.hidden = el.sun.hidden = el.pads.hidden = el.stick.hidden = el.tools.hidden = el.marks.hidden = !on; due = 0; if (!on) { el.tap.hidden = true; el.combo.className = ''; set(el.toast, 'on', false); } },
-    status(dt, { chase, guards, points, loss, need, dashing, home }) {
+    status(dt, { chase, guards, loss, need, dashing, home }) {
       bill = loss - bill > 5 ? bill + (loss - bill) * (1 - Math.exp(-6 * dt)) : loss; el.loss.hidden = !loss; text(el.sum, money(bill === loss ? loss : Math.round(bill / 10) * 10)); // it runs up
       const w = chase.wanted, n = w.stars, odd = guards.some((g) => g.mark === '?');
       el.stars.forEach((s, i) => { set(s, 'on', i < n); set(s, 'next', i === n - 1); s.hidden = i >= w.top; }); set(el.box, 'lost', w.state === 'lost'); el.box.setAttribute('aria-label', `通緝 ${n} 顆星`);
-      const blind = chase.blind, on = chase.ride && guards[chase.ride.by], swat = on?.swat && !on.swat.done ? on.swat : null, near = chase.glue ? '被黏住了！' : swat ? (swat.kind === 'shake' ? '他在甩腳，往上爬！' : '他要拍了，快換位置！') : chase.inside ? '毒霧！快離開' : blind > 0 ? `全員閃瞎 ${Math.ceil(blind)} 秒` : chase.dead ? '裝死中' : on && w.state !== 'hunted' ? (on.panic > 0 ? '他嚇壞了，抓緊！' : chase.ride.told ? '他知道你在身上了！' : odd ? '旁邊有人在看，躲到另一側' : '他沒發現你') : w.state === 'hunted' ? '被追殺中！' : w.state === 'lost' ? (chase.hero?.hidden ? '躲得好，別出去' : '他們在找你，躲起來') : odd ? '有人起疑了' : home ? '回巢穴' : '沒人注意';
+      const blind = chase.blind, on = chase.ride && guards[chase.ride.by], swat = on?.swat && !on.swat.done ? on.swat : null, near = chase.glue ? '被黏住了！' : swat ? (swat.kind === 'shake' ? '他在甩腳，往上爬！' : '他要拍了，快換位置！') : chase.inside ? '毒霧！快離開' : blind > 0 ? `全員閃瞎 ${Math.ceil(blind)} 秒` : chase.dead ? '裝死中' : on && w.state !== 'hunted' ? (on.panic > 0 ? '他嚇壞了，抓緊！' : chase.ride.told ? '他知道你在身上了！' : odd ? '旁邊有人在看，躲到另一側' : '他沒發現你') : w.state === 'hunted' ? '被追殺中！' : w.state === 'lost' ? (chase.hero?.hidden ? '躲得好，別出去' : '他們在找你，躲起來') : odd ? '有人起疑了' : home ? '可以回家了' : '沒人注意';
       text(el.state, near); set(el.state, 'good', blind > 0); set(el.state, 'bad', (w.state === 'hunted' && !blind) || chase.inside || !!chase.glue || !!swat); set(el.state, 'odd', (w.state === 'lost' && !blind) || (w.state === 'calm' && odd));
       el.cool.style.visibility = w.state === 'lost' ? 'visible' : 'hidden'; el.cool.firstElementChild.style.transform = `scaleX(${w.share})`;
-      text(el.points, String(points)); text(el.food, `閃過 ${Math.min(chase.dodges, need)}/${need}${chase.dodges > need ? ` +${chase.dodges - need}` : ''}`); bar(el.health, '血量', chase.health / HERO.health); bar(el.armour, '護甲', chase.armour / HERO.armour); set(el.health, 'low', chase.health <= HERO.low && !chase.over);
+      text(el.points, chase.fear.toLocaleString('en-US')); text(el.food, home ? '帶回家才算數' : `目標 ${need.toLocaleString('en-US')}`); set(el.food, 'good', home);
+      const k = chase.worth, worth = k > 1 ? `×${k.toFixed(1)}` : ''; if (el.worth.textContent !== worth) { set(el.worth, 'pop', false); void el.worth.offsetWidth; set(el.worth, 'pop', true); el.worth.textContent = worth; el.worth.style.color = HEAT[Math.min(HEAT.length - 1, Math.floor(k - 1))]; } bar(el.health, '血量', chase.health / HERO.health); bar(el.armour, '護甲', chase.armour / HERO.armour); set(el.health, 'low', chase.health <= HERO.low && !chase.over);
       set(el.stick, 'dash', dashing);
       const sun = (Math.floor(chase.sun * 100) / 100).toFixed(2); if (el.sun.was !== sun) { el.sun.was = sun; el.sun.style.setProperty('--sun', sun); set(el.sun, 'full', chase.sun >= 1); el.sun.setAttribute('aria-label', chase.sun >= 1 ? '太陽拳，可以放了' : `太陽拳，充能 ${Math.floor(chase.sun * 100)}%`); }
       const cup = chase.over ? null : chase.cup ?? chase.glue; el.tap.hidden = !cup; el.sun.style.visibility = chase.cup ? 'hidden' : ''; el.pads.style.visibility = el.stick.style.visibility = cup ? 'hidden' : ''; if (cup) { el.tap.style.setProperty('--got', cup.got); el.tap.style.setProperty('--left', cup.whole ? cup.left / cup.whole : 0); text(el.from, chase.cup ? '掙脫杯子' : '掙脫黏蟑紙'); }
@@ -124,11 +125,12 @@ export function createHud(nav) {
     glare(dark, white) { const v = `${dark.toFixed(2)} ${white.toFixed(2)}`; if (el.flash.was === v) return; el.flash.was = v; el.flash.style.setProperty('--dark', dark.toFixed(2)); el.flash.style.setProperty('--white', white.toFixed(2)); },
     // Where the line goes: y 0..1 down the picture, null when there is nothing to aim at; on: it would hold
     sight(y, on) { el.sight.hidden = y === null; if (y === null) return; const v = `${(100 * y).toFixed(1)}%`; if (el.sight.was !== v) el.sight.style.top = el.sight.was = v; set(el.sight, 'on', on); },
-    // What the button for jumping does just now
-    act(does) { if (el.jump.was !== does) { el.jump.was = does; text(el.jump, { jump: '跳', hang: '放開', dodge: '閃！' }[does]); set(el.jump, 'now', does === 'dodge'); } },
-    dodged({ chain, late, points }) {
+    // What the buttons for jumping and kicking do just now
+    act(does, scares) { if (el.kick.was !== scares) { el.kick.was = scares; text(el.kick, scares ? '嚇！' : '踢'); set(el.kick, 'now', scares); } if (el.jump.was !== does) { el.jump.was = does; text(el.jump, { jump: '跳', hang: '放開', dodge: '閃！' }[does]); set(el.jump, 'now', does === 'dodge'); } },
+    // Something that pays: what, how many in a row, and what it is worth; big: louder
+    cheer(what, chain, note, big) {
       quiet = 0; // in place of what has just been said
-      el.combo.innerHTML = `<b>${late ? '好險！' : '閃過！'}</b><span>${chain > 1 ? `連閃 ${chain}　` : ''}+${points}</span>`; el.combo.style.setProperty('--hot', Math.min(1, (chain - 1) / 4)); el.combo.style.color = HEAT[Math.min(chain, HEAT.length) - 1]; el.combo.className = late ? 'on late' : 'on';
+      el.combo.innerHTML = `<b>${what}</b><span>${note}</span>`; el.combo.style.setProperty('--hot', Math.min(1, (chain - 1) / 4)); el.combo.style.color = HEAT[Math.min(chain, HEAT.length) - 1]; el.combo.className = big ? 'on late' : 'on';
       el.combo.style.animation = 'none'; void el.combo.offsetWidth; el.combo.style.animation = '';
     },
     flash() { document.body.classList.remove('hurt'); void document.body.offsetWidth; document.body.classList.add('hurt'); },
@@ -136,7 +138,7 @@ export function createHud(nav) {
     // html: one .card; its main button (.go) has the focus as soon as the panel reacts, a second one may be .more
     panel(html, wire) {
       clearTimeout(focus); el.tools.append(el.mute); el.panel.hidden = !html; if (!html) return;
-      el.panel.innerHTML = html; el.panel.firstElementChild.prepend(el.mute); wire?.(el.panel); opened = performance.now(); focus = setTimeout(() => el.panel.querySelector('.go').focus({ preventScroll: true }), CALM);
+      el.panel.innerHTML = html; el.panel.scrollTop = 0; el.panel.firstElementChild.prepend(el.mute); wire?.(el.panel); opened = performance.now(); focus = setTimeout(() => el.panel.querySelector('.go').focus({ preventScroll: true }), CALM);
     },
   };
 }

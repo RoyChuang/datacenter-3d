@@ -24,11 +24,11 @@ export const STARS = {
   top: 5, // from the first day on: few play for long, and nobody should miss half of it
   hunters: [0, 1, 2, 3, 4, Infinity], // how many people are after the roach; each new star brings one more, with the next of GEAR, the last one everybody, up from their desks as well
   rise: [0, 0.065, 0.06, 0.055, 0.05, 0], // heat per second in plain view
-  crime: { eat: 0.35, kick: 0.7, escape: 0.5, witness: 0.12, head: 0.7, dodge: 0.08 },
+  crime: { eat: 0.35, kick: 0.7, escape: 0.5, witness: 0.12, head: 0.7, scream: 0.1, dodge: 0.08 }, // head: whoever it sits on screams; scream: each one that sets off
   cool: [0, 9, 6, 6, 6, 6], // s out of sight until one star goes, and with the first one the hunt is over: 9 s with one, 33 with five
-  hidden: 1.25, outside: 1.2, dead: 1.5, // faster under cover, outside the searched area, playing dead
+  hidden: 1.25, outside: 1.2, dead: 1.5, feint: 4, // faster under cover, outside the searched area, playing dead, and when they have seen it die
   area: [0, 1.6, 2, 2.4, 2.8, 3.1], grow: 0.1, // radius of the searched area
-  bonus: [1, 1.5, 2, 2.5, 3, 4], // what food is worth
+  bonus: [1, 1.5, 2, 2.5, 3, 4], // what mischief is worth, see FEAR
 };
 
 // When everybody is after it: they get up one after the other, `wave` s later per m; the first `close` crowd in on it, each of
@@ -73,9 +73,20 @@ export const DODGE = {
   time: [0, 1, 0.88, 0.78, 0.7, 0.62], // s, real ones, by stars
   lasts: 0.2, // s in which nothing hits it, at least
   late: 0.45, // share of the time that is left, below which it is a close shave, worth `shave` times as much
-  points: 20, shave: 2, most: 5, // times the length of the chain, up to `most`, and STARS.bonus
+  shave: 2,
   sun: 0.05, // what it gives to the great light
   strikers: [0, 1, 1, 2, 2, 3], gap: 0.5, // how many strike at a time, and s between them
+};
+
+// Fear is what it is all about: mischief spreads it, and only what the roach brings home is its own. All of it counts times
+// STARS.bonus and times the chain of dodges, `step` more for each of them up to `top`: it pays best with everybody behind it
+export const FEAR = {
+  scream: 80, // somebody it frightens. That sets off those around, `hop` s later each, and they others; how far and how many: upgrades.js
+  face: 0.3, hop: 0.26, // m from the eyes at which it can frighten whoever it sits on
+  top: 30, // up on a head, once a day for everybody
+  dodge: 20, meal: 40, wreck: 10, price: 200, // something breaks: and one more for so many NT$
+  step: 0.1, chain: 10,
+  home: 150, // for every star that it brings home with it
 };
 
 // Blows (`harm` above) go to the armour first, and only what is left of them to the health; fog creeps under the armour.
@@ -95,8 +106,8 @@ export const RIDE = {
 };
 
 // Something breaks. What is dearer than `dear` (NT$) raises the wanted level, by `least` up to `most` stars at `top`; done
-// unseen it is remembered, no more than `blame`, and counts as soon as the roach is found. `point`: NT$ for one point at the end of the day
-export const DAMAGE = { dear: 2500, least: 0.25, most: 1, top: 30000, blame: 1.5, point: 100 };
+// unseen it is remembered, no more than `blame`, and counts as soon as the roach is found
+export const DAMAGE = { dear: 2500, least: 0.25, most: 1, top: 30000, blame: 1.5 };
 // Whose it was gets up, looks there, and is the first after the roach, besides those who would be anyway. s it lasts; s they
 // look round; m from which they notice; how much faster they run; how many more that makes
 export const ANGER = { lasts: 25, look: 6, hears: 6, pace: 1.12, more: 1 };
