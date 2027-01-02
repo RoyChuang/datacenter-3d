@@ -48,13 +48,13 @@ const ROUNDS = { cleaner: [[-1.7, 3.5], [2.5, 2], [7.5, 1.9], [13, 2], [8, -1.9]
 // fear it takes until the nest is open; and how much food lies around at a time, and across the entrance besides. After the
 // last day only the fear gets more
 const DAYS = [
-  { sit: 3, far: 2, walk: 3, need: 1000, food: 10, more: 3 },
-  { sit: 4, far: 2, walk: 4, need: 1800, food: 12, more: 3 },
-  { sit: 4, far: 3, walk: 4, need: 2800, food: 14, more: 3 },
-  { sit: 5, far: 3, walk: 5, need: 4000, food: 15, more: 4 },
-  { sit: 5, far: 4, walk: 5, need: 5500, food: 16, more: 4 },
+  { sit: 3, far: 2, walk: 3, need: 800, food: 10, more: 3 },
+  { sit: 4, far: 2, walk: 4, need: 1400, food: 12, more: 3 },
+  { sit: 4, far: 3, walk: 4, need: 2100, food: 14, more: 3 },
+  { sit: 5, far: 3, walk: 5, need: 3000, food: 15, more: 4 },
+  { sit: 5, far: 4, walk: 5, need: 4100, food: 16, more: 4 },
 ];
-const MORE = 1500; // a day
+const MORE = 1100; // a day
 export const plan = (day) => { const d = DAYS[Math.min(day, DAYS.length) - 1]; return { ...d, need: d.need + MORE * Math.max(0, day - DAYS.length) }; };
 export const MOST = { people: 3 + FULL.length + Math.max(...DAYS.map((d) => d.sit + d.far + d.walk)), food: Math.max(...DAYS.map((d) => d.food + d.more)) };
 

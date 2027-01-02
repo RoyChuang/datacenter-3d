@@ -135,8 +135,9 @@ export function createHud(nav) {
       el.combo.style.animation = 'none'; void el.combo.offsetWidth; el.combo.style.animation = '';
     },
     // Who comes in: a card over the picture, and nothing else of the interface. null: over
-    intro(who) { document.body.classList.toggle('show', !!who); el.intro.hidden = !who; el.intro.className = ''; if (!who) return; el.intro.dataset.role = who.role; const [small, b, span] = el.intro.children; small.textContent = who.title; b.textContent = who.name; span.textContent = who.says; },
+    intro(who) { document.body.classList.toggle('show', !!who); el.intro.hidden = !who; el.intro.className = ''; if (!who) return; el.intro.dataset.role = who.role; const [small, b, span, i] = el.intro.children; i.textContent = ''; small.textContent = who.title; b.textContent = who.name; span.textContent = who.says; },
     named() { el.intro.className = 'named'; },
+    skips(how) { el.intro.lastElementChild.textContent = how; el.intro.classList.add('skips'); },
     flash() { document.body.classList.remove('hurt'); void document.body.offsetWidth; document.body.classList.add('hurt'); },
     setMuted(on) { el.mute.setAttribute('aria-pressed', String(!on)); },
     // html: one .card; its main button (.go) has the focus as soon as the panel reacts, a second one may be .more

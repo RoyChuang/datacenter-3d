@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { STRIKE } from '../rules.js';
 
-// What colleagues use besides the slipper, the cup and the spray. In metres, the front towards +x, y up
+// What people use besides the slipper, the cup and the spray. In metres, the front towards +x, y up
 
 const paint = (g, hex) => { const c = new THREE.Color(hex), n = g.attributes.position.count; return g.setAttribute('color', new THREE.BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => [c.r, c.g, c.b][i % 3]), 3)); };
 const join = (list) => new THREE.Mesh(mergeGeometries(list.map(([g, hex]) => paint(g, hex))), new THREE.MeshLambertMaterial({ vertexColors: true }));
@@ -35,10 +35,20 @@ function sheet() {
 export const POLE = 0.98;
 const stick = () => join([[rod(-0.16, POLE - 0.02, 0.0115, 0.0105), '#c99a5b'], [rod(POLE - 0.03, POLE, 0.0125), '#d8342a'], [rod(-0.17, -0.12, 0.013), '#d8342a'], [rod(-0.06, 0.06, 0.0135), '#2b2e35']]);
 
+// The gun of the boss: held at 0, a bottle of poison on top. The second part is what the other hand holds at FORE and pumps with
+export const MUZZLE = 0.47, FORE = 0.25;
+const along = (from, to, y, r0, r1) => rod(from, to, r0, r1).translate(0, y, 0);
+const gun = () => new THREE.Group().add(join([
+  [along(-0.17, 0.3, 0.068, 0.033), '#ffb91f'], [along(-0.19, -0.165, 0.068, 0.036), '#2b2e35'], [along(0.29, 0.31, 0.068, 0.037), '#2b2e35'], [along(0.3, 0.44, 0.068, 0.017), '#2b2e35'], [along(0.43, MUZZLE, 0.068, 0.021, 0.029), '#d8342a'],
+  [new THREE.CapsuleGeometry(0.056, 0.14, 8, 28).rotateZ(Math.PI / 2).translate(-0.01, 0.166, 0), '#5ad02f'], [new THREE.CylinderGeometry(0.0575, 0.0575, 0.085, 28).rotateZ(-Math.PI / 2).translate(-0.01, 0.166, 0), '#fff3df'], [along(0.1, 0.14, 0.166, 0.024), '#2b2e35'], [new THREE.CylinderGeometry(0.016, 0.02, 0.03, 14).translate(0, 0.106, 0), '#2b2e35'],
+  ...[1, -1].map((z) => [new THREE.CylinderGeometry(0.028, 0.028, 0.004, 3).rotateX(Math.PI / 2).translate(-0.01, 0.161, z * 0.058), '#d8342a']), // a warning sign
+  [new THREE.BoxGeometry(0.036, 0.11, 0.028).rotateZ(-0.22).translate(-0.01, -0.005, 0), '#2b2e35'], [new THREE.TorusGeometry(0.024, 0.0045, 6, 18).translate(0.04, 0.018, 0), '#2b2e35'],
+]), join([[along(FORE - 0.065, FORE + 0.065, 0.022, 0.026), '#d8342a'], ...[-0.04, 0, 0.04].map((x) => [along(FORE + x - 0.006, FORE + x + 0.006, 0.022, 0.0285), '#9c2019'])]));
+
 // A tin that stands on the floor and lets out fog
 const fogger = () => join([
   [new THREE.CylinderGeometry(0.036, 0.036, 0.07, 24).translate(0, 0.036, 0), '#c8372a'], [new THREE.CylinderGeometry(0.0363, 0.0363, 0.024, 24, 1, true).translate(0, 0.036, 0), '#fff3df'],
   [new THREE.CylinderGeometry(0.031, 0.037, 0.006, 24).translate(0, 0.073, 0), '#b9bfc4'], [new THREE.CylinderGeometry(0.037, 0.036, 0.004, 24).translate(0, 0.002, 0), '#b9bfc4'], [new THREE.CylinderGeometry(0.006, 0.008, 0.012, 12).translate(0, 0.081, 0), '#2b2e35'],
 ]);
 
-export const buildTools = () => ({ racket: racket(), sheet: sheet(), fogger: fogger(), stick: stick() });
+export const buildTools = () => ({ racket: racket(), sheet: sheet(), fogger: fogger(), stick: stick(), gun: gun() });

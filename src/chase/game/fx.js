@@ -45,7 +45,7 @@ export function createFx(scene, world, things, den) {
 
   // ---------------- where it will hit ----------------
   const aims = Array.from({ length: 12 }, () => ({ dark: decal(blob, 0x000000, 0, 2), edge: decal(ring(12), 0xffffff, 0, 3), time: decal(ring(20), 0xffffff, 0, 3) }));
-  const QUIET = /^(shake|call)$/, COLOR = { cup: 0x58b7ff, spray: 0xa6e04a, bomb: 0xa6e04a, trap: 0xfff0a0, zap: 0xc79bff };
+  const QUIET = /^(shake|call)$/, COLOR = { cup: 0x58b7ff, spray: 0xa6e04a, bomb: 0xa6e04a, trap: 0xfff0a0, zap: 0xc79bff, gun: 0x8be04a };
   const facing = V(); // in the air the rings face the camera
   function targets(guards, from) {
     let used = 0;
@@ -95,7 +95,7 @@ export function createFx(scene, world, things, den) {
   // ---------------- clouds, puffs, words, pieces ----------------
   const puffs = Array.from({ length: 40 }, () => ({ s: sprite(blob), life: 0, v: V() })); let next = 0;
   const puff = (p, v, life, size, hex, opacity = 0.5) => { const o = puffs[next++ % puffs.length]; o.s.position.copy(p); o.v.copy(v); o.life = o.whole = life; o.size = size; o.s.material.color.set(hex); o.opacity = opacity; o.s.visible = true; };
-  const WORD = { slap: word('啪!', '#fff3df', 120), throw: word('咻!', '#fff3df', 120), hit: word('痛!', '#ff4b3a', 130), stomp: word('踩!', '#fff3df', 130), poke: word('戳!', '#fff3df', 130), scream: word('啊!', '#ffc043', 130), cup: word('框!', '#8fd0ff', 120), zap: word('滋!', '#d9bcff', 120), kick: word('踢!', '#ffc043', 130), bang: word('砰!', '#fff3df', 120), smash: word('匡啷!', '#ffc043', 88) }, words = Array.from({ length: 4 }, () => ({ s: sprite(WORD.slap, 1, false), life: 0 })); let said = 0;
+  const WORD = { slap: word('啪!', '#fff3df', 120), throw: word('咻!', '#fff3df', 120), hit: word('痛!', '#ff4b3a', 130), stomp: word('踩!', '#fff3df', 130), poke: word('戳!', '#fff3df', 130), scream: word('啊!', '#ffc043', 130), cup: word('框!', '#8fd0ff', 120), zap: word('滋!', '#d9bcff', 120), gun: word('噗滋!', '#b6f56a', 88), kick: word('踢!', '#ffc043', 130), bang: word('砰!', '#fff3df', 120), smash: word('匡啷!', '#ffc043', 88) }, words = Array.from({ length: 4 }, () => ({ s: sprite(WORD.slap, 1, false), life: 0 })); let said = 0;
   const say = (k, p, size = 0.14) => { const o = words[said++ % words.length]; o.s.material.map = WORD[k]; o.s.position.set(p.x, p.y + 0.09, p.z); o.life = 0.7; o.size = size; o.s.visible = true; o.s.material.rotation = (Math.random() - 0.5) * 0.5; };
   const chips = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(0.0055), new THREE.MeshBasicMaterial(), 24), bits = Array.from({ length: 24 }, () => ({ p: V(), v: V(), life: 0, hex: 0 })); chips.frustumCulled = chips.visible = false; scene.add(chips);
   const burst = (p, n, hex, count = 12, power = 0.9) => { for (const b of [...bits].sort((a, c) => a.life - c.life).slice(0, count)) { b.p.set(p.x, p.y, p.z); b.v.set(Math.random() - 0.5, Math.random() * 0.9 + 0.2, Math.random() - 0.5).multiplyScalar(power * 1.3).add(N.set(n.x, n.y, n.z).multiplyScalar(0.4)); b.life = 0.9 + Math.random() * 0.5; b.hex = hex; } };
@@ -103,14 +103,25 @@ export function createFx(scene, world, things, den) {
   function clouds(list, time) {
     for (const s of smoke) s.visible = false; stands.visible = false; let used = 0;
     list.forEach((c, i) => {
-      const bomb = c.kind === 'bomb', left = smoothstep(STRIKE[c.kind].lasts - c.age, 0, 1);
+      const bomb = c.kind === 'bomb', gun = c.kind === 'gun', left = smoothstep(STRIKE[c.kind].lasts - c.age, 0, 1);
       if (bomb) { stands.visible = left > 0; stands.position.set(c.x, 0, c.z); if (left > 0.5 && Math.random() < 0.4) puff(P.set(c.x, 0.09, c.z), D.set(Math.random() - 0.5, 2.2, Math.random() - 0.5), 0.6, 0.16, 0xe6efd8, 0.5); }
       for (let k = 0; k < (bomb ? 14 : 5); k++) {
         const s = (smoke[used++] ??= sprite(blob, 0.4)), a = k * 2.4 + i, r = c.r * (bomb ? 0.85 * Math.sqrt((k + 0.5) / 14) : 0.5); s.visible = true;
         const size = c.r * (bomb ? 0.9 : 1.7); s.position.set(c.x + Math.sin(a + time * 0.3) * r, c.y + size * 0.34 + (k % 3) * c.r * 0.12, c.z + Math.cos(a + time * 0.3) * r); s.scale.setScalar(size); // high enough for the floor not to cut a line through it
-        s.material.color.set(bomb ? 0xdbe8c4 : 0xcfe9a8); s.material.opacity = (bomb ? 0.34 : 0.42) * left;
+        s.material.color.set(bomb ? 0xdbe8c4 : gun ? 0x93d845 : 0xcfe9a8); s.material.opacity = (bomb ? 0.34 : 0.42) * left;
       }
     });
+  }
+  // The gun of the boss: a thin beam to where he aims, then a jet of poison. left: s until it gets there, < 0 afterwards
+  const tube = new THREE.CylinderGeometry(1, 1, 1, 10, 1, true).translate(0, 0.5, 0), ray = new THREE.Mesh(tube, new THREE.MeshBasicMaterial({ color: 0xff3b28, transparent: true, depthWrite: false })), jet = new THREE.Mesh(tube, new THREE.MeshLambertMaterial({ color: 0x86dc2c, emissive: 0x3c7a10 })), drop = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), jet.material); ray.visible = jet.visible = drop.visible = false; scene.add(ray, jet, drop);
+  const JET = { out: 0.13, off: 0.14 };
+  function shoot(from, to, left, locked) {
+    ray.visible = jet.visible = drop.visible = false; if (!from || left < -JET.off) return;
+    D.subVectors(N.set(to.x, to.y, to.z), from); const l = D.length(); D.divideScalar(l);
+    for (const o of [ray, jet]) { o.position.copy(from); o.quaternion.setFromUnitVectors(UP, D); }
+    if (left > JET.out) { ray.visible = true; ray.scale.set(locked ? 0.0035 : 0.0022, l, locked ? 0.0035 : 0.0022); ray.material.opacity = locked ? 0.85 : 0.4; return; }
+    const head = clamp(1 - left / JET.out, 0, 1), tail = clamp(-left / JET.off, 0, 1); jet.visible = drop.visible = true;
+    jet.position.addScaledVector(D, l * tail); jet.scale.set(0.02, l * Math.max(0.01, head - tail), 0.02); drop.position.copy(from).addScaledVector(D, l * head); drop.scale.setScalar(0.042 * (1 - tail));
   }
   const sheets = Array.from({ length: STRIKE.trap.most }, () => { const s = tools.sheet.clone(); s.visible = false; scene.add(s); return s; });
   const traps = (list) => sheets.forEach((s, i) => { const t = list[i]; s.visible = !!t; if (t) { s.position.set(t.x, t.y, t.z); s.rotation.y = t.yaw; } });
@@ -181,7 +192,7 @@ export function createFx(scene, world, things, den) {
     sign.rotation.y = Math.atan2(camera.position.x - sign.position.x, camera.position.z - sign.position.z); glow.material.opacity = 0.45 + 0.2 * Math.sin(time * 3); halo.material.opacity = 0.5 + 0.05 * Math.sin(time * 2.3) + 0.03 * Math.sin(time * 7.1);
     follow(dt, camera);
   }
-  return { shadows, litter, targets, area, mark, aim, puff, say, burst, clouds, traps, flare, cup, can, flip, get cupFlying() { return !!flying; }, serve, offer, home, line, step };
+  return { shadows, litter, targets, area, mark, aim, puff, say, burst, clouds, shoot, traps, flare, cup, can, flip, get cupFlying() { return !!flying; }, serve, offer, home, line, step };
 }
 
 // Soft dark spots on level ground, all in one mesh

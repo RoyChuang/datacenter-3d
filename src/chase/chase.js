@@ -95,7 +95,7 @@ export class Chase {
     const next = this.staff[0]; if (next && w.state === 'hunted' && w.stars >= next.staff.star && (next.back ?? 0) <= this.time) this.enter(this.staff.shift());
     const far = (g) => Math.hypot(g.at.x - w.last.x, g.at.z - w.last.z) - (g.sure ? 100 : 0) - (g.hunting ? 1.5 : 0) - (g.action ? 200 : 0) - (g.angry > 0 ? 150 : 0) - (g.staff && w.stars >= g.staff.star ? 400 : 0), most = STARS.hunters[w.stars] + (this.guards.some((g) => g.angry > 0) ? ANGER.more : 0), list = this.guards.filter((g) => !g.going).sort((a, b) => far(a) - far(b));
     list.forEach((g, i) => { const on = i < most; if (on && !g.hunting) { g.slow = i < CROWD.close ? 0 : CROWD.wave * Math.hypot(g.at.x - w.last.x, g.at.z - w.last.z); g.plan = 0; g.path = []; g.wait = 0; g.know = g.grudge && { ...g.grudge, time: this.time }; g.grudge = null; this.emit('joins', { by: g.id }); } if (!on && g.hunting) { g.state = 'back'; g.path = []; g.kneel = null; g.stick = false; } g.hunting = on; if (on) g.rank = i; else g.gear = null; });
-    for (const g of list) if (g.staff && g.hunting) { const own = w.stars >= g.staff.star && g.empty <= 0 ? g.staff.gear : null; if (!g.gear || (own && g.gear !== own)) { g.gear = own ?? GEAR[0]; g.ready = 1; } }
+    for (const g of list) if (g.staff && g.hunting) { const own = (w.stars >= g.staff.star || g.role === 'boss') && g.empty <= 0 ? g.staff.gear : null; if (!g.gear || (own && g.gear !== own)) { g.gear = own ?? GEAR[0]; g.ready = 1; } }
     for (const g of list) if (g.hunting && !g.gear) { g.gear = GEAR.find((kind) => !list.some((o) => o.gear === kind)) ?? GEAR[0]; g.ready = 1; } // whoever comes instead of another one brings what is missing
   }
 
@@ -258,6 +258,7 @@ export class Chase {
     if (o && Math.hypot(o.at.x - a.p.x, o.at.z - a.p.z) < RIDE.oops) { o.stagger = 1.7; o.action = null; o.itch = 0; a.sorry = true; }
     if (a.kind === 'trap') { this.traps.push({ x: a.p.x, y: a.p.y, z: a.p.z, yaw: a.yaw, age: 0 }); this.emit('trap', { by: g.id, p: a.p }); return; }
     this.emit('impact', { by: g.id, kind: a.kind, p: { ...a.p }, n: a.n, hit });
+    if (a.kind === 'gun' && !a.stopped && !a.air) this.clouds.push({ ...a.p, kind: 'gun', age: 0, r: 0.1 });
     a.hit = hit;
     if (a.sorry) this.emit('oops', { by: g.id, to: a.on, hit });
     if (!hit) { this.missed(g, a); return; }
@@ -374,7 +375,7 @@ export class Chase {
   smoke(dt, h) {
     let inside = false;
     for (const c of this.clouds) {
-      const S = STRIKE[c.kind]; c.age += dt; c.r = S.radius * Math.min(1, (c.kind === 'bomb' ? 0.2 : 0.35) + c.age * S.grow);
+      const S = STRIKE[c.kind]; c.age += dt; c.r = (S.pool ?? S.radius) * Math.min(1, (c.kind === 'bomb' ? 0.2 : 0.35) + c.age * S.grow);
       // A wall keeps it out, a table top does not
       if (c.age < S.lasts - 0.6 && dist(h, c) < c.r && !(h.home && this.world.blocked(c.x, c.y + 0.03, c.z, h.x, h.y + 0.03, h.z))) { inside = true; this.choke = c.kind; }
     }

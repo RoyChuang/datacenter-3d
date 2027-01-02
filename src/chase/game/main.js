@@ -119,7 +119,7 @@ function beside() { // the hero is below the title or to the right of it, and ab
   const card = panel.firstElementChild.getBoundingClientRect(), wide = w > h;
   camera.setViewOffset(w, h, wide ? -card.right / 2 : 0, wide ? 0 : h * 0.24, w, h);
 }
-const WHY = { slap: '被藍白拖打中', stomp: '被一腳踩扁', throw: '被飛來的拖鞋打中', spray: '被殺蟲劑噴倒', zap: '被電蚊拍電到', bomb: '被水煙罐熏倒', poke: '被棍子戳中', pat: '被一巴掌拍扁', cup: '沒能掙脫杯子' };
+const WHY = { slap: '被藍白拖打中', stomp: '被一腳踩扁', throw: '被飛來的拖鞋打中', spray: '被殺蟲劑噴倒', zap: '被電蚊拍電到', gun: '被老闆的除蟲槍轟中', bomb: '被水煙罐熏倒', poke: '被棍子戳中', pat: '被一巴掌拍扁', cup: '沒能掙脫杯子' };
 const halt = () => { input.setActive(false); for (const g of guards) g.speed = 0; };
 const bought = (done) => { if (done) sound.done(); else sound.reel(); };
 const WHAT = { scare: '嚇人', dodge: '閃避', wreck: '搞破壞', net: '咬斷網路', eat: '偷吃', home: '被追著衝回家' };
@@ -158,7 +158,7 @@ const RISE = ['', '', '驚動清潔阿姨了！', '有人拿黏蟑紙來了', '�
 const CARD = {
   cleaner: { title: '新敵人', name: '清潔阿姨', says: '「我什麼蟲沒打過！」', hint: '清潔阿姨：殺蟲劑一次噴一整排，躲桌底也會噴進去，而且嚇不倒' },
   manager: { title: '新敵人', name: '主管', says: '「上班時間哪來的蟑螂！」', hint: '主管：電蚊拍傷害很高，飛著也打得到；嚇到他，電蚊拍會掉' },
-  boss: { title: '最終頭目', name: '老闆', says: '「我的公司有蟑螂？！」', hint: '老闆：拖鞋連打三下，打完會喘，趁機爬上去嚇跑他！' },
+  boss: { title: '最終頭目', name: '老闆', says: '「我的公司有蟑螂？！」', hint: '老闆：除蟲槍連射三發，很遠也打得到。射完要打氣，趁機爬上去嚇跑他！' },
 };
 function react(e) {
   const g = guards[e.by], p = hero.position, who = CARD[g?.role]?.name, big = V(p.x, p.y, p.z);
@@ -174,7 +174,7 @@ function react(e) {
     case 'brave': sound.rustle(0.9); says(g, 'brave'); hud.say(`${who}嚇不倒！她要拍了，快跳走`, 'bad', 2.2); break;
     case 'drops': sound.knock('plastic', 0.9); hud.say(`${who}嚇到電蚊拍都掉了！`, 'good', 2.4); break;
     case 'flees': sound.free(); hud.say(`${who}被你嚇跑了！${e.fewer ? '少一顆星' : ''}`, 'good', 3); break;
-    case 'tired': says(g, 'tired'); tell('tired', '老闆喘不過氣了！趁現在爬到他頭上嚇他', 'good', 3.2); break;
+    case 'tired': says(g, 'tired'); tell('tired', '老闆的槍沒氣了！趁現在爬到他臉上嚇他', 'good', 3.2); break;
     case 'volley': sound.wind(); guards.filter((o) => o.action?.off).slice(0, 3).forEach((o) => says(o, 'volley', 0.8)); hud.say('拖鞋雨！變紅那一刻閃', 'bad', 1.6); break;
     case 'gnaw': sound.gnaw(e.share); jolt(0.2); fx.burst(chase.chew?.box ? V(chase.chew.box.x + 0.055 * chase.chew.box.nx, 0.012, chase.chew.box.z + 0.055 * chase.chew.box.nz) : big, hero.normal, 0x3f93ff, 2, 0.4); break;
     case 'spat': hud.say('沒咬斷，快回去接著咬', 'odd', 1.6); break;
@@ -204,11 +204,11 @@ function react(e) {
       if (e.chain === 3) tell('chain', '連閃越多、星星越多，做什麼都更值錢；被打到，連閃就歸零', 'good', 2.8);
       break;
     }
-    case 'wind': if (e.kind === 'call') { sound.shout(0.4 + 0.6 * near(g)); says(g, 'call'); hud.say('老闆叫大家一起丟！', 'bad', 1.6); break; } sound.wind(); if (e.kind === 'poke') { says(g, 'stick', 0.5); tell('poke', '棍子要戳進來了！變紅就閃，或換張桌子躲', 'bad', 2.8); } else if (e.kind === 'zap') tell('zap', '電蚊拍：圈比較大，飛在空中也會被打到', 'bad', 2.6); else if (e.kind !== 'cup') tell('wind', '圈圈會跟著你，變紅那一刻才閃', '', 2.6); else tell('cup', '杯子要蓋下來了，快跑！', 'bad', 1.6); break;
+    case 'wind': if (e.kind === 'call') { sound.shout(0.4 + 0.6 * near(g)); says(g, 'call'); hud.say('老闆叫大家一起丟！', 'bad', 1.6); break; } sound.wind(); if (e.kind === 'poke') { says(g, 'stick', 0.5); tell('poke', '棍子要戳進來了！變紅就閃，或換張桌子躲', 'bad', 2.8); } else if (e.kind === 'zap') tell('zap', '電蚊拍：圈比較大，飛在空中也會被打到', 'bad', 2.6); else if (e.kind === 'gun') tell('gun', '老闆瞄準你了！紅線變粗就閃，連閃三次', 'bad', 2.8); else if (e.kind !== 'cup') tell('wind', '圈圈會跟著你，變紅那一刻才閃', '', 2.6); else tell('cup', '杯子要蓋下來了，快跑！', 'bad', 1.6); break;
     case 'impact': {
-      const n = near(g), P = V(e.p.x, e.p.y, e.p.z); if (e.kind !== 'cup') says(g, e.hit ? 'hit' : 'miss', e.hit ? 0.8 : 0.3, 0.45); (e.kind === 'cup' ? sound.cup : e.kind === 'stomp' ? () => sound.stomp(0.4 + 0.6 * n) : e.kind === 'zap' ? () => sound.zap(0.35 + 0.65 * n) : e.kind === 'poke' ? () => sound.poke(0.35 + 0.65 * n) : () => sound.slap(0.35 + 0.65 * n))(); jolt(e.hit ? 1 : 0.6 * n);
+      const n = near(g), P = V(e.p.x, e.p.y, e.p.z); if (e.kind !== 'cup') says(g, e.hit ? 'hit' : 'miss', e.hit ? 0.8 : 0.3, 0.45); (e.kind === 'cup' ? sound.cup : e.kind === 'stomp' ? () => sound.stomp(0.4 + 0.6 * n) : e.kind === 'zap' ? () => sound.zap(0.35 + 0.65 * n) : e.kind === 'gun' ? () => sound.gun(0.45 + 0.55 * n) : e.kind === 'poke' ? () => sound.poke(0.35 + 0.65 * n) : () => sound.slap(0.35 + 0.65 * n))(); jolt(e.hit ? 1 : 0.6 * n);
       const hit = BLOW[e.kind] ? loose.blow(P, e.n, BLOW[e.kind][0], BLOW[e.kind][1] * (e.hit ? 0.6 : 1), e.by) : []; if (hit.some((i) => i.broken && i.breaks)) says(g, 'wrecked', 0.8, 1.1);
-      if (!e.hit || e.kind !== 'cup') fx.say(e.hit ? 'hit' : e.kind, P); for (let i = 0; i < 7; i++) { const a = (i / 7) * TAU; fx.puff(P.clone().addScaledVector(V(e.n.x, e.n.y, e.n.z), 0.01), V(Math.sin(a) * 0.25, 0.06, Math.cos(a) * 0.25), 0.5, 0.07, 0xe9dcc8, 0.45); } break;
+      if (!e.hit || e.kind !== 'cup') fx.say(e.hit ? 'hit' : e.kind, P); for (let i = 0; i < 7; i++) { const a = (i / 7) * TAU; fx.puff(P.clone().addScaledVector(V(e.n.x, e.n.y, e.n.z), 0.01), V(Math.sin(a) * 0.25, 0.06, Math.cos(a) * 0.25), 0.5, 0.07, e.kind === 'gun' ? 0x9cf23c : 0xe9dcc8, 0.45); } if (e.kind === 'gun') fx.burst(P, e.n, 0x9cf23c, 14, 1.3); break;
     }
     case 'hurt': hero.shed(); sound.hurt(); if (e.by === 'zap') for (let i = 0; i < 2; i++) fx.burst(big, hero.normal, i ? 0xffffff : 0xb48cff, 8, 1.5); hud.flash(); rider.armour = plates(e.armour); fx.burst(big, hero.normal, e.before.armour ? 0x3f6b41 : 0xc8472f, 14, 1); jolt(1.4); hud.say(hurtBy(e) + (e.chain > 1 ? `，連閃 ${e.chain} 斷了` : ''), 'bad', 2); break;
     case 'aboard': sound.aboard(); tell('aboard', '抓住他了！爬到他頭上，就能嚇他', 'good', 3.4); break;
@@ -290,7 +290,7 @@ function move(dt, c, meal) {
   state = { on: hero.prone ? 'wall' : hero.on, speed: hero.grounded ? hero.speed : hero.line ? 0 : Math.hypot(hero.velocity.x, hero.velocity.z), turn: hero.turning, rise: hero.grounded ? 0 : hero.velocity.y, fly: hero.flying, kick: hero.kicking >= 0, eat: !!meal && hero.grounded, line: hero.line?.pivot ?? null, glide: aloft.slung && !hero.line };
 }
 // The roach against what stands about: a kick, a dash into it, or a hard landing. kicks, rush: its kick and velocity before this step
-const BLOW = { slap: [0.15, 1.7], throw: [0.14, 1.9], stomp: [0.16, 1.5], zap: [0.18, 1.3], poke: [0.1, 1.1] }, FORCE = { kick: 1.7, dash: 0.55, fly: 0.36, again: 0.35 }; // m round where it comes down and kg m/s; the same for the roach, s between two
+const BLOW = { slap: [0.15, 1.7], throw: [0.14, 1.9], stomp: [0.16, 1.5], zap: [0.18, 1.3], gun: [0.2, 2.2], poke: [0.1, 1.1] }, FORCE = { kick: 1.7, dash: 0.55, fly: 0.36, again: 0.35 }; // m round where it comes down and kg m/s; the same for the roach, s between two
 const bills = []; let bumped = 0, hush = 0; // bills: what has just been broken, { p, text, left }
 function barge(dt, kicks, rush) {
   bumped -= dt; const speed = rush.length(); if (game.mode !== 'play' || hero.host || bumped > 0 || (!kicks && speed < (hero.grounded && !aloft.time ? 0.8 : 1.9))) return;
@@ -415,23 +415,42 @@ function lurk(dt) {
 }
 // ---------------- somebody comes in ----------------
 // The picture goes to the main door and everything else nearly stands still: they walk in, then a close-up and a card with the
-// name. A tap or a key ends it. waits: who stands in the corridor until it suits, { g, a, left }; show: who is in the picture, { g, a, t, role }
-const SHOW = { walk: 1.5, name: 1.45, whole: 3.3, skip: 0.6 }, CUT = { from: V(-1.75, 0.5, 3.75), face: V(0.34, -0.1, -1), far: [1.02, 0.92], fov: [50, 40] }; let waits = [], lull = 0, show = null, sensed = 0, gentler = 0; // s; lull: until the next of them may; gentler: so long time still goes a little slower afterwards
+// name, and they show what they can do. Then a tap, the space bar or Enter ends it; not before, as the one who plays
+// was busy with those just now. waits: who stands in the corridor until it suits, { g, a, left }; show: who is in the picture, { g, a, t, role }
+const SHOW = { walk: 1.7, name: 1.8, act: 3.1, rest: 5.3, whole: 6, skip: 3.3, again: 1.9 }, CUT = { from: V(-1.75, 0.5, 3.75), face: V(0.34, -0.1, -1), far: [1.02, 0.92], back: [1.5, 1.75], fov: [50, 40] }; let waits = [], lull = 0, show = null, sensed = 0, gentler = 0; // s; again: where skip is with somebody it knows; lull: until the next of them may; gentler: so long time still goes a little slower afterwards
+// What they show, seen from a little further away: a blow of theirs at a place so far ahead, to their right and so high, m; wind: s
+const ACT = { cleaner: { kind: 'spray', wind: 0.9, ahead: 0.8, aside: 0.2, high: 1.02 }, manager: { kind: 'zap', wind: 1.05, ahead: 0.62, aside: 0.12, high: 1.2 }, boss: { kind: 'gun', wind: 0.75, ahead: 1.6, aside: 0.16, high: 1.62, shots: 3, gap: 0.45 } }, known = new Set();
 const lens = V(), onto = V(), aimed = V();
-function raise({ g, a }) { g.held = false; show = { g, a, t: 0, role: g.role, named: false, skip: false }; hud.intro({ role: g.role, ...CARD[g.role] }); sound.door(); aimed.copy(a.eye); }
+function raise({ g, a }) { g.held = false; show = { g, a, t: 0, role: g.role, named: false, skip: false, from: known.has(g.role) ? SHOW.again : SHOW.skip, told: false, hits: 0 }; known.add(g.role); hud.intro({ role: g.role, ...CARD[g.role] }); sound.door(); aimed.copy(a.eye); }
+function boast(kind, p) {
+  if (kind === 'spray') { sound.spray(1); return; }
+  const up = { x: 0, y: 1, z: 0 }; jolt(1.4); sound[kind](1);
+  for (let i = 0; i < 3; i++) fx.burst(p, up, kind === 'gun' ? 0x9cf23c : i ? 0xffffff : 0xb98cff, 8, 1.2);
+  if (kind === 'gun') for (let i = 0; i < 4; i++) fx.puff(V(p.x, p.y, p.z), V(Math.random() - 0.5, Math.random() * 0.6, Math.random() - 0.5), 0.9, 0.3, 0x93d845, 0.45);
+}
 function perform(dt, now) {
   const { g, a } = show; show.t += dt; const { t } = show; input.read(dt); chase.usher(g, dt); if (t > 0.9) g.facing = camera.position;
   if (!show.named && t > SHOW.name) { show.named = true; hud.named(); sound.named(g.role === 'boss'); jolt(1); }
-  stir(dt * 0.03, dt); draw(dt * 0.03, false, now);
-  const k = smoothstep(t, SHOW.walk * 0.55, SHOW.walk + 0.35), tall = camera.aspect < 1, creep = 0.05 * (t - SHOW.walk); aimed.lerp(a.eye, 1 - Math.exp(-14 * dt));
-  lens.copy(aimed).addScaledVector(CUT.face, CUT.far[+!tall] - creep * k); camera.position.lerpVectors(CUT.from, lens, k); onto.copy(aimed); onto.y += lerp(-0.25, tall ? 0.07 : 0.11, k); // room for the name above the head
+  if (!show.told && t > show.from) { show.told = true; hud.skips(touch ? '點一下繼續' : '按空白鍵繼續'); }
+  const act = ACT[g.role], s = t - SHOW.act;
+  if (s > 0 && t < SHOW.rest && !show.over) {
+    if (!g.action) { sound.wind(); g.action = { kind: act.kind, wind: act.wind, t: 0, n: { x: 0, y: 1, z: 0 }, p: { x: g.at.x + Math.sin(g.yaw) * act.ahead - Math.cos(g.yaw) * act.aside, y: act.high, z: g.at.z + Math.cos(g.yaw) * act.ahead + Math.sin(g.yaw) * act.aside }, locked: true, low: false }; }
+    const { action } = g, shots = act.shots ?? 1, shot = clamp(Math.ceil((s - act.wind - 0.16) / (act.gap ?? 1)), 0, shots - 1), since = s - act.wind - shot * (act.gap ?? 0), lands = act.kind === 'spray' ? since > -0.4 * act.wind : since > 0;
+    action.t = act.wind + since; action.done = lands && act.kind !== 'spray';
+    if (lands && show.hits === shot) { show.hits++; boast(act.kind, action.p); }
+    show.over = action.done && shot === shots - 1 && since > 0.35;
+  } else g.action = null;
+  stir(dt * 0.03, dt); draw(dt * 0.03, false, now); fx.step(dt * 0.97, now / 1000, camera);
+  if (g.action?.kind === 'spray' && show.hits && Math.floor(t * 36) !== Math.floor((t - dt) * 36)) { const from = fx.can.position, r = () => Math.random() - 0.5; fx.puff(V(from.x, from.y + 0.1, from.z), V(Math.sin(g.yaw) * 0.9 - Math.cos(g.yaw) * 0.5 + r(), 0.35 + r() * 0.5, Math.cos(g.yaw) * 0.9 + Math.sin(g.yaw) * 0.5 + r()), 0.9, 0.32, 0x9ed95c, 0.42); } // a real cloud of it
+  const k = smoothstep(t, SHOW.walk * 0.55, SHOW.walk + 0.35), tall = camera.aspect < 1, creep = 0.03 * (t - SHOW.walk), away = CUT.far[+!tall] + (CUT.back[+!tall] - CUT.far[+!tall]) * smoothstep(t, SHOW.act - 0.25, SHOW.act + 0.35) - creep * k; aimed.lerp(a.eye, 1 - Math.exp(-14 * dt));
+  lens.copy(aimed).addScaledVector(CUT.face, away); camera.position.lerpVectors(CUT.from, lens, k); onto.copy(aimed); onto.y += lerp(-0.25, (tall ? 0.076 : 0.108) * away, k); // room for the name above the head
   camera.position.y += Math.sin(now / 90) * 0.004 * (1 - k); camera.up.copy(UP); camera.lookAt(onto); camera.fov = lerp(...CUT.fov, k) * (tall ? 1.15 : 1); camera.updateProjectionMatrix();
   sound.move(dt, { air: 0, speed: 0, flying: false, wings: 1, walking: false });
-  if (t < SHOW.whole && !(show.skip && t > SHOW.skip)) return;
+  if (t < SHOW.whole && !show.skip) return;
   while (g.coming) chase.usher(g, 0.05); // skipped: is inside already
-  g.facing = null; show = null; hud.intro(null); eyes.resize(camera.aspect); gentler = 0.8; lull = 6; tell(`meet-${g.role}`, CARD[g.role].hint, 'bad', 4.2);
+  g.facing = g.action = null; show = null; hud.intro(null); eyes.resize(camera.aspect); gentler = 0.8; lull = 6; tell(`meet-${g.role}`, CARD[g.role].hint, 'bad', 4.2);
 }
-for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => { if (show) show.skip = true; });
+for (const type of ['pointerdown', 'keydown']) addEventListener(type, (e) => { if (show && show.t > show.from && !e.repeat && (type === 'pointerdown' || /^(Space|Enter)$/.test(e.code))) show.skip = true; });
 
 const open = () => chase.fear >= game.need; // also while they are after it: the last dash home
 
@@ -451,12 +470,13 @@ function follow(dt, now) {
 let inHand = false, can = false, turn = 0; const DISTANT = 5; // m, from which on a phone moves them in every other frame only
 const rattling = () => (chase.over ? 0 : (chase.cup ?? chase.glue)?.shake ?? 0);
 function stir(dt, real = dt) { // real: for who is in the picture, see perform()
-  const { cup } = chase, rattle = rattling(), pass = ray > 0 && ray < RAY.go ? dt * 0.05 : dt; inHand = can = false; turn ^= 1;
+  const { cup } = chase, rattle = rattling(), pass = ray > 0 && ray < RAY.go ? dt * 0.05 : dt; inHand = can = false; turn ^= 1; fx.shoot(null);
   actors.forEach((a, i) => {
     const g = guards[i], f = a.phase, owed = a.owed ?? 0; if (touch && (i + turn) % 2 && !owed && !g.hunting && !g.action && Math.hypot(g.at.x - hero.position.x, g.at.z - hero.position.z) > DISTANT) { a.owed = pass; return; }
     a.owed = 0; const p = a.update(a === show?.a ? real : pass + owed, cup?.by === g.id ? { p: cup.p, shake: rattle } : null); fx.mark(a, g, camera, !!show);
     if (g.speed > 0.3 && Math.floor(f * 2) !== Math.floor(a.phase * 2)) { const n = near(g); sound.step(n * n * 0.8); if (n > 0.8 && !hero.host) jolt((n - 0.8) * 1.2); }
     if (a.tool === 'cup' && !cup) { inHand = true; fx.cup.position.copy(p); fx.cup.position.y -= 0.1; fx.cup.rotation.set(0, 0, 0); }
+    if (a.tool === 'gun') { const k = g.action; if (k?.kind === 'gun') fx.shoot(a.muzzle, a.blow.at, k.wind - k.t, k.locked); else if (g.tired > 0 && Math.floor(a.time * 2.387) !== Math.floor((a.time - pass) * 2.387)) sound.pump(0.3 + 0.7 * near(g)); }
     if (a.tool === 'can') { can = true; fx.can.position.copy(p); fx.can.quaternion.copy(a.grip); const k = g.action; if (k?.kind === 'spray' && k.t > k.wind * 0.6) { const d = V(k.p.x, k.p.y, k.p.z).sub(p), l = d.length(); fx.puff(p.clone().addScaledVector(d, 0.08 / l), d.multiplyScalar(3 / l), 0.45, 0.16, 0xcfe9a8, 0.35); } }
   });
   hero.carried(dt); if (hero.scraped) { sound.rustle(0.8); hud.say('被蹭掉了', 'odd', 1.2); }
@@ -482,7 +502,7 @@ function draw(dt, lie, now) {
   fx.can.visible = can;
   fx.line(dt, hero.line ?? hero.flick, rider, camera.position); aiming(); fx.aim(goal, goal?.person ? 'person' : goal?.object && hero.lures(goal.object) ? 'thing' : 'wall');
   if (hero.line?.age < DART && game.mode === 'play') { rider.waist(0, palm); fx.puff(palm, way.subVectors(palm, hero.line.pivot).setLength(0.5).add(X.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.25)), 0.35, 0.045, 0xf4f8ff, 0.4); } // the burst that throws it after the line
-  fx.shadows(hero, actors); fx.litter(loose.moved); fx.targets(guards, camera.position); fx.area(chase.wanted, t); fx.clouds(chase.clouds, t); fx.traps(chase.traps); fx.home(NEST, open()); net.show(chase.net, t); fx.step(dt, t, camera);
+  fx.shadows(hero, actors); fx.litter(loose.moved); fx.targets(show ? [] : guards, camera.position); fx.area(chase.wanted, t); fx.clouds(chase.clouds, t); fx.traps(chase.traps); fx.home(NEST, open()); net.show(chase.net, t); fx.step(dt, t, camera);
 }
 
 const BREEZE = V(); // on the cover, through the cloak

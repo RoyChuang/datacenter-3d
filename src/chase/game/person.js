@@ -7,7 +7,7 @@ import placements from '../../office/assets/placements.json';
 import url from '../assets/people.glb?url';
 import { PARTS } from './parts.js';
 import { DESKS } from './place.js';
-import { GRIP, POLE as LONG, buildTools } from './tools.js';
+import { FORE, GRIP, MUZZLE, POLE as LONG, buildTools } from './tools.js';
 import { Skin, measureSkin } from './skin.js';
 import { Rig, atHand, facing, follow, handTurn, measureSole, rotation, spring } from './rig.js';
 
@@ -124,16 +124,17 @@ const FLAT = handTurn(1, new THREE.Vector3(Math.cos(SLOPE), -Math.sin(SLOPE), 0)
 const CAN = facing(atHand(1, 0, 1), atHand(1, 0, 0, 1), new THREE.Quaternion()); // y towards the thumb
 
 // How each thing is held: a place on it, and where that is at the hand. What is thrown; which blow looks like which other
-const HOLD = { slipper: [HEEL_END, TIPS], racket: [new THREE.Vector3(GRIP, 0, 0), PALM], sheet: [new THREE.Vector3(-0.1, 0, 0), TIPS], fogger: [new THREE.Vector3(0, 0.037, 0), PALM], stick: [new THREE.Vector3(), PALM] };
+const HOLD = { slipper: [HEEL_END, TIPS], racket: [new THREE.Vector3(GRIP, 0, 0), PALM], sheet: [new THREE.Vector3(-0.1, 0, 0), TIPS], fogger: [new THREE.Vector3(0, 0.037, 0), PALM], stick: [new THREE.Vector3(), PALM], gun: [new THREE.Vector3(), PALM] }, UNDER = atHand(0, 0.09, 0.03); // the other hand below the gun
 const TOSS = { throw: 'slipper', trap: 'sheet', bomb: 'fogger' }, LIKE = { trap: 'throw', bomb: 'throw', zap: 'slap' };
 
 const TREAD = { up: 0.62, down: 0.13, lift: 0.3, toe: 0.45 }; // s before the end at which the foot goes up, and comes down; m; rad that the toes point up
-const SWING = { poke: 0.2, slap: 0.24, cup: 0.32, throw: 0.42 }, RELEASE = 0.3; // s the last movement takes; share of it after which the slipper leaves the hand
+const SWING = { gun: 0.2, poke: 0.2, slap: 0.24, cup: 0.32, throw: 0.42 }, RELEASE = 0.3; // s the last movement takes; share of it after which the slipper leaves the hand
 const SOLID = { thigh: 0.072, shin: 0.05, upper: 0.045, fore: 0.038, trunk: 0.125, head: 0.105, shoe: 0.04 };
 
 export class Person {
   // world: what buildWorld() gives, to find the seat, room for a step and what is in the way of a blow
   constructor(library, guard, world) {
+    this.level = { k: 0, pump: 0, at: new THREE.Vector3(), to: new THREE.Vector3(1, 0, 0), lie: new THREE.Quaternion(), turn: new THREE.Quaternion() }; this.muzzle = new THREE.Vector3(); // the gun: see aim()
     this.tread = this.raised = this.treading = 0; this.trod = null; this.tip = new THREE.Vector3();
     const look = ROLES[guard.role] ?? LOOKS[guard.id % LOOKS.length], { root, sole, limbs } = library.models[look.model], size = 0.975 + 0.05 * ((guard.id * 0.618) % 1), model = clone(root), skin = model.getObjectByProperty('isSkinnedMesh', true);
     model.scale.multiplyScalar(size);
@@ -214,10 +215,10 @@ export class Person {
 
   strike(dt, hold) {
     const b = this.blow, a = /^(stomp|call)$/.test(this.guard.action?.kind) ? null : this.guard.action, kind = a && (LIKE[a.kind] ?? a.kind);
-    if (a && b.of !== a) { if (b.weight > 0 && b.kind !== kind) { const { at, turn } = this.hands[1]; b.last.copy(at); b.way.copy(turn); b.slip = 1; } Object.assign(b, { of: a, kind, thing: a.kind, low: /^(poke|spray)$/.test(a.kind) && a.low, cut: null, flown: false }); if (b.weight < 0.05) { b.at.copy(a.p); b.n.copy(a.n); b.bend = 0; } }
+    if (a && b.of !== a) { if (b.weight > 0 && b.kind !== kind) { const { at, turn } = this.hands[1]; b.last.copy(at); b.way.copy(turn); b.slip = 1; } Object.assign(b, { of: a, kind, thing: a.kind, low: /^(poke|spray|gun)$/.test(a.kind) && a.low, cut: null, flown: false }); if (b.weight < 0.05) { b.at.copy(a.p); b.n.copy(a.n); b.bend = 0; } }
     if (!a && b.of) { if (b.flown) this.armed = 0; b.of = null; b.flown = false; }
     if (a) {
-      const e = this.guard.eye, left = a.wind - a.t, up = a.kind === 'spray' ? 0.35 : a.wind * 0.45;
+      const e = this.guard.eye, left = a.wind - a.t, up = a.kind === 'spray' || a.kind === 'gun' ? 0.3 : a.wind * 0.45;
       // What is between the eyes and the place gets hit instead
       if (a.locked && b.cut === null) b.cut = (kind !== 'spray' && a.kind !== 'trap' && a.kind !== 'bomb' && this.world.ray(e.x, e.y, e.z, a.p.x + a.n.x * 0.03, a.p.y + a.n.y * 0.03, a.p.z + a.n.z * 0.03)) || false;
       if (b.cut) this.target(b.cut, N.set(b.cut.nx, b.cut.ny, b.cut.nz), dt); else this.target(a.p, a.n, dt);
@@ -251,7 +252,7 @@ export class Person {
       handTurn(1, fingers, palm, b.turn);
       b.goal.copy(p).addScaledVector(n, lerp(0.1, 0.115, k)).sub(V.copy(PALM).applyQuaternion(b.turn));
     }
-    if (b.kind === 'spray') { b.shift.set(0, 0, 0); b.bend = b.low ? 0 : damp(b.bend, 0.12, 8, dt); b.drop = 0; return; }
+    if (b.kind === 'spray' || b.kind === 'gun') { b.shift.set(0, 0, 0); b.bend = b.low ? 0 : damp(b.bend, 0.12, 8, dt); b.drop = 0; return; }
     const reach = (arm.a + arm.b) * 0.97, far = b.goal.dot(dir), aside = b.goal.x * dir.z - b.goal.z * dir.x, wide = rig.shoulderR.offset.z + arm.upper.offset.z, [low, mid, high] = [rig.spine.offset.y, rig.chest.offset.y, rig.shoulderR.offset.y + arm.upper.offset.y];
     let bend = 0;
     b.drop = 0.05 + 0.4 * size * smoothstep(0.75 - b.goal.y, 0, 0.6);
@@ -299,7 +300,7 @@ export class Person {
       const d = b.shift.dot(b.dir) * (side ? 1 : 0.35) + (side ? 0.24 : -0.08) * b.bend, c = Math.cos(this.yaw), s = Math.sin(this.yaw);
       out.x += (b.dir.x * c + b.dir.z * s) * d; out.z += (b.dir.z * c - b.dir.x * s) * d;
       const mx = out.x + Math.cos(out.yaw) * 0.06 - b.at.x, mz = out.z - Math.sin(out.yaw) * 0.06 - b.at.z, l = Math.hypot(mx, mz) || 1, off = Math.max(0, 0.23 - l);
-      if (b.at.y < 0.2 && b.kind !== 'spray' && b.kind !== 'throw' && b.kind !== 'poke') { out.x += (mx / l) * off; out.z += (mz / l) * off; }
+      if (b.at.y < 0.2 && b.kind !== 'spray' && b.kind !== 'gun' && b.kind !== 'throw' && b.kind !== 'poke') { out.x += (mx / l) * off; out.z += (mz / l) * off; }
     }
     // Not into a wall
     const dx = out.x + Math.cos(out.yaw) * 0.17 - x, dz = out.z - Math.sin(out.yaw) * 0.17 - z, l = Math.hypot(dx, dz);
@@ -411,7 +412,7 @@ export class Person {
     }
     if (this.tread > 0.01) { const t = this.toSelf(this.tip, V), k = this.tread; hips.x += 0.3 * k * t.x; hips.z += 0.3 * k * t.z * (1 - this.raised) - 0.05 * k * this.raised * Math.sign(t.z); chest.premultiply(rotation(0, -0.16 * k, 0, A)); }
     if (this.glare > 0.01) { const k = this.glare * (1 - shock), t = time * 1.7 + g.id * 2.3; chest.premultiply(rotation(0.16 * Math.sin(t), -0.2, 0.07 * Math.sin(t * 1.3), A).slerp(NONE, 1 - k)); pelvis.premultiply(rotation(0.05 * Math.sin(t), -0.05, 0, A).slerp(NONE, 1 - k)); hips.y -= 0.03 * k * (1 - g.sit); }
-    if (this.winded > 0.01) { const k = this.winded, t = time * 6.5; hips.y -= 0.05 * k; hips.x -= 0.06 * k; chest.premultiply(rotation(0, (-0.62 + 0.07 * Math.sin(t)) * k, 0, A)); pelvis.premultiply(rotation(0, -0.22 * k, 0, A)); } // hands on the knees
+    if (this.winded > 0.01) { const k = this.winded * (this.own === 'gun' ? 0.3 : 1), t = time * 6.5; hips.y -= 0.05 * k; hips.x -= 0.06 * k; chest.premultiply(rotation(0, (-0.62 + 0.07 * Math.sin(t)) * k, 0, A)); pelvis.premultiply(rotation(0, -0.22 * k, 0, A)); } // hands on the knees
     if (this.calling > 0.01) chest.premultiply(rotation(0.1 * Math.sin(time * 9) * this.calling, 0.1 * this.calling, 0, A));
     if (this.itch > 0.01) { const k = this.itch, t = time * 9; chest.premultiply(rotation(0.07 * k * Math.sin(t), 0, 0.05 * k * Math.sin(t * 1.3), A)); pelvis.premultiply(rotation(-0.05 * k * Math.sin(t), 0, 0, A)); } // wriggles
     if (this.pat > 0.01 && g.swat) { const low = smoothstep(0.85 - g.swat.p.y, 0, 0.35) * (1 - g.sit), out = this.patting ? 1 : -1; chest.premultiply(rotation(out * 0.2 * this.pat, -0.75 * low * this.pat, out * 0.16 * this.pat, A)); }
@@ -446,7 +447,7 @@ export class Person {
 
   // ---------------- arms ----------------
   arms(dt, hold) {
-    const g = this.guard, { rig, effort: e, run, chest, blow: b, shock, time, size } = this, armed = this.armed, crouch = ease(this.crouch);
+    const g = this.guard, { rig, effort: e, run, chest, blow: b, shock, time, size } = this, armed = this.armed, crouch = ease(this.crouch), gun = this.point();
     this.hands.forEach((hand, side) => {
       const out = side ? 1 : -1, arm = rig.arms[side], { upper, lower, end, a, b: fore } = arm, shoulder = upper.at;
       // Hanging down; each arm goes with the other leg
@@ -471,7 +472,11 @@ export class Person {
       }
       if (this.winded > 0.01) { const leg = side ? rig.thighR : rig.thighL, k = ease(this.winded); mix(hand, k, V.copy(leg.at).add(W.set(0.27, -0.2, out * 0.03)), POLE.set(-0.3, 0.3, out)); if (!side) grip(hand, k, handTurn(0, F.set(0.5, -0.85, 0.1), T.set(-0.85, -0.5, 0), A)); }
       if (this.calling > 0.01) { // one hand at the mouth, the other one waves the slipper
-        const k = ease(this.calling); mix(hand, k, side ? V.set(0.1 + 0.15 * Math.sin(time * 12), 0.42, 0.1).add(shoulder) : V.set(0.14, -0.02, -0.13).applyQuaternion(rig.head.turn).add(rig.head.at), POLE.set(-0.1, -0.8, out)); if (!side) grip(hand, k, handTurn(0, F.set(0.35, 1, 0.2), T.set(0.1, -0.2, 1), A));
+        const k = ease(this.calling); mix(hand, k, side ? V.set(0.1 + 0.15 * Math.sin(time * 12), 0.42, 0.1).add(shoulder) : V.set(0.15, -0.13, -0.1).applyQuaternion(rig.head.turn).add(rig.head.at), POLE.set(-0.1, -0.8, out)); if (!side) grip(hand, k, handTurn(0, F.set(0.35, 1, 0.2), T.set(0.1, -0.2, 1), A));
+      }
+      if (gun > 0) {
+        const { at, to, turn } = this.level, w = side ? gun : gun * (1 - crouch) * (1 - ease(this.calling)); hand.hold *= 1 - w;
+        if (side) { mix(hand, w, V.copy(at).sub(W.copy(PALM).applyQuaternion(turn)), POLE.set(-0.5, -0.85, 0.5)); grip(hand, w, turn); } else { handTurn(0, F.copy(to).multiplyScalar(0.5).add(T.set(to.z, 0, -to.x).multiplyScalar(-0.8)), T.set(0, 1, 0), A); mix(hand, w, V.copy(at).addScaledVector(to, FORE - this.level.pump).sub(W.copy(UNDER).applyQuaternion(A)), POLE.set(-0.3, -0.9, -0.4)); grip(hand, w, A); }
       }
       if (this.glare > 0.01) { // palms over the eyes, elbows down
         const k = ease(this.glare), head = rig.head.turn, rub = 0.006 * Math.sin(time * 11 + side);
@@ -481,7 +486,7 @@ export class Person {
       if (this.panic > 0.01) { const k = ease(this.panic), t = time * 15 + side * 2.4; mix(hand, k, V.set(0.1 + 0.1 * Math.sin(t * 0.7), 0.36 + 0.13 * Math.sin(t), out * (0.1 + 0.09 * Math.cos(t))).add(shoulder), POLE.set(0.1, -0.5, out)); hand.hold *= 1 - k; }
       if (this.pat > 0.01 && side === this.patting) this.slapSelf(hand, side, shoulder);
       if (shock) { const t = time * 13 + side * 2.1; mix(hand, shock, V.set(0.14 + 0.13 * Math.sin(t * 0.8), 0.2 + 0.12 * Math.sin(t), out * (0.3 + 0.08 * Math.cos(t))).add(shoulder), POLE.set(-0.4, -0.8, out * 0.5)); hand.hold *= 1 - 0.6 * shock; }
-      if (side && b.weight > 0) this.swingArm(hand, shoulder, hold);
+      if (side && b.weight > 0 && b.kind !== 'gun') this.swingArm(hand, shoulder, hold);
       if (side && b.slip > 0) { const k = ease(b.slip); hand.at.lerp(b.last, k); hand.turn.slerp(b.way, k); b.slip -= 4 * dt; } // from one kind of blow to the next
 
       this.shoulder(side, 0.45 * smoothstep(hand.at.y - shoulder.y, -0.05, 0.45) + 0.12 * shock);
@@ -495,6 +500,19 @@ export class Person {
       lower.turn.multiply(A.setFromAxisAngle(lower.axis, 0.5 * Math.atan2(Math.sin(twist), Math.cos(twist))));
     });
     rig.write();
+  }
+
+  // Both hands on the gun, in front of the chest; an attack points it at the place. Shooting pushes it back; then it is pumped,
+  // and it waves when he calls. How far it is held like that, 0..1
+  point() {
+    const { level: l, blow: b, time } = this, other = b.kind === 'gun' ? 0 : b.weight, w = this.own === 'gun' && !this.guard.swat ? smoothstep(this.armed, 0.35, 1) * (1 - ease(this.panic)) * (1 - ease(this.glare)) * (1 - this.shock) * (1 - other) : 0;
+    l.k = w; if (w === 0) return 0;
+    const a = b.of?.kind === 'gun' ? b.of : null, k = b.kind === 'gun' ? ease(b.weight) : 0, tired = ease(this.winded), call = ease(this.calling), shoulder = this.rig.arms[1].upper.at, back = a?.done ? 0.06 * (1 - smoothstep(a.t, a.wind, a.wind + 0.22)) : 0;
+    l.to.set(0.95, -0.12 + 0.015 * Math.sin(time * 2), -0.16).lerp(W.set(0.8, 0.5, -0.3), tired).lerp(W.set(0.5, 0.86 + 0.1 * Math.sin(time * 11), 0.1), call);
+    l.at.set(0.23, -0.25, -0.05).lerp(W.set(0.2, -0.3, -0.1), tired).lerp(W.set(0.17, 0.3 + 0.05 * Math.sin(time * 11), 0.06), call);
+    if (k > 0) { const to = V.copy(this.toSelf(b.at, P)).sub(shoulder).add(W.set(0, 0.03, 0.05)).normalize(); l.to.lerp(to, k); l.at.lerp(W.copy(to).multiplyScalar(0.25).add(U.set(0.02, -0.12, -0.07)), k); }
+    l.to.normalize(); l.at.addScaledVector(l.to, -back).add(shoulder); l.pump = tired * 0.05 * (1 - Math.cos(time * 15));
+    facing(W.copy(l.to).addScaledVector(UP, back * 2), UP, l.lie); handTurn(1, l.to, T.set(l.to.z, 0, -l.to.x), l.turn); return w;
   }
 
   // The flat hand to what crawls on them: two light pats to find it, then a real one
@@ -563,14 +581,14 @@ export class Person {
     this.toWorld(V.copy(PALM).applyQuaternion(turn).add(at), this.held); this.grip.copy(body.quaternion).multiply(turn).multiply(CAN);
 
     const other = a ? a.kind === 'cup' || a.kind === 'spray' : b.weight > 0.25 && (b.kind === 'cup' || b.kind === 'spray'), toss = a && TOSS[a.kind], away = !!toss && b.swing >= RELEASE;
-    const own = a?.kind === 'poke' || (this.guard.stick && this.guard.gear !== 'zap') ? 'stick' : this.guard.gear === 'zap' ? 'racket' : this.guard.gear === 'spray' && !(a?.kind === 'slap' || (b.weight > 0.1 && /^(slap|throw)$/.test(b.kind))) ? 'can' : 'slipper'; if (this.guard.gear || own === 'stick') { if (own === 'stick' && this.own !== own) this.drawn = 0; this.own = own; }
+    const own = this.guard.gear === 'gun' ? 'gun' : a?.kind === 'poke' || (this.guard.stick && this.guard.gear !== 'zap') ? 'stick' : this.guard.gear === 'zap' ? 'racket' : this.guard.gear === 'spray' && !(a?.kind === 'slap' || (b.weight > 0.1 && /^(slap|throw)$/.test(b.kind))) ? 'can' : 'slipper'; if (this.guard.gear || own === 'stick') { if (own === 'stick' && this.own !== own) this.drawn = 0; this.own = own; }
     this.tool = hold || a?.kind === 'cup' ? 'cup' : a?.kind === 'spray' ? 'can' : away ? null : toss || (this.armed > 0.35 && !other ? this.own : null);
     const shown = away ? (a.done && a.kind !== 'throw' ? null : toss) : HOLD[this.tool] ? this.tool : null; // what has landed and stays is drawn by fx.js
     for (const k in this.things) this.things[k].visible = k === shown;
     if (shown) {
       // In the hand, in the axes of the person
       const thing = this.thing(shown), [end, hand] = HOLD[shown], q = thing.quaternion.copy(turn).multiply(HELD), p = thing.position.copy(hand).applyQuaternion(turn).add(at).sub(V.copy(end).applyQuaternion(q));
-      if (shown === 'stick') { // slides out of the sleeve
+      if (shown === 'gun') { q.slerp(this.level.lie, this.level.k); thing.children[1].position.x = -this.level.pump; } else if (shown === 'stick') { // slides out of the sleeve
         thing.scale.x = this.drawn = Math.min(1, this.drawn + dt / 0.3); if (b.kind === 'poke') { const k = smoothstep(b.weight, 0, 0.7); q.slerp(b.lie, k); p.lerp(V.copy(b.tip).addScaledVector(U.set(1, 0, 0).applyQuaternion(b.lie), -LONG), k); }
       } else if (b.weight > 0) {
         const wide = shown === 'racket'; A.setFromAxisAngle(UP, -this.yaw); const lie = this.toSelf(b.at, P).addScaledVector(N.copy(b.n).applyQuaternion(A), wide ? 0.012 : 0.001); if (shown === 'slipper') lie.addScaledVector(V.set(1, 0, 0).applyQuaternion(b.lie), -0.018);
@@ -581,7 +599,7 @@ export class Person {
           p.copy(this.toSelf(b.from, V)).lerp(lie, k).y += 0.14 * Math.sin(Math.PI * k) - (a.done && a.air ? 4.9 * (a.t - a.wind) ** 2 : 0); if (shown === 'slipper') q.copy(b.lie); else q.setFromAxisAngle(UP, (a.yaw ?? 0) - this.yaw); q.multiply(B.setFromAxisAngle(Z, (1 - k) * (shown === 'sheet' ? 3.1 : 9.4)));
         } else if (b.kind === 'slap') { const k = smoothstep(b.down, 0.5, 1) * b.weight; p.lerp(lie, k); q.slerp(b.lie, k); }
       }
-      p.applyQuaternion(body.quaternion); q.premultiply(body.quaternion);
+      p.applyQuaternion(body.quaternion); q.premultiply(body.quaternion); if (shown === 'gun') this.muzzle.set(MUZZLE, 0.068, 0).applyQuaternion(q).add(p).add(object.position);
     }
     phone.visible = this.up > 0.25;
     if (phone.visible) { const h = rig.handL; facing(V.set(0.35, -1, 0).applyQuaternion(h.turn), W.set(0, 0, 1).applyQuaternion(h.turn), phone.quaternion); phone.position.set(0.01, -0.105, 0.045).applyQuaternion(h.turn).add(h.at).applyQuaternion(body.quaternion); phone.quaternion.premultiply(body.quaternion); }

@@ -72,6 +72,7 @@ export function createSound() {
     aboard() { hiss(1100, 0.7, 0.26, 0.07); hiss(700, 0.8, 0.2, 0.06, { when: 0.05 }); }, rustle(near) { [0, 0.09, 0.17].forEach((w) => hiss(1600 + 500 * Math.random(), 0.9, 0.2 * near, 0.06, { when: w })); }, panic(near) { [0, 0.12, 0.24, 0.36].forEach((w, i) => tone(i % 2 ? 1250 : 1000, i % 2 ? 1000 : 1250, 0.2 * near, 0.11, { type: 'triangle', when: w })); },
     fresh(near) { tone(880, 1320, 0.13 * near, 0.09, { type: 'triangle' }); tone(1320, 1760, 0.1 * near, 0.12, { type: 'triangle', when: 0.07 }); },
     cough(low) { hiss(1900, 1.1, 0.22, 0.09); tone(low ? 300 : 360, low ? 150 : 210, 0.16, 0.1, { type: 'triangle' }); },
+    gun(near) { hiss(900, 0.6, 0.8 * near, 0.16); tone(300, 60, 0.6 * near, 0.17, { type: 'square' }); hiss(2600, 1.1, 0.5 * near, 0.28, { when: 0.06 }); tone(520, 190, 0.25 * near, 0.13, { type: 'triangle', when: 0.1 }); }, pump(near) { hiss(1300, 2, 0.4 * near, 0.09); tone(210, 330, 0.25 * near, 0.09, { type: 'triangle' }); },
     zap(near) { [0, 0.05, 0.1].forEach((w) => hiss(4200, 1.2, 0.5 * near, 0.045, { when: w, type: 'highpass' })); tone(130, 90, 0.35 * near, 0.18, { type: 'sawtooth' }); }, glue() { hiss(500, 1.5, 0.4, 0.1); tone(210, 120, 0.3, 0.18, { type: 'triangle' }); },
     // Something falls, rolls or is kicked; what it is made of, and how hard. And it breaks
     knock(made, k) {

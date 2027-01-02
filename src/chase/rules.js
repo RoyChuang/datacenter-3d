@@ -23,8 +23,9 @@ export const SHOUT = { reach: 3, every: 4, delay: [0.25, 0.8] }; // whoever spot
 export const STARS = {
   top: 5, // from the first day on: few play for long, and nobody should miss half of it
   hunters: [0, 1, 2, 3, 4, Infinity], // how many people are after the roach; each new star brings one more, see STAFF and GEAR, the last one everybody, up from their desks as well
-  rise: [0, 0.065, 0.06, 0.055, 0.05, 0], // heat per second in plain view
-  crime: { eat: 0.35, kick: 0.7, escape: 0.5, witness: 0.12, head: 0.7, scream: 0.1, dodge: 0.08 }, // head: whoever it sits on screams; scream: each one that sets off
+  rise: [0, 0.035, 0.033, 0.03, 0.028, 0], // heat per second in plain view
+  least: 15, // s from one star to the next, whatever it does: time to get to know who has come with it
+  crime: { eat: 0.2, kick: 0.4, escape: 0.3, witness: 0.06, head: 0.4, scream: 0.05, dodge: 0.04 }, // head: whoever it sits on screams; scream: each one that sets off
   cool: [0, 9, 6, 6, 6, 6], // s out of sight until one star goes, and with the first one the hunt is over: 9 s with one, 33 with five
   hidden: 1.25, outside: 1.2, dead: 1.5, feint: 4, // faster under cover, outside the searched area, playing dead, and when they have seen it die
   area: [0, 1.6, 2, 2.4, 2.8, 3.1], grow: 0.1, // radius of the searched area
@@ -58,12 +59,13 @@ export const GEAR = ['slipper', 'trap', 'bomb'];
 export const STAFF = {
   cleaner: { star: 2, gear: 'spray', brave: true }, // nothing frightens her: she only gets angry
   manager: { star: 4, gear: 'zap', pace: 1.12, worth: 2, drops: 12 }, // s without the racket after that
-  boss: { star: 5, gear: 'slipper', worth: 3, back: 30 }, // runs off, with one star; s until he dares to come back
+  boss: { star: 5, gear: 'gun', worth: 3, back: 30 }, // runs off, with one star; s until he dares to come back
 };
-// The boss strikes several times in a row, each blow to be dodged, and is out of breath then. And he calls: everybody near throws
+// The boss has the biggest weapon, a gun full of poison: it reaches across the room, up walls and to the ceiling, and leaves a
+// puddle of fog where it hits. He shoots several times in a row, each shot to be dodged, and has to pump it up again then. And he calls: everybody near throws
 // a slipper at the same moment, all around the roach, so that one leap is enough for all of them
 export const BOSS = {
-  blows: 3, wind: 0.68, gap: 0.14, near: 0.7, tired: 2.6, // how many; s of all but the first, and between two; m he goes after it meanwhile; s out of breath
+  shots: 3, wind: 0.68, gap: 0.14, near: 2, tired: 2.8, // how many; s of all but the first, and between two; m up to which he walks closer while he aims; s he pumps
   call: 15, first: 4, helpers: 2, most: 7, reach: 5, volley: 1.3, ring: [0.2, 0.55], // s from one call to the next, and to the first; how many it takes, and how many throw at most; m from which; s until the slippers land, and how far around it (m)
   flees: 2.3, walks: 1.25, // m/s, to the door
 };
@@ -85,6 +87,7 @@ export const STRIKE = {
   spray: { wind: 0.9, lock: 0.1, radius: 0.34, rest: 1.2, every: 6.5, to: 2.4, lasts: 4.5, grow: 1.1, drain: 8, row: [0, -0.45, 0.45] }, // clouds side by side, m: s they stay, their growth, what they take per s
   trap: { wind: 1, lock: 0.45, radius: 0.15, rest: 1.4, every: 7, from: 0.8, to: 3.4, lasts: 24, most: 4, half: [0.13, 0.085], tap: 0.18, drop: 0.25 }, // a sheet of glue that stays on the floor; half its sides; what a tap does to get off, and what is lost per s
   zap: { wind: [0, 1.05, 1, 0.95, 0.92, 0.9], lock: 0.36, radius: 0.15, rest: 2.4, reach: 1.25, lunge: 0.8, harm: 70, shock: 0.4 }, // a racket under current: wide, and the only thing that hits in the air; m he runs at it meanwhile; s longer without control
+  gun: { wind: 1, lock: 0.4, radius: 0.16, rest: 0.8, to: 5.5, low: 2.6, harm: 65, lasts: 3.2, grow: 1.6, drain: 10, pool: 0.24 }, // low: from one knee; pool: radius of the fog it leaves
   bomb: { wind: 1.15, lock: 0.42, radius: 0.9, rest: 2, every: 18, from: 0.9, to: 3.6, lasts: 7.5, grow: 0.25, drain: 8 }, // a can of fog: slow to spread, but far
   poke: { wind: [0, 1.1, 1.02, 0.95, 0.88, 0.82], lock: 0.38, radius: 0.07, rest: 0.8, reach: 1.62, from: 0.4, upright: 1.35, harm: 40 }, // the stick, see STOOP: on one knee, and as far as `upright` on their feet
   pat: { wind: 0.95, lock: 0.36, radius: 0.07, harm: 20 }, // by the one it crawls on, see RIDE
@@ -97,7 +100,7 @@ export const STRIKE = {
 // within its `lock`, so the world slows down until that much has passed. One leap aside then always saves it; a blow that was
 // meant for the roach and missed counts as dodged, however it got away. Hits in a row that missed are a chain, which one hit breaks
 export const DODGE = {
-  kinds: ['slap', 'stomp', 'throw', 'zap', 'cup', 'poke', 'pat'], near: 0.012, // m round the ring that still count as in it
+  kinds: ['slap', 'stomp', 'throw', 'zap', 'gun', 'cup', 'poke', 'pat'], near: 0.012, // m round the ring that still count as in it
   time: [0, 1, 0.88, 0.78, 0.7, 0.62], // s, real ones, by stars
   lasts: 0.2, // s in which nothing hits it, at least
   late: 0.45, // share of the time that is left, below which it is a close shave, worth `shave` times as much
@@ -135,7 +138,7 @@ export const RIDE = {
 
 // Something breaks. What is dearer than `dear` (NT$) raises the wanted level, by `least` up to `most` stars at `top`; done
 // unseen it is remembered, no more than `blame`, and counts as soon as the roach is found
-export const DAMAGE = { dear: 2500, least: 0.25, most: 1, top: 30000, blame: 1.5 };
+export const DAMAGE = { dear: 2500, least: 0.15, most: 0.6, top: 30000, blame: 0.9 };
 // Whose it was gets up, looks there, and is the first after the roach, besides those who would be anyway. s it lasts; s they
 // look round; m from which they notice; how much faster they run; how many more that makes
 export const ANGER = { lasts: 25, look: 6, hears: 6, pace: 1.12, more: 1 };
@@ -145,7 +148,7 @@ export const SUN = { blind: 5, wait: 75, meal: 0.1 };
 
 // The cable of the network: there are boxes with one on the walls. Bitten through, which takes `bite` s on the spot, everybody who
 // works here stands still for `lasts` s; let go of before, it goes on from there within `keeps` s; not the three of STAFF. Mended after `wait` s. fear: for each of them; heat: stars
-export const NET = { bite: 1.5, keeps: 8, near: 0.16, lasts: 9, wait: 50, fear: 15, heat: 0.7, comes: 6 }; // m; comes: m from which somebody goes to see what is wrong with it afterwards
+export const NET = { bite: 1.5, keeps: 8, near: 0.16, lasts: 9, wait: 50, fear: 15, heat: 0.4, comes: 6 }; // m; comes: m from which somebody goes to see what is wrong with it afterwards
 
 // Under the cup: tap to get out, each time there is less time
 export const CUP = { tap: 0.09, drop: 0.2, time: 5.5, less: 0.9, least: 2.8 };
