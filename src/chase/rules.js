@@ -72,7 +72,11 @@ export const EXPERT = {
   reach: 8, wide: deg(100), finds: [0.8, 3.2], // m, half the office; half angle; s until he is sure of what he sees through something, close by and at `reach`
   shots: 3, wind: 0.68, gap: 0.14, near: 1.6, tired: 2.8, // how many; s of all but the first, and between two; m up to which he walks closer; s he pumps
   over: [1.2, 2.2], arc: [0.12, 0.28], // m from which on he holds the gun overhead if an edge is in the way of his eyes, and how high that is; the shot comes down in an arc, from so far before the place and above it: no cabinet is a safe one
-  hurry: 0.85, lane: 0.45, behind: 0.5, gives: 0.35, // times as fast as the others until he has come near and sees it himself; m to both sides of his line that are kept clear; m further away than he, for all but the closest; so much nearer than that and they step back
+  hurry: 0.85, lane: 0.45, behind: 0.5, gives: 0.35, // times as fast as the others until he has come near; m to both sides of his line that are kept clear; m further away than he, for all but the closest; so much nearer than that and they step back
+  knee: [0.6, 2.4], nozzle: 0.12, // like STOOP.from, his gun gets further than a stick; m above the floor: how low he holds the gun to get it in under a desk
+  detour: [1.3, 2], // times the straight line, and m more than that: for a longer way he stays and shoots from where he is
+  rounds: 2.5, covers: 4.5, again: 25, look: [0.9, 0.7], // while it is lost he goes through the whole office and never gives up: m between the places he goes to, m around him that are done then, s until he looks there again; s he stays, at least and how much more
+  aside: [0.5, 0.85], shove: 1.7, // nobody holds him up: m the others keep from him, and in front of him when he walks; m/s
   call: 15, first: 4, helpers: 2, most: 7, hears: 5, volley: 1.3, ring: [0.2, 0.55], // s from one call to the next, and to the first; how many it takes, and how many throw at most; m from which; s until the slippers land, and how far around it (m)
 };
 

@@ -96,7 +96,7 @@ export class Chase {
     const due = (g) => w.state === 'hunted' && w.stars >= g.staff.star, next = this.staff[0]; if (next && due(next)) this.enter(this.staff.shift());
     for (const g of this.guards) if (g.going && !g.going.through && due(g) && !this.guards.some((o) => o.id < g.id && o.going)) g.stay(); // turns round, unless one of those before is already outside and can only come back after this one has left
     const far = (g) => Math.hypot(g.at.x - w.last.x, g.at.z - w.last.z) - (g.sure ? 100 : 0) - (g.hunting ? 1.5 : 0) - (g.action ? 200 : 0) - (g.angry > 0 ? 150 : 0) - (g.staff && w.stars >= g.staff.star ? 400 : 0), most = STARS.hunters[w.stars] + (this.guards.some((g) => g.angry > 0) ? ANGER.more : 0), list = this.guards.filter((g) => !g.going).sort((a, b) => far(a) - far(b));
-    list.forEach((g, i) => { const on = i < most || g.sure || (g.hunting && g.know && this.time - g.know.time < STARS.keeps); if (on && !g.hunting) { g.slow = i < CROWD.close ? 0 : CROWD.wave * Math.hypot(g.at.x - w.last.x, g.at.z - w.last.z); g.plan = 0; g.path = []; g.wait = 0; g.know = g.grudge && { ...g.grudge, time: this.time }; g.grudge = null; this.emit('joins', { by: g.id }); } if (!on && g.hunting) { g.state = 'back'; g.path = []; g.kneel = null; g.stick = false; } g.hunting = on; if (on) g.rank = i; else g.gear = null; });
+    list.forEach((g, i) => { const on = i < most || g.sure || (g.hunting && g.role === 'expert') || (g.hunting && g.know && this.time - g.know.time < STARS.keeps); if (on && !g.hunting) { g.slow = i < CROWD.close ? 0 : CROWD.wave * Math.hypot(g.at.x - w.last.x, g.at.z - w.last.z); g.plan = 0; g.path = []; g.wait = 0; g.know = g.grudge && { ...g.grudge, time: this.time }; g.grudge = null; this.emit('joins', { by: g.id }); } if (!on && g.hunting) { g.state = 'back'; g.path = []; g.kneel = null; g.stick = false; } g.hunting = on; if (on) g.rank = i; else g.gear = null; });
     for (const g of list) if (g.staff && g.hunting) { const own = (w.stars >= g.staff.star || g.role === 'expert') && g.empty <= 0 ? g.staff.gear : null; if (!g.gear || (own && g.gear !== own)) { g.gear = own ?? GEAR[0]; g.ready = 1; } }
     for (const g of list) if (g.hunting && !g.gear) { g.gear = GEAR.find((kind) => !list.some((o) => o.gear === kind)) ?? GEAR[0]; g.ready = 1; } // whoever comes instead of another one brings what is missing
   }
@@ -392,13 +392,23 @@ export class Chase {
     if (this.health <= 0) { this.over = this.choke; this.emit('over', { by: this.choke }); } else if (this.cough <= 0) { this.cough = 0.6; this.emit('cough', { health: this.health, by: this.choke }); }
   }
 
+  // Everybody steps out of the exterminator's way, to the side he does not walk to
+  part(boss, dt) {
+    const ux = Math.sin(boss.yaw), uz = Math.cos(boss.yaw), walks = boss.speed > 0.2, [near, front] = EXPERT.aside;
+    for (const g of this.guards) {
+      if (g === boss || g.sit > 0 || g.crouch > 0.3) continue;
+      const dx = g.at.x - boss.at.x, dz = g.at.z - boss.at.z, d = Math.hypot(dx, dz) || 0.01, along = dx * ux + dz * uz; if (d > (walks && along > 0 ? front : near)) continue;
+      const off = dx * uz - dz * ux, side = Math.sign(off) || (g.id % 2 ? 1 : -1), k = EXPERT.shove * dt, out = [dx / d, dz / d], ways = walks ? [[uz * side, -ux * side], [-uz * side, ux * side], out] : [out, [out[1], -out[0]], [-out[1], out[0]]];
+      const way = (walks && Math.abs(off) > near ? [] : ways).find(([x, z]) => this.nav.free(g.at.x + x * k, g.at.z + z * k)); if (way) { g.at.x += way[0] * k; g.at.z += way[1] * k; }
+    }
+  }
   // People do not walk through each other
   apart(dt) {
-    const G = this.guards;
+    const G = this.guards, boss = G.find((g) => g.role === 'expert' && g.sit === 0); if (boss) this.part(boss, dt);
     for (let i = 0; i < G.length; i++) for (let j = i + 1; j < G.length; j++) {
       const a = G[i], b = G[j], dx = b.at.x - a.at.x, dz = b.at.z - a.at.z, d = Math.hypot(dx, dz) || 0.01;
       if (d > 0.5) continue;
-      for (const [g, s] of [[a, -1], [b, 1]]) { if (g.sit > 0 || g.crouch > 0.3 || g === this.lead) continue; const k = Math.min(0.5 - d, dt * 0.8) * s, x = g.at.x + (dx / d) * k, z = g.at.z + (dz / d) * k; if (this.nav.free(x, z)) { g.at.x = x; g.at.z = z; } }
+      for (const [g, s] of [[a, -1], [b, 1]]) { if (g.sit > 0 || g.crouch > 0.3 || g === boss) continue; const k = Math.min(0.5 - d, dt * 0.8) * s, x = g.at.x + (dx / d) * k, z = g.at.z + (dz / d) * k; if (this.nav.free(x, z)) { g.at.x = x; g.at.z = z; } }
     }
   }
 }

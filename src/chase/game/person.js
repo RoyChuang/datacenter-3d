@@ -236,7 +236,7 @@ export class Person {
     if (a) {
       const e = this.guard.eye, left = a.wind - a.t, up = a.kind === 'spray' || a.kind === 'gun' ? 0.3 : a.wind * 0.45;
       // What is between the eyes and the place gets hit instead
-      if (a.locked && b.cut === null) b.cut = (kind !== 'spray' && !a.over && a.kind !== 'trap' && a.kind !== 'bomb' && this.world.ray(e.x, e.y, e.z, a.p.x + a.n.x * 0.03, a.p.y + a.n.y * 0.03, a.p.z + a.n.z * 0.03)) || false;
+      if (a.locked && b.cut === null) b.cut = (kind !== 'spray' && !a.over && !a.deep && a.kind !== 'trap' && a.kind !== 'bomb' && this.world.ray(e.x, e.y, e.z, a.p.x + a.n.x * 0.03, a.p.y + a.n.y * 0.03, a.p.z + a.n.z * 0.03)) || false;
       if (b.cut) this.target(b.cut, N.set(b.cut.nx, b.cut.ny, b.cut.nz), dt); else this.target(a.p, a.n, dt);
       b.weight = Math.max(damp(b.weight, 0, 7, dt), ease(clamp(a.t / up, 0, 1)));
       const s = clamp(1 - left / SWING[kind], 0, 1);

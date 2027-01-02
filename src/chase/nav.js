@@ -16,6 +16,14 @@ export class Nav {
   free(x, z) { return this.open[this.at(x, z)] === 1; }
   clear(a, b) { const l = Math.hypot(b.x - a.x, b.z - a.z), n = Math.ceil(l / (this.cell * 0.5)); for (let i = 1; i < n; i++) if (!this.free(a.x + ((b.x - a.x) * i) / n, a.z + ((b.z - a.z) * i) / n)) return false; return true; }
 
+  // Places all over the floor, about `step` m apart, that can be walked to from p
+  posts(p, step) {
+    const start = this.nearest[this.at(p.x, p.z)], seen = new Uint8Array(this.open.length), list = []; seen[start] = 1;
+    for (let ring = [start]; ring.length;) { const next = []; for (const c of ring) for (const d of this.around(c)) if (this.open[d] && !seen[d]) { seen[d] = 1; next.push(d); } ring = next; }
+    for (let z = this.z + step / 2; z < this.z + this.nz * this.cell; z += step) for (let x = this.x + step / 2; x < this.x + this.nx * this.cell; x += step) { const c = this.nearest[this.at(x, z)], s = this.point(c); if (seen[c] && !list.some((o) => Math.hypot(o.x - s.x, o.z - s.z) < step / 2)) list.push(s); }
+    return list;
+  }
+
   // Corner points from a to b, without a itself; [] if there is no way
   path(a, b) {
     const { nx, open, cost, from, mark } = this, start = this.nearest[this.at(a.x, a.z)], goal = this.nearest[this.at(b.x, b.z)], run = ++this.run;
