@@ -5,7 +5,7 @@ import { loadRider } from '../../rider/rider.js';
 import { Chase } from '../chase.js';
 import { Guard } from '../guard.js';
 import { Nav } from '../nav.js';
-import { DAMAGE, DODGE, HERO, NOISE, SUN } from '../rules.js';
+import { DAMAGE, DODGE, HERO, NOISE, STARS, SUN } from '../rules.js';
 import navUrl from '../assets/nav.bin?url';
 import { Bodies } from './bodies.js';
 import { ChaseCamera } from './camera.js';
@@ -161,6 +161,7 @@ function react(e) {
     case 'joins': if (chase.wanted.stars > 1) says(g, 'joins', 0.6, 0.9); break;
     case 'found': sound.start(); says(nearest((o) => o.sure), 'again'); hud.say('又被看到了！', 'bad', 1.2); break;
     case 'lost': if (chase.blind > 0) break; sound.lost(); says(nearest((o) => o.hunting), 'lost', 1, 0.5); hud.say('甩掉了，躲好別動', 'odd'); break;
+    case 'down': sound.fewer(); hud.say(e.stars === STARS.top - 1 ? '少一顆星，有人回座位了' : '少一顆星，再躲一下', 'odd', 1.6); break;
     case 'free': sound.free(); says(nearest((o) => o.state === 'back'), 'calm', 0.8, 0.4); hud.say('通緝解除', 'good'); break;
     case 'threat': sound.sense(); if (!game.told.has('dodged')) hud.say(touch ? '圈變紅了！按「閃！」，或點想去的方向' : '圈變紅了！按空白鍵閃開', 'bad', 2.4); break;
     case 'dodged': {
@@ -410,13 +411,14 @@ function aiming() {
   goal = can && !hero.line ? hero.seek(eyes.pitch) : null; hud.sight(can ? eyes.mark : null, !!goal);
 }
 
-const live = () => game.mode === 'play';
+const live = () => game.mode === 'play', SIGNS = 5; // how many get an arrow: those about to strike, then the closest
 const top = V(), DOOR = { x: NEST.x, y: -0.09, z: 2.64 }, HOME = { x: NEST.x, y: 0, z: NEST.z - 0.12, next: { x: NEST.x, y: 0, z: NEST.z + 0.2 } };
 function overlay(dt, dashing) {
   hud.status(dt, { chase, guards, points: game.points, loss: game.loss, need: game.need, dashing, home: open() });
   hud.chart({ hero: { x: hero.position.x, z: hero.position.z, yaw: view.hero }, yaw: view.yaw, guards, wanted: chase.wanted, meals, home: open(), time: game.time });
   hud.act(chase.threat ? 'dodge' : hero.line ? 'hang' : 'jump');
-  const list = []; guards.forEach((g, i) => { const { line } = actors[i]; if (!g.sign && !line) return; actors[i].top(top); if (line) top.y += 0.06; list[line ? 'unshift' : 'push']({ p: ndc.copy(top).project(camera).clone(), color: line ? '#fff3df' : g.hunting || g.sign === '怒' ? '#ff4b3a' : '#ffc043', label: line?.text ?? g.sign, here: !!line, says: !!line }); });
+  const list = [], away = (g) => Math.hypot(g.at.x - hero.position.x, g.at.z - hero.position.z) - (g.action ? 99 : 0), signs = guards.filter((g) => g.sign).sort((a, b) => away(a) - away(b)).slice(0, SIGNS);
+  guards.forEach((g, i) => { const { line } = actors[i]; if (!signs.includes(g) && !line) return; actors[i].top(top); if (line) top.y += 0.06; list[line ? 'unshift' : 'push']({ p: ndc.copy(top).project(camera).clone(), color: line ? '#fff3df' : g.hunting || g.sign === '怒' ? '#ff4b3a' : '#ffc043', label: line?.text ?? g.sign, here: !!line, says: !!line }); });
   if (chase.threat && live()) list.unshift({ p: ndc.copy(rider.object.position).addScaledVector(UP, 0.085).project(camera).clone(), color: '#ff4b3a', label: touch ? '閃！' : '空白鍵 閃！', here: true, says: true });
   if (ray >= 0 && ray < RAY.go + 0.2) list.unshift({ p: ndc.copy(rider.object.position).addScaledVector(UP, 0.085).project(camera).clone(), color: '#fff3df', label: '太陽拳！', here: true, says: true });
   for (const o of bills) list.push({ p: ndc.set(o.p.x, o.p.y + 0.1 + 0.06 * (1.8 - o.left), o.p.z).project(camera).clone(), color: '#ff8d80', label: o.text, here: true });

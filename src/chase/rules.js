@@ -22,14 +22,18 @@ export const SHOUT = { reach: 3, every: 4, delay: [0.25, 0.8] }; // whoever spot
 
 export const STARS = {
   top: 5, // from the first day on: few play for long, and nobody should miss half of it
-  hunters: [0, 1, 2, 3, 4, 5], // how many people are after the roach; each new star brings one more, with the next of GEAR
+  hunters: [0, 1, 2, 3, 4, Infinity], // how many people are after the roach; each new star brings one more, with the next of GEAR, the last one everybody, up from their desks as well
   rise: [0, 0.065, 0.06, 0.055, 0.05, 0], // heat per second in plain view
   crime: { eat: 0.35, kick: 0.7, escape: 0.5, witness: 0.12, head: 0.7, dodge: 0.08 },
-  cool: [0, 6, 8, 10, 12, 14], // s out of sight until they give up
-  hidden: 1.7, outside: 1.5, dead: 2.2, // faster under cover, outside the searched area, playing dead
+  cool: [0, 9, 6, 6, 6, 6], // s out of sight until one star goes, and with the first one the hunt is over: 9 s with one, 33 with five
+  hidden: 1.25, outside: 1.2, dead: 1.5, // faster under cover, outside the searched area, playing dead
   area: [0, 1.6, 2, 2.4, 2.8, 3.1], grow: 0.1, // radius of the searched area
   bonus: [1, 1.5, 2, 2.5, 3, 4], // what food is worth
 };
+
+// When everybody is after it: they get up one after the other, `wave` s later per m; the first `close` crowd in on it, each of
+// the others keeps `step` m further away, so that there is a way out between them; they look for the way again every `again` s
+export const CROWD = { wave: 0.14, close: 5, step: 0.11, again: 0.9 };
 
 // Nobody has to look for trouble: so many s out of the nest with nobody after it, and somebody who walks about comes to see,
 // again every `every` s, and `rest` s later than that after a hunt; how long they keep at it, at which pace (m/s) from afar and from 3 m on, and how near they come (m)

@@ -1,4 +1,4 @@
-import { ANGER, CUP, DAMAGE, DODGE, GEAR, HERO, LULL, NOISE, RIDE, SHOUT, SIGHT, STARS, STRIKE, SUN } from './rules.js';
+import { ANGER, CROWD, CUP, DAMAGE, DODGE, GEAR, HERO, LULL, NOISE, RIDE, SHOUT, SIGHT, STARS, STRIKE, SUN } from './rules.js';
 import { Wanted } from './wanted.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -79,7 +79,7 @@ export class Chase {
     if (this.again > 0 && !news) return;
     this.again = 1.5;
     const far = (g) => Math.hypot(g.at.x - w.last.x, g.at.z - w.last.z) - (g.sure ? 100 : 0) - (g.hunting ? 1.5 : 0) - (g.action ? 200 : 0) - (g.angry > 0 ? 150 : 0), most = STARS.hunters[w.stars] + (this.guards.some((g) => g.angry > 0) ? ANGER.more : 0), list = [...this.guards].sort((a, b) => far(a) - far(b));
-    list.forEach((g, i) => { const on = i < most; if (on && !g.hunting) { g.plan = 0; g.path = []; g.wait = 0; g.know = g.grudge && { ...g.grudge, time: this.time }; g.grudge = null; this.emit('joins', { by: g.id }); } if (!on && g.hunting) { g.state = 'back'; g.path = []; g.crouch = 0; } g.hunting = on; if (on) g.rank = i; else g.gear = null; });
+    list.forEach((g, i) => { const on = i < most; if (on && !g.hunting) { g.slow = i < CROWD.close ? 0 : CROWD.wave * Math.hypot(g.at.x - w.last.x, g.at.z - w.last.z); g.plan = 0; g.path = []; g.wait = 0; g.know = g.grudge && { ...g.grudge, time: this.time }; g.grudge = null; this.emit('joins', { by: g.id }); } if (!on && g.hunting) { g.state = 'back'; g.path = []; g.crouch = 0; } g.hunting = on; if (on) g.rank = i; else g.gear = null; });
     for (const g of list) if (g.hunting && !g.gear) { g.gear = GEAR.find((kind) => !list.some((o) => o.gear === kind)) ?? GEAR[0]; g.ready = 1; } // whoever comes instead of another one brings what is missing
   }
 

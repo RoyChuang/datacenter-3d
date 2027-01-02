@@ -109,7 +109,7 @@ export function createHud(nav) {
     status(dt, { chase, guards, points, loss, need, dashing, home }) {
       bill = loss - bill > 5 ? bill + (loss - bill) * (1 - Math.exp(-6 * dt)) : loss; el.loss.hidden = !loss; text(el.sum, money(bill === loss ? loss : Math.round(bill / 10) * 10)); // it runs up
       const w = chase.wanted, n = w.stars, odd = guards.some((g) => g.mark === '?');
-      el.stars.forEach((s, i) => { set(s, 'on', i < n); s.hidden = i >= w.top; }); set(el.box, 'lost', w.state === 'lost'); el.box.setAttribute('aria-label', `通緝 ${n} 顆星`);
+      el.stars.forEach((s, i) => { set(s, 'on', i < n); set(s, 'next', i === n - 1); s.hidden = i >= w.top; }); set(el.box, 'lost', w.state === 'lost'); el.box.setAttribute('aria-label', `通緝 ${n} 顆星`);
       const blind = chase.blind, on = chase.ride && guards[chase.ride.by], swat = on?.swat && !on.swat.done ? on.swat : null, near = chase.glue ? '被黏住了！' : swat ? (swat.kind === 'shake' ? '他在甩腳，往上爬！' : '他要拍了，快換位置！') : chase.inside ? '毒霧！快離開' : blind > 0 ? `全員閃瞎 ${Math.ceil(blind)} 秒` : chase.dead ? '裝死中' : on && w.state !== 'hunted' ? (on.panic > 0 ? '他嚇壞了，抓緊！' : chase.ride.told ? '他知道你在身上了！' : odd ? '旁邊有人在看，躲到另一側' : '他沒發現你') : w.state === 'hunted' ? '被追殺中！' : w.state === 'lost' ? (chase.hero?.hidden ? '躲得好，別出去' : '他們在找你，躲起來') : odd ? '有人起疑了' : home ? '回巢穴' : '沒人注意';
       text(el.state, near); set(el.state, 'good', blind > 0); set(el.state, 'bad', (w.state === 'hunted' && !blind) || chase.inside || !!chase.glue || !!swat); set(el.state, 'odd', (w.state === 'lost' && !blind) || (w.state === 'calm' && odd));
       el.cool.style.visibility = w.state === 'lost' ? 'visible' : 'hidden'; el.cool.firstElementChild.style.transform = `scaleX(${w.share})`;
