@@ -23,6 +23,7 @@ import { astray, dig, inDen } from './den.js';
 import { BOXES, cast, crowd, FRESH, larder, NEST, plan } from './place.js';
 import { begun, bring, purse, shop, wire } from './purse.js';
 import { createSound } from './sound.js';
+import { createSpeed } from './speed.js';
 import { LINES, OWN } from './lines.js';
 import { Loose } from './loose.js';
 import { Net } from './net.js';
@@ -51,6 +52,7 @@ try {
 scene.add(rider.object); for (const o of rider.body.children) o.castShadow = o.receiveShadow = false; rider.body.traverse((o) => { if (o.isMesh && !o.material.transparent) o.renderOrder = 2; }); // on top of the great light
 
 const input = createInput(renderer.domElement), hud = createHud(nav), fx = createFx(scene, world, things, den), sound = createSound(), hero = new Crawler(world), eyes = new ChaseCamera(world), { camera } = eyes, bodies = new Bodies(), net = new Net(scene, office, BOXES);
+const speed = createSpeed(renderer, scene, matchMedia('(pointer: coarse)').matches ? 8 : 16), LEAN = 0.1; // rad
 const UP = V(0, 1, 0), touch = matchMedia('(pointer: coarse)').matches, pilot = touch && new Pilot(hero, world, camera);
 hero.bodies = eyes.bodies = bodies; eyes.auto = eyes.through = touch; // a mouse says where to look
 if (touch) for (const o of office.children) Object.assign(o.material, { clippingPlanes: eyes.planes, clipIntersection: true });
@@ -203,7 +205,7 @@ function react(e) {
       if (e.chain === 3) tell('chain', '連閃越多、星星越多，做什麼都更值錢；被打到，連閃就歸零', 'good', 2.8);
       break;
     }
-    case 'wind': if (e.kind === 'call') { sound.shout(0.4 + 0.6 * near(g)); says(g, 'call'); hud.say('除蟲公司叫大家一起丟！', 'bad', 1.6); break; } sound.wind(); if (e.kind === 'poke') { says(g, 'stick', 0.5); tell('poke', '棍子要戳進來了！變紅就閃，或換張桌子躲', 'bad', 2.8); } else if (e.kind === 'zap') tell('zap', '電蚊拍：圈比較大，飛在空中也會被打到', 'bad', 2.6); else if (e.kind === 'gun') tell('gun', '除蟲槍瞄準你了！紅線變粗就閃，連閃三次', 'bad', 2.8); else if (e.kind !== 'cup') tell('wind', '圈圈會跟著你，變紅那一刻才閃', '', 2.6); else tell('cup', '杯子要蓋下來了，快跑！', 'bad', 1.6); break;
+    case 'wind': if (e.kind === 'call') { sound.shout(0.4 + 0.6 * near(g)); says(g, 'call'); hud.say('除蟲公司叫大家一起丟！', 'bad', 1.6); break; } sound.wind(); if (e.kind === 'poke') { says(g, 'stick', 0.5); tell('poke', '棍子要戳進來了！變紅就閃，或換張桌子躲', 'bad', 2.8); } else if (e.kind === 'zap') tell('zap', '電蚊拍：圈比較大，飛在空中也會被打到', 'bad', 2.6); else if (e.kind === 'gun') { if (!g.blows) says(g, 'aims', 0.6); tell('gun', '除蟲槍瞄準你了！紅線變粗就閃，連閃三次', 'bad', 2.8); } else if (e.kind !== 'cup') tell('wind', '圈圈會跟著你，變紅那一刻才閃', '', 2.6); else tell('cup', '杯子要蓋下來了，快跑！', 'bad', 1.6); break;
     case 'impact': {
       const n = near(g), P = V(e.p.x, e.p.y, e.p.z); if (e.kind !== 'cup') says(g, e.hit ? 'hit' : 'miss', e.hit ? 0.8 : 0.3, 0.45); (e.kind === 'cup' ? sound.cup : e.kind === 'stomp' ? () => sound.stomp(0.4 + 0.6 * n) : e.kind === 'zap' ? () => sound.zap(0.35 + 0.65 * n) : e.kind === 'gun' ? () => sound.gun(0.45 + 0.55 * n) : e.kind === 'poke' ? () => sound.poke(0.35 + 0.65 * n) : () => sound.slap(0.35 + 0.65 * n))(); jolt(e.hit ? 1 : 0.6 * n);
       const hit = BLOW[e.kind] ? loose.blow(P, e.n, BLOW[e.kind][0], BLOW[e.kind][1] * (e.hit ? 0.6 : 1), e.by) : []; if (hit.some((i) => i.broken && i.breaks)) says(g, 'wrecked', 0.8, 1.1);
@@ -552,13 +554,14 @@ function frame(now) {
   const raw = now - last, dt = clamp(raw / 1000, 0.001, 0.04); last = now;
   // Fewer pixels when the phone cannot keep up
   if (raw < 200) pace += (raw - pace) * 0.03; if (((pace > 25 && ratio > 1) || (touch && pace > 20 && ratio > 1.3)) && ++lags > (touch ? 45 : 90)) { lags = 0; ratio = Math.max(1, ratio - 0.35); resize(); }
-  if (game.mode === 'pause') { renderer.render(scene, camera); return; }
-  if (show && live()) { perform(dt, now); renderer.localClippingEnabled = false; renderer.render(scene, camera); return; }
+  if (game.mode === 'pause') { renderer.render(scene, camera); speed.draw(); return; }
+  if (show && live()) { speed.update(dt, hero, camera, false); perform(dt, now); renderer.localClippingEnabled = false; renderer.render(scene, camera); return; }
   const c = input.read(dt), playing = live(), slow = warp(dt); let lie = false;
   if (playing) lie = play(slow, c); else { move(dt, STILL, null); if (game.mode !== 'title') clutter(dt); if (game.mode === 'title') { for (const g of guards) g.hunting = false; chase.step(dt, { ...info(false), gone: true }); } }
   lurk(dt); stir(slow); follow(dt, now); draw(slow, lie, now); renderer.localClippingEnabled = eyes.cut && game.mode !== 'title'; if (playing || game.mode === 'over') { talk(dt); overlay(dt, c.dash); }
   sound.move(dt, { air: hero.grounded ? 0 : smoothstep(hero.speed, 0.8, 4.5), speed: hero.speed, flying: hero.flying, wings: hero.wings, walking: hero.grounded && hero.speed > 0.05 }); sound.heart(dt, playing ? dread : 0); sound.pulse(dt, playing && (dread < 0.25 || chase.wanted.state === 'hunted') ? chase.wanted.stars : 0, chase.wanted.state === 'hunted');
-  renderer.render(scene, camera);
+  speed.update(dt, hero, camera, playing && !show && ray < 0); eyes.fast = speed.amount; eyes.lean = -LEAN * speed.amount * speed.side;
+  renderer.render(scene, camera); speed.draw();
 }
 const tap = document.querySelector('#tap'); tap.addEventListener('pointerdown', (e) => { e.preventDefault(); chase.tap(); }); tap.addEventListener('click', (e) => { if (e.detail === 0) chase.tap(); });
 renderer.domElement.addEventListener('pointerdown', (e) => { if (e.button !== 2) chase.tap(); }); // the right button taps as a kick
@@ -575,4 +578,4 @@ addEventListener('keydown', (e) => { if (e.code === 'Escape') pause(); }); addEv
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
 title(); renderer.setAnimationLoop(frame);
-if (import.meta.env.DEV) window.demo = { game, get chase() { return chase; }, get guards() { return guards; }, get actors() { return actors; }, get meals() { return meals; }, purse, hero, rider, eyes, view, pilot, renderer, camera, scene, world, nav, start, pause, resume, frame, fx, hud, input, sound, things, loose, stock, stop: () => renderer.setAnimationLoop(null) };
+if (import.meta.env.DEV) window.demo = { game, speed, get chase() { return chase; }, get guards() { return guards; }, get actors() { return actors; }, get meals() { return meals; }, purse, hero, rider, eyes, view, pilot, renderer, camera, scene, world, nav, start, pause, resume, frame, fx, hud, input, sound, things, loose, stock, stop: () => renderer.setAnimationLoop(null) };

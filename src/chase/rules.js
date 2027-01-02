@@ -22,7 +22,7 @@ export const SHOUT = { reach: 3, every: 4, delay: [0.25, 0.8] }; // whoever spot
 
 export const STARS = {
   top: 5, // from the first day on: few play for long, and nobody should miss half of it
-  hunters: [0, 1, 2, 3, 4, Infinity], // how many people are after the roach; each new star brings one more, see STAFF and GEAR, the last one everybody, up from their desks as well
+  hunters: [0, 1, 2, 3, 4, Infinity], keeps: 8, // how many people are after the roach at least, see STAFF and GEAR; whoever sees it joins in besides, until s after the last look; with the last star everybody, up from their desks as well
   rise: [0, 0.035, 0.033, 0.03, 0.028, 0], // heat per second in plain view
   least: 15, // s from one star to the next, whatever it does: time to get to know who has come with it
   crime: { eat: 0.2, kick: 0.4, escape: 0.3, witness: 0.06, head: 0.4, scream: 0.05, dodge: 0.04 }, // head: whoever it sits on screams; scream: each one that sets off
@@ -66,10 +66,12 @@ export const STAFF = {
 // He has the biggest weapon, a gun full of poison: it reaches across the room, up walls and to the ceiling, and leaves a
 // puddle of fog where it hits, but it needs a clear line. He shoots several times in a row, each shot to be dodged, and has to
 // pump it up again then. And he calls: everybody near throws a slipper at the same moment, all around the roach, so that one
-// leap is enough for all of them
+// leap is enough for all of them. The crowd makes room for him: nobody stands in his line, and all but the closest step back
+// behind him
 export const EXPERT = {
   reach: 5, wide: deg(100), finds: [0.8, 2.6], // m; half angle; s until he is sure of what he sees through something, close by and at `reach`
-  shots: 3, wind: 0.68, gap: 0.14, near: 2, tired: 2.8, // how many; s of all but the first, and between two; m up to which he walks closer while he aims; s he pumps
+  shots: 3, wind: 0.68, gap: 0.14, near: 1.6, tired: 2.8, // how many; s of all but the first, and between two; m up to which he walks closer; s he pumps
+  hurry: 0.85, lane: 0.45, behind: 0.5, gives: 0.35, // times as fast as the others until he has come near and sees it himself; m to both sides of his line that are kept clear; m further away than he, for all but the closest; so much nearer than that and they step back
   call: 15, first: 4, helpers: 2, most: 7, hears: 5, volley: 1.3, ring: [0.2, 0.55], // s from one call to the next, and to the first; how many it takes, and how many throw at most; m from which; s until the slippers land, and how far around it (m)
 };
 
@@ -109,7 +111,6 @@ export const DODGE = {
   late: 0.45, // share of the time that is left, below which it is a close shave, worth `shave` times as much
   shave: 2,
   sun: 0.05, // what it gives to the great light
-  strikers: [0, 1, 1, 2, 2, 3], gap: 0.5, // how many strike at a time, and s between them
 };
 
 // Fear is what it is all about: mischief spreads it, and only what the roach brings home is its own. All of it counts times

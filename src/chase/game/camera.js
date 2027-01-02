@@ -40,6 +40,7 @@ export class ChaseCamera {
     this.air = 0; // 0..1, eased
     this.free = 0; // the same: how far it may look up, off the ground
     this.rush = 0; // the same for speed in the air
+    this.fast = this.lean = 0; // 0..1, see speed.js; rad that the picture tilts into a turn
     this.rise = 0;
     this.aside = 0; // rad that it stands off a wall
     this.distance = DISTANCE.open;
@@ -200,7 +201,7 @@ export class ChaseCamera {
       const [behind, above] = this.planes, chest = SOON.copy(position).addScaledVector(normal, climbing ? 0.03 : 0).addScaledVector(look, -KEEPS[0]);
       behind.setFromNormalAndCoplanarPoint(look, chest); above.constant = Math.max(KEEPS[1], position.y + (climbing ? -KEEPS[2] : KEEPS[1]));
     } else this.keepOut(camera);
-    camera.up.copy(up);
+    camera.up.copy(up); if (this.lean && !calm) camera.up.applyAxisAngle(look, this.lean);
     // A little above what is straight ahead, and the same however close it is: whatever moves the camera does not turn it
     const down = Math.atan2(DISTANCE.open * Math.sin(tip) - 0.006, DISTANCE.open * Math.cos(tip) + 0.05);
     camera.lookAt(from.copy(camera.position).addScaledVector(look, Math.cos(down)).addScaledVector(up, -Math.sin(down)));
@@ -208,7 +209,7 @@ export class ChaseCamera {
       if (!calm) camera.position.addScaledVector(up, (Math.random() - 0.5) * this.shake).addScaledVector(look, (Math.random() - 0.5) * this.shake);
       this.shake *= Math.exp(-dt * 11);
     }
-    const fov = this.fov * (1 + (calm ? 0 : 0.14 * this.rush - 0.09 * this.tight));
+    const fov = this.fov * (1 + (calm ? 0 : 0.14 * this.rush + 0.14 * this.fast - 0.09 * this.tight));
     if (Math.abs(camera.fov - fov) > 0.02) { camera.fov = fov; camera.updateProjectionMatrix(); }
     camera.updateMatrixWorld();
   }

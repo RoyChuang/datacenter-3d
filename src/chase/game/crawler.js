@@ -756,10 +756,11 @@ export class Crawler {
   dodge(x, z) {
     a.set(x, 0, z);
     if (this.grounded && (this.climbing || this.host)) { level(this.hold, b); a.addScaledVector(b, Math.max(0, 0.6 - a.dot(b))); }
-    const hangs = this.line && !this.line.zip; // it swings aside and keeps hold
-    a.multiplyScalar(DART[0]).setY(hangs ? this.velocity.y : this.grounded ? DART[1] : Math.max(DART[1], this.velocity.y));
+    const hangs = this.line && !this.line.zip, below = this.grounded && this.hold.y < -WALL; // it swings aside and keeps hold; under a ceiling
+    a.multiplyScalar(DART[0]).setY(hangs ? this.velocity.y : below ? -DART[1] : this.grounded ? DART[1] : Math.max(DART[1], this.velocity.y));
     if (this.line && !hangs) this.letGo();
     if (this.grounded) this.leave(a); else this.velocity.copy(a);
+    if (below) this.thin = true; // turning upright its head would be in the ceiling, and hold it up there
     this.path = null;
     this.kicking = -1;
     this.delay = this.spent = 0;

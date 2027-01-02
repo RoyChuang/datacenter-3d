@@ -43,7 +43,7 @@ export class Guard {
     this.eye.x = this.at.x + Math.sin(this.yaw) * s; this.eye.z = this.at.z + Math.cos(this.yaw) * s; this.eye.y = y + (e.crouch - y) * this.crouch;
   }
 
-  // c: { hero, world, nav, guards, wanted, stars, emit, mayStrike, under }
+  // c: { hero, world, nav, guards, wanted, stars, emit, under }
   step(dt, c) {
     this.time += dt; this.scan += dt * (this.rate > 0.08 ? 0.12 : 1); this.rest -= dt; this.ready -= dt; // the eyes stay where something moved
     this.scare -= dt; this.known -= dt; this.seek -= dt; this.angry = Math.max(0, this.angry - dt); this.lured = this.hunting ? 0 : Math.max(0, this.lured - dt);
@@ -104,8 +104,9 @@ export class Guard {
     let r = h.gone || covered || h.feint ? 0 : notice(this.eye, this.gaze.yaw, this.gaze.pitch, h, h, this.close);
     if (h.host && !h.gone && !covered && !h.feint && flat(e, h) < RIDE.seen && Math.abs(wrap(Math.atan2(h.x - e.x, h.z - e.z) - this.gaze.yaw)) < RIDE.wide) r = Math.max(r, RIDE.glance * (h.speed > S.moving ? 1 : RIDE.calmly) * (this.busy ? RIDE.calmly : 1)); // something on a colleague catches the eye
     if (r > 0 && c.world.blocked(this.eye.x, this.eye.y, this.eye.z, h.x + h.n.x * 0.025, h.y + h.n.y * 0.025, h.z + h.n.z * 0.025)) r = 0;
-    this.clear = r > 0; this.rate = r * ((alert || this.angry > 0) && !h.dead ? S.alert : 1);
-    const x = this.role === 'expert' ? this.pierce(h) : 0; this.through = !this.clear && x > 0; this.rate = Math.max(this.rate, x);
+    const x = this.role === 'expert' ? this.pierce(h) : 0, open = x > 0 && r <= 0 && !covered && !c.world.blocked(this.eye.x, this.eye.y, this.eye.z, h.x + h.n.x * 0.025, h.y + h.n.y * 0.025, h.z + h.n.z * 0.025); // not noticed by the eye alone, but in plain view
+    this.clear = r > 0 || open; this.rate = r * ((alert || this.angry > 0) && !h.dead ? S.alert : 1);
+    this.through = !this.clear && x > 0; this.rate = Math.max(this.rate, x);
     const before = this.gauge;
     this.gauge = clamp(this.gauge + (this.rate > 0 ? this.rate : -S.forget * (this.hunting ? 2 : 1)) * S.check, 0, 1.3);
     if (this.rate > 0 && this.gauge >= S.curious) this.learn(h, c);
@@ -208,24 +209,25 @@ export class Guard {
       if (this.tired > 0) { this.rise(dt); this.watch(h); return [null, 0]; }
       // Under something, where nobody sees it from above: the first ones after it
       this.below = this.rank < STOOP.most && (!this.clear || this.crouch > 0.1) && c.under(k) ? STOOP.keep : this.below - dt;
-      const pace = P.chase[c.stars] * (this.staff?.pace ?? 1), go = this.below > 0 ? this.stoop(k, c, dt, pace) : null;
+      const pace = P.chase[c.stars] * (this.role === 'expert' && (this.rate <= 0 || (this.clear && flat(this.at, h) > EXPERT.near + 1)) ? EXPERT.hurry : this.staff?.pace ?? 1), go = this.below > 0 ? this.stoop(k, c, dt, pace) : null;
       if (go) {
-        if (this.crouch === 1 && this.stick && this.clear && this.rest <= 0 && h.safe <= 0 && h.stun <= 0 && (!h.air || h.swing) && d > STRIKE.poke.from && d < STRIKE.poke.reach && c.mayStrike(this)) this.strike('poke', c);
-        else if (this.crouch === 1 && this.gear === 'gun' && this.known > 0 && this.clear && this.rest <= 0 && h.safe <= 0 && h.stun <= 0 && (!h.air || h.swing) && d < STRIKE.gun.low && c.mayStrike(this)) this.strike('gun', c);
-        else if (this.crouch === 1 && this.gear === 'spray' && this.ready <= 0 && this.rest <= 0 && d < STRIKE.spray.to && !h.home && c.mayStrike(this)) this.strike('spray', c); // also in there
+        if (this.crouch === 1 && this.stick && this.clear && this.rest <= 0 && h.safe <= 0 && h.stun <= 0 && (!h.air || h.swing) && d > STRIKE.poke.from && d < STRIKE.poke.reach && !c.cup) this.strike('poke', c);
+        else if (this.crouch === 1 && this.gear === 'gun' && this.known > 0 && this.clear && this.rest <= 0 && h.safe <= 0 && h.stun <= 0 && (!h.air || h.swing) && d < STRIKE.gun.low && !c.cup) this.strike('gun', c);
+        else if (this.crouch === 1 && this.gear === 'spray' && this.ready <= 0 && this.rest <= 0 && d < STRIKE.spray.to && !h.home && !c.cup) this.strike('spray', c); // also in there
         return go;
       }
       this.rise(dt); this.watch(this.know ?? k);
       const over = h.y > P.high; // the head
-      if (this.role === 'expert' && this.voice <= 0 && this.rest <= 0 && this.rate > 0 && c.stars >= this.staff.star && c.helpers(this).length >= EXPERT.helpers && c.mayStrike(this)) { this.voice = EXPERT.call; this.strike('call', c); return [null, 0]; }
-      if (this.rest <= 0 && this.sit === 0 && (!h.air || h.swing || this.gear === 'zap') && c.mayStrike(this)) {
-        const away = flat(c.nav.stand(h.x, h.z), h), far = over || away > P.reach, kind = h.prey && h.stun > 0.1 && d < STRIKE.cup.within && h.y < P.high && !h.host && !c.cups && this.clear ? 'cup' : h.safe > 0 || h.stun > 0 ? null : this.special(c, d) ?? ((h.air && !h.swing) || this.gear === 'zap' ? null : d < STRIKE.stomp.to && h.y < 0.04 && !h.host && this.clear && this.random() < STRIKE.stomp.share ? 'stomp' : this.stick && d > STRIKE.poke.from && d < STRIKE.poke.upright && h.y < P.high && this.clear ? 'poke' : d < P.reach && h.y < P.high && this.clear ? 'slap'
+      if (this.role === 'expert' && this.voice <= 0 && this.rest <= 0 && this.rate > 0 && c.stars >= this.staff.star && c.helpers(this).length >= EXPERT.helpers && !c.cup) { this.voice = EXPERT.call; this.strike('call', c); return [null, 0]; }
+      if (this.rest <= 0 && this.sit === 0 && (!h.air || h.swing || this.gear === 'zap') && !c.cup) {
+        const away = flat(c.nav.stand(h.x, h.z), h), far = over || away > P.reach, kind = h.prey && h.stun > 0.1 && d < STRIKE.cup.within && h.y < P.high && !h.host && !c.cups && this.clear && !c.guards.some((o) => o !== this && o.action?.kind === 'cup' && !o.action.done) ? 'cup' : h.safe > 0 || h.stun > 0 ? null : this.special(c, d) ?? ((h.air && !h.swing) || this.gear === 'zap' ? null : d < STRIKE.stomp.to && h.y < 0.04 && !h.host && this.clear && this.random() < STRIKE.stomp.share ? 'stomp' : this.stick && d > STRIKE.poke.from && d < STRIKE.poke.upright && h.y < P.high && this.clear ? 'poke' : d < P.reach && h.y < P.high && this.clear ? 'slap'
           : this.clear && d < STRIKE.throw.to && (far || d > 1.6) && (over || d > STRIKE.throw.from) ? 'throw' : null);
         if (kind) { this.strike(kind, c); return [null, 0]; }
       }
       // A little apart from each other instead of all in one place
       const turn = this.rank * 2.4, goal = { x: k.x + Math.sin(turn) * 0.35 * Math.min(1, this.rank), z: k.z + Math.cos(turn) * 0.35 * Math.min(1, this.rank) };
-      return [d > (over ? STRIKE.throw.back : 0.6) + CROWD.step * Math.max(0, this.rank - CROWD.close + 1) || !this.clear ? goal : null, pace * (this.angry > 0 ? ANGER.pace : 1)];
+      const mine = this === c.lead, far = mine ? EXPERT.near : (over ? STRIKE.throw.back : 0.6) + CROWD.step * Math.max(0, this.rank - CROWD.close + 1) + (c.lead && this.rank >= CROWD.close ? EXPERT.near + EXPERT.behind - 0.6 : 0), way = c.lead && !mine ? this.yield(h, d < far - EXPERT.gives ? far : 0, c) : null;
+      return [way ?? (d > far || !this.clear ? (mine ? k : goal) : null), pace * (this.angry > 0 ? ANGER.pace : 1)];
     }
     // Out of sight: first to where it was, then from place to place within the area
     this.state = 'search'; const pace = Math.min(P.search, P.chase[c.stars] * (this.staff?.pace ?? 1));
@@ -247,6 +249,22 @@ export class Guard {
     if (flat(this.at, there) < 0.3) { const r = this.random; this.low = r() < 0.3; this.wait = this.low ? 2.4 : 1.5 + r(); this.since = this.time; this.base = flat(this.goal, this.at) > 0.15 ? Math.atan2(this.goal.x - this.at.x, this.goal.z - this.at.z) : this.yaw + (r() - 0.5) * 3; return [null, 0]; }
     this.ahead(-0.5, Math.sin(this.time * 2) * 0.5);
     return [there, pace];
+  }
+
+  // Further away from the roach, to that distance, the shortest way there is room
+  back(h, far, c) {
+    const a = Math.atan2(this.at.x - h.x, this.at.z - h.z); let best = null, least = Infinity;
+    for (let i = -3; i <= 3; i++) { const p = { x: h.x + Math.sin(a + i * 0.45) * far, z: h.z + Math.cos(a + i * 0.45) * far }, l = flat(this.at, p); if (l < least && c.nav.free(p.x, p.z) && c.nav.clear(this.at, p)) { best = p; least = l; } }
+    return best;
+  }
+  // Out of the exterminator's way, or null: out of his line, and but for the closest as far away as `far`, unless that is 0
+  yield(h, far, c) { return this.aside(c.lead, h, c) ?? (far && this.rank >= CROWD.close && flat(c.lead.at, h) < STRIKE.gun.to ? this.back(h, far, c) : null); }
+  // Where to stand instead of between him and the roach, or null. There is no room beside many a desk: then past the roach, or behind him
+  aside(g, h, c) {
+    const x = h.x - g.at.x, z = h.z - g.at.z, l = Math.hypot(x, z) || 1, ux = x / l, uz = z / l, dx = this.at.x - g.at.x, dz = this.at.z - g.at.z, along = dx * ux + dz * uz, off = dx * uz - dz * ux, { lane } = EXPERT;
+    if (along < 0 || along > l + 0.15 || Math.abs(off) > lane) return null;
+    const side = Math.sign(off) || (this.id % 2 ? 1 : -1), spot = (a, o) => ({ x: g.at.x + ux * a + uz * o, z: g.at.z + uz * a - ux * o });
+    return [spot(along, side * (lane + 0.15)), spot(along, -side * (lane + 0.15)), ...(along > l / 2 ? [spot(l + 0.6, side * 0.2), spot(-0.6, side * 0.2)] : [spot(-0.6, side * 0.2), spot(l + 0.6, side * 0.2)])].find((p) => c.nav.free(p.x, p.z)) ?? null;
   }
 
   // What is done with the thing this person has brought along; null: nothing just now
@@ -296,6 +314,7 @@ export class Guard {
       this.blows = 0;
     }
     if (a.t >= a.wind + 0.3) { this.blows = 0; this.action = null; this.rest = a.sorry ? RIDE.sorry : a.hit ? 0.05 : S.rest; } // after a hit there is the cup
+    if (a.kind === 'throw' && !a.low && c.lead) { const way = this.yield(h, wish < EXPERT.near + EXPERT.behind ? EXPERT.near + EXPERT.behind : 0, c); if (way) return [way, P.walk]; } // while the arm goes up
     if (a.kind === 'stomp' && !a.locked && flat(this.at, a.p) > S.leg - 0.1) return [a.p, P.chase[c.stars]];
     if (!a.locked && !a.low && a.kind === 'zap' && wish > S.reach - 0.25) return [a.p, P.chase[c.stars] * 1.3];
     if (!a.locked && !a.low && a.kind === 'gun' && wish > EXPERT.near) return [a.p, P.walk];
