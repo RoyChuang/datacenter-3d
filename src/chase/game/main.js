@@ -29,6 +29,7 @@ import { Loose } from './loose.js';
 import { Net } from './net.js';
 import { Pilot } from './pilot.js';
 import { loadThings } from './things.js';
+import { LEVELS, createVersus } from './versus.js';
 import { buildWorld } from './world.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), { clamp, smoothstep, damp, lerp } = THREE.MathUtils, TAU = Math.PI * 2, BYTES = 3.4e6;
@@ -64,9 +65,15 @@ const game = { mode: 'title', day: 1, total: 0, eaten: 0, loss: 0, bill: 0, need
 let chase, guards = [], actors = [], staff = [], meals = [], state = {}, aloft = { time: 0, line: null, slung: false }; // slung: thrown by a line, until it comes down
 const view = { yaw: 0, hero: 0 }; // compass directions for the map: from the roach to the camera, and of the roach
 
+const versus = createVersus({ scene, world, nav, hero, rider, eyes, fx, sound, hud, touch, height: 0.053, envMap: rider.materials.body.envMap, tell: (...a) => tell(...a), jolt: (k) => jolt(k), stop: (s) => { hitch = Math.max(hitch, s); } });
+versus.over = (won, { wins }) => {
+  game.mode = 'over'; halt(); if (won) sound.win(); else sound.over();
+  setTimeout(() => { if (!versus.on || game.mode !== 'over') return; hud.show(false); hud.panel(`<div class="card small"><h1>${won ? '你贏了！' : '喇牙贏了'}</h1><p class="big">${wins[0]} : ${wins[1]}<small>${LEVELS[versus.level].name}</small></p>${won ? '' : '<p>閃開紅圈的那一刻，牠會露出破綻：馬上踢回去。</p>'}<button class="go" type="button">再打一場</button><button class="more" type="button">回標題</button></div>`, (p) => { p.querySelector('.go').onclick = () => fightOn(versus.level); p.querySelector('.more').onclick = title; }); }, won ? 1800 : 900);
+};
 const span = ([a, b]) => a + Math.random() * (b - a);
 const plates = (armour) => Math.ceil((3 * armour) / HERO.armour); // of three that the hero wears
 function setup(day, poster = false) {
+  versus.end();
   for (const a of new Set([...actors, ...staff])) { scene.remove(a.object); a.dispose(); }
   ray = -1; after = 9; dread = 0; caught = null; if (show) eyes.resize(camera.aspect); show = null; waits = []; lull = 0; hud.intro(null); loose.reset(); stock.reset();
   const { need, food, more } = plan(day); game.day = day; game.eaten = game.full = game.loss = 0; game.done = false; bills.length = 0;
@@ -86,7 +93,7 @@ function resume() { game.mode = 'play'; if (pilot) pilot.stop(); hud.panel(''); 
 function pause() {
   if (game.mode !== 'play') return;
   game.mode = 'pause'; input.setActive(false); sound.pause(true);
-  hud.panel(`<div class="card"><h1>暫停</h1>${GUIDE}<button class="go" type="button">繼續</button><button class="more" type="button">重新開始</button></div>`, (p) => { p.querySelector('.go').onclick = resume; p.querySelector('.more').onclick = () => start(1); });
+  hud.panel(`<div class="card"><h1>暫停</h1>${versus.on ? FIGHT : GUIDE}<button class="go" type="button">繼續</button><button class="more" type="button">重新開始</button>${versus.on ? '<button class="more out" type="button">回標題</button>' : ''}</div>`, (p) => { p.querySelector('.go').onclick = resume; p.querySelector('.more').onclick = () => (versus.on ? fightOn(versus.level) : start(1)); if (versus.on) p.querySelector('.out').onclick = title; });
 }
 const tell = (key, t, kind, secs) => { if (game.told.has(key)) return; game.told.add(key); hud.say(t, kind, secs); };
 
@@ -95,6 +102,27 @@ const CONTROLS = touch
   ? [['閃！', '圈變紅時「跳」會變成「閃！」：按它，或點想去的方向，越晚閃越值錢'], ['嚇！', '爬到同事頭上，「踢」會變成「嚇！」：他會尖叫，旁邊的人也會跟著叫'], ['點畫面', '點哪裡就去哪裡：點地上會走過去，點牆、桌子、天花板或同事，線會把你拉過去，到了就收線；輕的東西會被拉下來摔'], ['左邊拖曳', '走路，鏡頭會自己跟；往外拉更遠是衝刺，會有聲音'], ['右邊拖曳', '自己轉視角'], ['跳', '按住會飛；掛在線上時是放手'], ['咬！', `走到牆邊的網路線旁（地圖上的藍點），「踢」會變成「咬！」：咬斷後全辦公室斷網 ${NET.lasts} 秒`], ['踢', '踢倒東西，重的多踢幾下；也能踢飛拖鞋，但星星會增加'], ['裝死', '點一下躺下，再動就起來；沒人看著時才有用'], ['太陽拳', `閃瞎所有人 ${SUN.blind} 秒，充滿才能再放，吃東西會加快`], ['吃', '走到食物旁邊放開手，會自己走過去吃，補血']]
   : [['空白鍵', '圈變紅時是閃開，配合 WASD 選方向，越晚閃越值錢；平常是跳，按住會飛，跳向隔板或同事會往上爬'], ['WASD', '走路，矮縫會自己鑽；加 Shift 衝刺，會有聲音'], ['滑鼠', '轉視角'], ['左鍵或 F', '按住，線射向畫面中間的白點，到了就收線：牆會趴住往上爬，天花板盪幾秒後會掉下來，同事會把你拉過去，輕的東西拉下來摔'], ['右鍵或 K', '在同事頭上是嚇人：他會尖叫，旁邊的人也會跟著叫。在牆邊的網路線旁（地圖上的藍點）是咬斷它，全辦公室會停下來。平常是踢：踢倒東西，重的多踢幾下；也能踢飛拖鞋，但星星會增加'], ['C', '按住裝死；沒人看著時才有用'], ['Q', `太陽拳：閃瞎所有人 ${SUN.blind} 秒，充滿才能再放`]];
 const KEYS = 'WASD 走　Shift 衝刺　空白鍵 閃、跳、飛　左鍵 射線　右鍵 嚇人、咬線、踢　C 裝死　Q 太陽拳　Esc 暫停', GUIDE = `<dl>${CONTROLS.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
+// The same for the duel: what one can do there, and what the rival does
+const MOVES = touch
+  ? [['踢', '靠近連按三下是連踢；離遠一點按是飛踢，衝刺中踢更痛'], ['閃！', '圈變紅時「跳」會變成「閃！」，也可以點想去的方向；閃過後馬上踢是反擊'], ['點喇牙', '線會把你拉過去，途中按「踢」最痛'], ['鎖', '遇到喇牙會自動鎖定：鏡頭跟著牠，招式都往牠身上去，往前推就是靠近牠；再按一下解除'], ['太陽拳', '閃瞎牠幾秒，閃過攻擊會加快充能']]
+  : [['右鍵或 K', '靠近連按三下是連踢；離遠一點按是飛踢，衝刺中踢更痛'], ['空白鍵', '圈變紅時是閃開，配合 WASD 選方向；閃過後馬上踢是反擊'], ['左鍵或 F', '把線射到牠身上會拉過去，途中再踢最痛'], ['E 或中鍵', '遇到喇牙會自動鎖定：鏡頭跟著牠，招式都往牠身上去，W 是靠近、A D 是繞著牠走；再按一下解除'], ['Q', '太陽拳閃瞎牠幾秒，閃過攻擊會加快充能']];
+const FIGHT = `<dl>${[...MOVES, ['喇牙', '會刺、會撲、會吐絲黏人再咬、會迴旋掃，也會從天花板掉下來。每招都有圈，出完招會露出破綻；一直亂踢會被牠架住反擊']].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
+function challenge() { // the card before it
+  covered = false;
+  hud.panel(`<div class="card intro"><h1>對決喇牙</h1><p>下班後的辦公室，你和喇牙各在一頭。先把牠找出來，遇到就開打，先贏兩回合。</p>${FIGHT}<div class="levels" role="group" aria-label="難度">${LEVELS.map(({ name }, i) => `<button type="button" data-level="${i}" aria-pressed="${i === versus.level}">${name}</button>`).join('')}</div><button class="go" type="button">開打</button><button class="more" type="button">返回</button></div>`, (p) => {
+    const all = [...p.querySelectorAll('.levels button')]; for (const b of all) b.onclick = () => { versus.level = Number(b.dataset.level); for (const o of all) o.setAttribute('aria-pressed', o === b); };
+    p.querySelector('.go').onclick = () => fightOn(versus.level, p.querySelector('.go')); p.querySelector('.more').onclick = () => cover();
+  });
+  beside();
+}
+let fetching = false;
+async function fightOn(level, button) {
+  if (fetching) return; fetching = true; if (button) button.textContent = '喇牙趕來中…';
+  try { await versus.load(); } catch (e) { if (button) button.textContent = '載入失敗，再按一次'; throw e; } finally { fetching = false; }
+  for (const a of new Set([...actors, ...staff])) { scene.remove(a.object); a.dispose(); } guards = []; actors = []; staff = []; waits = []; show = null; ray = -1; after = 9; dread = 0; caught = null; lull = 0; bills.length = 0;
+  loose.reset(); stock.reset(); meals = fx.serve([]); Object.assign(game, { day: 1, time: 0, total: 0, eaten: 0, full: 0, loss: 0, bill: 0, need: Infinity, done: false });
+  hud.say('', '', 0); chase = versus.begin(level); resume(); hud.keys(touch ? '' : 'WASD 走　Shift 衝刺　右鍵 踢　空白鍵 閃、跳、飛　左鍵 射線　E 鎖定　Q 太陽拳　Esc 暫停');
+}
 function title() {
   game.mode = 'title'; hud.show(false); setup(1, true); put(NEST.x, 2.05, 1.9);
   cover();
@@ -103,8 +131,8 @@ function title() {
 let covered = false; const FEET = 0.395, LIGHTS = { cover: [0.62, 3.6], play: [1, 1.5] }; // exposure of the room, and the light on whoever is in it
 function cover(on = true, goods = false) {
   covered = on;
-  if (on) hud.panel(COVER(`<div class="foot"><button class="go press" type="button">${touch ? '點一下開始' : '按任意鍵開始'}</button><button class="more how" type="button">操作說明</button>${begun() ? '<button class="more how perks" type="button">升級</button>' : ''}</div>`), (p) => {
-    p.querySelector('h1').append(logo); p.firstElementChild.onclick = (e) => { if (e.target.closest('.perks')) cover(false, true); else if (e.target.closest('.how')) cover(false); else if (!e.target.closest('#mute')) start(1); };
+  if (on) hud.panel(COVER(`<div class="foot"><button class="go press" type="button">${touch ? '點一下開始' : '按任意鍵開始'}</button><button class="more how" type="button">操作說明</button><button class="more how versus" type="button">對決喇牙</button>${begun() ? '<button class="more how perks" type="button">升級</button>' : ''}</div>`), (p) => {
+    p.querySelector('h1').append(logo); p.firstElementChild.onclick = (e) => { if (e.target.closest('.perks')) cover(false, true); else if (e.target.closest('.versus')) challenge(); else if (e.target.closest('.how')) cover(false); else if (!e.target.closest('#mute')) start(1); };
   });
   else if (goods) hud.panel(`<div class="card intro">${shop()}<button class="go" type="button">開始</button><button class="more" type="button">返回</button></div>`, (p) => { wire(p, bought); p.querySelector('.go').onclick = () => start(1); p.querySelector('.more').onclick = () => cover(); });
   else hud.panel(`<div class="card intro"><h1>怎麼玩</h1><p>嚇人、偷吃、弄壞東西都有驚嚇值。星星越多、連續閃過越多次，倍率越高；被打到，連閃就歸零。達到目標就能回家，帶回家的才算數，可以買升級；被抓到，今天的就沒了。</p>${GUIDE}<button class="go" type="button">開始</button><button class="more" type="button">返回</button></div>`, (p) => { p.querySelector('.go').onclick = () => start(1); p.querySelector('.more').onclick = () => cover(); });
@@ -254,6 +282,7 @@ hero.tug = ({ object, x, y, z }) => {
   loose.push(item, way.normalize(), item.mass * YANK, V(x, y, z)); sound.knock(item.sound, 0.4); tell('tug', '輕的東西會被你拉下來，摔破很大聲', 'good', 2.8); return item.at;
 };
 function shot(line) { // a new one: it holds, has pulled something down, or has found nothing
+  if (versus.on) { sound.shoot(line === hero.line || !hero.missed, line === hero.line); return; }
   const { person } = line, holds = line === hero.line; sound.shoot(holds || !hero.missed, holds);
   if (person) { tell('hook', touch ? '勾住他了！搖桿往旁邊推就繞著他盪，按「放開」就鬆手' : '勾住他了！按住會拉過去，按 A 或 D 就繞著他盪', 'good', 3.2); }
   else if (!holds && hero.missed && !touch) tell('missed', '那裡太遠，射不到。抬頭瞄天花板就能往上盪', 'odd', 2.8);
@@ -273,17 +302,18 @@ function thing() { // in front of the roach, or where one looks, first of all wh
   return found && chosen.copy(found.at).setY(found.at.y + 0.35 * found.half.y);
 }
 function target() { // what a kick goes for: the hand that strikes, a thing, or the nearest shin
+  if (versus.on && versus.aim) return versus.aim;
   let d = 1.3, found = null; if (!guards.some((g) => g.action && Math.hypot(g.at.x - hero.position.x, g.at.z - hero.position.z) < d + 0.4) && (found = thing())) return found;
   guards.forEach((g, i) => { const l = Math.hypot(g.at.x - hero.position.x, g.at.z - hero.position.z) - (g.action ? 0.4 : 0); if (l < d && g.stagger <= 0) { d = l; found = g.action && !['throw', 'trap', 'bomb', 'stomp'].includes(g.action.kind) ? chosen.copy(actors[i].held) : chosen.set(g.at.x, clamp(hero.position.y, 0.3, 1.3), g.at.z); } });
   return found;
 }
 function move(dt, c, meal) {
-  const push = Math.min(1, Math.hypot(c.x, c.y)), pace = (push < 0.55 ? PACE.walk * Math.max(0.35, push / 0.55) : c.dash && !hero.host ? PACE.dash * hero.sprint : PACE.run) * (hero.on === 'wall' ? 0.85 : 1), was = hero.grounded, fall = hero.velocity.y;
-  bodies.update(actors, meals, hero.position);
+  const push = Math.min(1, Math.hypot(c.x, c.y)), pace = c.pace ?? (push < 0.55 ? PACE.walk * Math.max(0.35, push / 0.55) : c.dash && !hero.host ? PACE.dash * hero.sprint : PACE.run) * (hero.on === 'wall' ? 0.85 : 1), was = hero.grounded, fall = hero.velocity.y;
+  bodies.update(versus.on ? versus.bodies : actors, meals, hero.position);
   const kicks = hero.kicking > KICK.aim, rush = was ? there.copy(hero.forward).multiplyScalar(hero.speed).clone() : hero.velocity.clone();
-  hero.turn(eyes.steer(dt, c.turn, c.tilt, hero)); hero.led = eyes.led; if (!pilot) eyes.sight(sight);
+  hero.turn(eyes.steer(dt, c.turn, c.tilt, hero)); hero.led = eyes.led; if (!pilot) { eyes.sight(sight); if (versus.on) versus.sight(sight); }
   hero.step(dt, push > 0.08 ? { ahead: c.y, side: c.x, pace: pace / push, ...act(c) } : act(c)); barge(dt, kicks, rush);
-  if (meal) hero.attend(meal, dt);
+  if (versus.on) versus.rushed(); if (meal) hero.attend(meal, dt);
   const line = hero.line ?? hero.flick; if (line !== aloft.line) { if (line) shot(line); else sound.reel(); aloft.line = line; }
   if (hero.arrived) tell('top', touch ? '到頂了，線會收回：按住「跳」可以飛' : '到頂了，線會收回：按住空白鍵可以飛', '', 2.6);
   aloft.slung = !!hero.line || (aloft.slung && !hero.grounded && !hero.flying && hero.kicking < 0);
@@ -341,7 +371,7 @@ function restock(dt) {
 // The great light. Everything holds its breath while the roach turns to the camera and gathers it
 function call() {
   if (ray >= 0 || chase.stun > 0 || chase.over) return;
-  if (chase.cup) hud.say('杯子裡施展不開', 'odd', 1.2); else if (!chase.bright) hud.say(`太陽拳還要 ${Math.ceil((1 - chase.sun) * SUN.wait)} 秒`, 'odd', 1.1);
+  if (chase.cup) hud.say('杯子裡施展不開', 'odd', 1.2); else if (!chase.bright) hud.say(versus.on ? `太陽拳 ${Math.floor(100 * chase.sun)}%，閃過攻擊會加快` : `太陽拳還要 ${Math.ceil((1 - chase.sun) * SUN.wait)} 秒`, 'odd', 1.1);
   else { ray = 0; hero.velocity.multiplyScalar(0.3); sound.gather(RAY.go); }
 }
 let scanned = 0; // s until the goggles of the exterminator beep again
@@ -352,6 +382,7 @@ function play(dt, c) {
     if (was < RAY.go) { chase.flare(); after = 0; }
     if (ray > RAY.go + RAY.hold) ray = -1; else c = { ...STILL, turn: c.turn, tilt: c.tilt };
   }
+  if (versus.on) { fight(dt, c); return false; }
   game.time += dt; restock(dt);
   if (!game.done && open()) { game.done = true; game.full = 1.2; }
   const eye = chase.pierced; if (!eye) scanned = 0; else if (eye.gauge < 1 && (scanned -= dt) <= 0) { scanned = 0.42 - 0.2 * eye.gauge; sound.scan(eye.gauge); tell('scan', '被透視眼掃到了！躲著沒用，快跑遠一點', 'bad', 3); }
@@ -386,6 +417,19 @@ function play(dt, c) {
   if (game.mode === 'play' && inside && p.z > NEST.z + 0.14 && open()) home();
   return lie;
 }
+// The same in the duel
+function fight(dt, c) {
+  game.time += dt; const tied = !!chase.glue, still = tied || chase.stun > 0 || (chase.phase !== 'fight' && chase.phase !== 'hunt');
+  if (c.lock) versus.toggle(); if (c.tap) c = { ...c, tap: versus.touched(c.tap) };
+  if (tied && (c.jump || c.kick)) chase.tap();
+  wary = chase.threat ? WARY : wary - dt; if (!chase.threat && wary > 0 && hero.line && c.jump) c = { ...c, jump: false };
+  if (chase.threat && !tied && (c.jump || c.tap)) { sidestep(c.tap ? c : versus.about(c)); c = { ...c, jump: false, tap: null }; }
+  if (!c.fly) leapt = false; else if (leapt) c = { ...c, fly: false };
+  if (pilot) { c = pilot.steer(dt, c, { meals, meal: null, stuck: still, calm: false }); if (pilot.lost) hud.say(pilot.lost === 'far' ? '太遠了，走近一點再點' : '那裡過不去，點別的地方試試', 'odd', 1.4); }
+  c = still ? { ...STILL, turn: c.turn, tilt: c.tilt } : c; c = versus.steer(c, moved);
+  before.copy(hero.centre); move(dt, c, null); moved.subVectors(hero.centre, before).divideScalar(Math.max(dt, 1e-3));
+  versus.step(dt, moved); clutter(dt); if (astray(hero.position) || inDen(hero.position)) put(NEST.x, NEST.z - 0.16, Math.PI);
+}
 // On a touch screen: food that is tapped, itself or its label, stands for the place it is at
 const BITE = 40, spotted = V(), hit = {}; // px
 function pick({ x, y }) {
@@ -396,7 +440,7 @@ function pick({ x, y }) {
 // Out of a red ring: where the stick or the finger points, or else to the side with more room
 let leapt = false, wary = 0; const WARY = 0.4; // s after a blow
 function sidestep(c) {
-  const { p: blow } = chase.threat, { look, position: p } = hero, g = guards[chase.dodge().by]; let { x, y } = c;
+  const { p: blow } = chase.threat, { look, position: p } = hero, by = chase.dodge(), g = by.at ? by : guards[by.by]; let { x, y } = c;
   if (c.tap) { spotted.copy(p).project(camera); x = (c.tap.x - spotted.x) * camera.aspect; y = c.tap.y - spotted.y; }
   const d = there.set(look.x * y - look.z * x, 0, look.z * y + look.x * x);
   if (d.length() < (c.tap ? 0.02 : 0.2)) d.set(p.x - blow.x, 0, p.z - blow.z);
@@ -464,7 +508,8 @@ function follow(dt, now) {
   if (game.mode === 'title' && covered) eyes.update(dt, hero, { orbit: Math.PI + 0.42 + 0.16 * Math.sin(now / 3600), pitch: -0.04, distance: 0.094 }); // it stands there in the wind
   else if (game.mode === 'title') eyes.update(dt, hero, { orbit: Math.PI - 0.4 + 0.35 * Math.sin(now / 4000), pitch: 0.06, distance: 0.24 }); // its face, with the aisle behind it
   else if (ray >= 0) { const k = smoothstep(ray, 0, 0.3) * (1 - smoothstep(ray, RAY.go, RAY.go + RAY.hold)); eyes.update(dt, hero, { cup: true, distance: 0.3 - 0.17 * k, pitch: eyes.pitch + (0.06 - eyes.pitch) * k }); }
-  else eyes.update(dt, hero, { cup: !!(chase.cup ?? chase.glue) });
+  else if (versus.on && chase.phase === 'done') eyes.update(dt, hero, { orbit: Math.PI - 0.5 + 0.3 * Math.sin(now / 3000), pitch: 0.1, distance: 0.2 });
+  else eyes.update(dt, hero, { cup: !versus.on && !!(chase.cup ?? chase.glue) });
   camera.getWorldDirection(way); if (Math.hypot(way.x, way.z) > 0.25) view.yaw = Math.atan2(-way.x, -way.z);
   if (Math.hypot(hero.forward.x, hero.forward.z) > 0.25) view.hero = Math.atan2(hero.forward.x, hero.forward.z);
   if (game.mode !== 'title' && camera.view) camera.clearViewOffset();
@@ -498,7 +543,8 @@ function draw(dt, lie, now) {
   }
   const poster = covered && game.mode === 'title'; if (poster) BREEZE.crossVectors(UP, hero.forward).multiplyScalar(0.018 + 0.018 * Math.sin(t * 1.3)).addScaledVector(hero.forward, -0.012);
   if (rattle) { const s = rattle * 0.006; rider.object.position.x += Math.sin(t * 60) * s; rider.object.position.z += Math.cos(t * 47) * s; }
-  rider.update(dt, { ...state, dead: lie, hit: chase.stun > 0 || !!chase.over, speed: cup ? 0 : chase.glue ? 0.5 * rattle : state.speed, ...(posing ? { on: hero.prone ? 'wall' : hero.on === 'floor' ? 'floor' : 'air', speed: 0, turn: 0, rise: 0, kick: false, line: null, look: [0, 0], sun: hero.prone ? null : ray < RAY.gather ? 'sunGather' : 'sun', glow: smoothstep(ray, 0.1, RAY.go) } : null), ...(poster ? { look: [0.3, 0.08], glow: 0.35, wind: BREEZE } : null) });
+  if (versus.on) rider.armour = versus.worn;
+  rider.update(dt, versus.on && !posing ? versus.pose(state) : { ...state, dead: lie, hit: chase.stun > 0 || !!chase.over, speed: cup ? 0 : chase.glue ? 0.5 * rattle : state.speed, ...(posing ? { on: hero.prone ? 'wall' : hero.on === 'floor' ? 'floor' : 'air', speed: 0, turn: 0, rise: 0, kick: false, line: null, look: [0, 0], sun: hero.prone ? null : ray < RAY.gather ? 'sunGather' : 'sun', glow: smoothstep(ray, 0.1, RAY.go) } : null), ...(poster ? { look: [0.3, 0.08], glow: 0.35, wind: BREEZE } : null) });
   rider.fade.value = posing ? 1 : smoothstep(rider.bones.head.getWorldPosition(palm).distanceTo(camera.position), 0.014, 0.034); // not in the way of the view
   const bright = Math.exp(-3.2 * after); const [room, lamp] = poster ? LIGHTS.cover : LIGHTS.play; sun.intensity = lamp; renderer.toneMappingExposure = after < 2 ? 1 + (gentle ? 0.4 : 2.4) * bright : room; hud.glare(Math.max(posing * (freeze ? 0.6 : 0), 0.75 * (1 - tempo), 0.85 * dread), after < 1.2 ? (gentle ? 0.45 : 1) * (1 - smoothstep(after, 0.1, 1.1)) : 0);
   rider.bones.head.getWorldPosition(palm); fx.flare(palm, freeze ? clamp((ray - 0.25) / (RAY.go - 0.25), 0, 1) : after < 0.7 ? 1 : 0, after < 0.7 ? after / 0.7 : 0, t, camera);
@@ -507,14 +553,15 @@ function draw(dt, lie, now) {
   fx.can.visible = can;
   fx.line(dt, hero.line ?? hero.flick, rider, camera.position); aiming(); fx.aim(goal, goal?.person ? 'person' : goal?.object && hero.lures(goal.object) ? 'thing' : 'wall');
   if (hero.line?.age < DART && game.mode === 'play') { rider.waist(0, palm); fx.puff(palm, way.subVectors(palm, hero.line.pivot).setLength(0.5).add(X.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.25)), 0.35, 0.045, 0xf4f8ff, 0.4); } // the burst that throws it after the line
-  fx.shadows(hero, actors); fx.litter(loose.moved); fx.targets(show ? [] : guards, camera.position); fx.area(chase.wanted, t); fx.clouds(chase.clouds, t); fx.traps(chase.traps); fx.home(NEST, open()); net.show(chase.net, t); fx.step(dt, t, camera);
+  if (versus.on) versus.draw(dt, now);
+  fx.shadows(hero, actors, versus.on ? versus.foe.crawler : null, versus.locked); fx.litter(loose.moved); fx.targets(versus.on ? chase.list : show ? [] : guards, camera.position); fx.area(chase.wanted, t); fx.clouds(chase.clouds, t); fx.traps(chase.traps); fx.home(NEST, open()); net.show(chase.net, t); fx.step(dt, t, camera);
 }
 
 const BREEZE = V(); // on the cover, through the cloak
 const DART = 0.2; let goal = null; // s of that burst; where a line would stick now
 function aiming() {
   if (pilot) { goal = game.mode === 'play' && (pilot.walks || pilot.shown > 0.6) ? pilot.mark : null; return; }
-  const can = game.mode === 'play' && ray < 0 && !chase.cup && !chase.glue && !chase.stun; eyes.sight(sight);
+  const can = game.mode === 'play' && ray < 0 && !chase.cup && !chase.glue && !chase.stun; eyes.sight(sight); if (versus.on && versus.sight(sight)) { goal = null; hud.sight(null); return; }
   goal = can && !hero.line ? hero.seek(eyes.pitch) : null; hud.sight(can ? eyes.mark : null, !!goal);
 }
 
@@ -522,6 +569,7 @@ const live = () => game.mode === 'play', SIGNS = 5; // how many get an arrow: th
 const top = V(), DOOR = { x: NEST.x, y: -0.09, z: 2.64 }, HOME = { x: NEST.x, y: 0, z: NEST.z - 0.12, next: { x: NEST.x, y: 0, z: NEST.z + 0.2 } };
 function overlay(dt, dashing) {
   hud.status(dt, { chase, guards, loss: game.loss, need: game.need, dashing, home: open() });
+  if (versus.on) { versus.hud(); hud.act(chase.threat ? 'dodge' : hero.line ? 'hang' : 'jump', 'kick'); hud.arrows(versus.signs().map(({ who, at, ...s }) => ({ ...s, here: true, p: ndc.copy(at ?? (who === 'hero' ? rider.object.position : versus.foe.object.position)).addScaledVector(UP, who === 'hero' ? 0.085 : 0.095).project(camera).clone() }))); return; }
   hud.chart({ hero: { x: hero.position.x, z: hero.position.z, yaw: view.hero }, yaw: view.yaw, guards, wanted: chase.wanted, meals, boxes: chase.net.wait > 0 ? [] : BOXES, home: open(), time: game.time });
   const scares = live() && !!chase.scary, bites = live() && !scares && !!chase.box; hud.act(chase.threat ? 'dodge' : hero.line ? 'hang' : 'jump', scares ? 'scare' : bites ? 'bite' : 'kick');
   const list = [], away = (g) => Math.hypot(g.at.x - hero.position.x, g.at.z - hero.position.z) - (g.action ? 99 : 0), signs = guards.filter((g) => g.sign).sort((a, b) => away(a) - away(b)).slice(0, SIGNS);
@@ -579,4 +627,4 @@ addEventListener('keydown', (e) => { if (e.code === 'Escape') pause(); }); addEv
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
 title(); renderer.setAnimationLoop(frame);
-if (import.meta.env.DEV) window.demo = { game, speed, get chase() { return chase; }, get guards() { return guards; }, get actors() { return actors; }, get meals() { return meals; }, purse, hero, rider, eyes, view, pilot, renderer, camera, scene, world, nav, start, pause, resume, frame, fx, hud, input, sound, things, loose, stock, stop: () => renderer.setAnimationLoop(null) };
+if (import.meta.env.DEV) window.demo = { game, speed, versus, fightOn, title, get chase() { return chase; }, get guards() { return guards; }, get actors() { return actors; }, get meals() { return meals; }, purse, hero, rider, eyes, view, pilot, renderer, camera, scene, world, nav, start, pause, resume, frame, fx, hud, input, sound, things, loose, stock, stop: () => renderer.setAnimationLoop(null) };

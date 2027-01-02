@@ -133,6 +133,8 @@ export class Crawler {
     this.sight = null; // { from, way }: where one aims, see camera.js
     this.lures = this.tug = null; // (object) => whether the line pulls it here, instead of the roach there; (target) => pulls it, returns the Vector3 that it is at
     this.path = null; // [Vector3, ...] that it flies along by itself, see pilot.js
+    this.swift = SOAR; // m/s at which it does
+    this.eyeing = null; // Vector3 that it keeps facing on the ground, whatever way it goes
     this.tame = null; // (centre) => whether the walls there are not for climbing
     this.flick = null; // a line that does not hold: { points, left }, s until it is reeled in again
     this.missed = false; // the button was pressed in this step, but there was nothing to shoot at
@@ -585,6 +587,7 @@ export class Crawler {
   // Gets hold of this person, who is in the way
   board(person) {
     const { centre, velocity, seat, slack } = this;
+    if (person.wild) return false; // not for riding
     if (!person.surface.settle(centre, null, seat) || seat.normal.y < HOLDS) return false;
     next.copy(seat.spot).addScaledVector(seat.normal, this.radius + SKIN);
     const far = b.subVectors(next, centre).length();
@@ -712,7 +715,8 @@ export class Crawler {
     const { forward, normal, way, slack } = this;
     slack.multiplyScalar(Math.exp(-h / SMOOTH));
     this.turnTo(this.hold, h, h / SETTLE);
-    if (this.pace > 0.02) this.face(way, h, h / BODY_TURN);
+    if (this.eyeing) this.face(a.subVectors(this.eyeing, this.centre), h, h / BODY_TURN);
+    else if (this.pace > 0.02) this.face(way, h, h / BODY_TURN);
     else flatten(forward, normal);
   }
 
@@ -837,7 +841,7 @@ export class Crawler {
   along(h) {
     const { path, centre, velocity } = this, last = path.length === 1, far = a.subVectors(path[0], centre).length();
     if (far < (last ? THERE : TURNS)) { path.shift(); return !last; }
-    velocity.lerp(a.multiplyScalar((last ? Math.min(SOAR, 0.3 + 4 * far) : SOAR) / far), 1 - Math.exp(-SWERVE * h));
+    velocity.lerp(a.multiplyScalar((last ? Math.min(this.swift, 0.3 + 4 * far) : this.swift) / far), 1 - Math.exp(-SWERVE * h));
     return true;
   }
 

@@ -101,6 +101,14 @@ export function createSound() {
     gnaw(share) { hiss(3000 + 900 * share, 2.2, 0.34, 0.04); hiss(1500, 1.4, 0.24, 0.05, { when: 0.07 }); tone(190 + 120 * share, 120, 0.14, 0.05, { type: 'triangle' }); },
     offline() { [0, 0.06, 0.11].forEach((w) => hiss(4400, 1.2, 0.5, 0.05, { when: w, type: 'highpass' })); tone(880, 55, 0.4, 0.95, { type: 'sawtooth', when: 0.12 }); tone(440, 40, 0.4, 1.1, { type: 'triangle', when: 0.12 }); [0.9, 1.06].forEach((w) => tone(330, 262, 0.2, 0.13, { type: 'square', when: w })); },
     online() { [392, 523, 784].forEach((f, i) => tone(f, f, 0.18, 0.15, { type: 'triangle', when: i * 0.1 })); },
+    // The rival. rasp: its voice, low and rough; the legs on its back through the air; silk, out and where it sticks; a blow on its
+    // guard; the gong of a round, and the last blow of one
+    rasp(k = 1) { [0, 0.09, 0.2, 0.28].forEach((w, i) => { hiss(700 + 500 * (i % 2), 1.6, 0.36 * k, 0.1, { when: w, a: 0.02 }); tone(96 - 10 * i, 58, 0.3 * k, 0.11, { type: 'sawtooth', when: w, a: 0.02 }); }); hiss(5200, 0.6, 0.2 * k, 0.5, { type: 'highpass', a: 0.08 }); },
+    stab(near) { hiss(2400, 1.1, 0.42 * near, 0.06); tone(780, 210, 0.22 * near, 0.07, { type: 'triangle' }); tone(210, 80, 0.4 * near, 0.08); }, lash(near) { hiss(1100, 0.7, 0.5 * near, 0.22, { a: 0.05 }); tone(260, 640, 0.12 * near, 0.2, { type: 'triangle', a: 0.04 }); },
+    silk() { hiss(3600, 1.4, 0.36, 0.16, { a: 0.01 }); tone(1900, 700, 0.12, 0.16, { type: 'triangle' }); }, sticks() { hiss(420, 1.6, 0.6, 0.18); tone(240, 120, 0.3, 0.16); hiss(1800, 2, 0.24, 0.1, { when: 0.06 }); },
+    guard() { tone(1480, 1420, 0.24, 0.12, { type: 'triangle' }); tone(2210, 2130, 0.14, 0.16, { type: 'triangle' }); hiss(3200, 1.8, 0.4, 0.05); }, thud(k) { tone(150, 48, 0.55 + 0.35 * k, 0.16 + 0.12 * k); hiss(900, 0.7, 0.5 + 0.3 * k, 0.08 + 0.06 * k); },
+    lock(on) { tone(on ? 620 : 540, on ? 930 : 360, 0.2, 0.07, { type: 'triangle' }); if (on) tone(1240, 1240, 0.12, 0.05, { type: 'triangle', when: 0.06 }); },
+    gong() { [196, 293, 411, 587].forEach((f, i) => tone(f, f * 0.995, 0.34 - 0.06 * i, 1.3 - 0.2 * i, { type: 'triangle' })); hiss(2600, 0.5, 0.3, 0.25); }, knockout() { tone(110, 28, 1, 1.1); hiss(300, 0.6, 0.8, 0.6, { type: 'lowpass' }); tone(660, 82, 0.3, 0.8, { type: 'sawtooth' }); },
     // A pulse that gets faster with the stars
     pulse(dt, stars, hunted) { if (!ctx || !stars) { beat = 0; return; } beat -= dt; if (beat < 0) { beat = [1, 0.52, 0.46, 0.41, 0.37, 0.33][stars] * (hunted ? 1 : 1.9); tone(hunted ? 110 : 82, 55, hunted ? 0.3 : 0.16, 0.16, { type: 'triangle' }); } },
   };

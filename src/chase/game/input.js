@@ -3,8 +3,8 @@
 // The mouse is locked; where the browser refuses that (embedded ones do), its plain movement turns the view, and the view
 // keeps turning while the pointer rests near an edge of the picture.
 const MOVE = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
-const PRESS = { Space: 'jump', KeyF: 'line', KeyK: 'kick', KeyC: 'lie', KeyQ: 'sun' };
-const BUTTON = ['line', null, 'kick']; // of the mouse
+const PRESS = { Space: 'jump', KeyF: 'line', KeyK: 'kick', KeyC: 'lie', KeyQ: 'sun', KeyE: 'lock' };
+const BUTTON = ['line', 'lock', 'kick']; // of the mouse
 const MOUSE = 0.0024; // rad per pixel
 const FINGER = 0.006;
 const EDGE = 0.1; // part of the picture in which a mouse that is not locked keeps turning the view
@@ -35,7 +35,7 @@ export function createInput(canvas) {
   });
   addEventListener('keyup', (e) => { keys.delete(e.code); release(e.code); });
   // The click that asks for the lock is not a shot yet
-  canvas.addEventListener('mousedown', (e) => { if (active && BUTTON[e.button] && (locked() || pointer.free)) press(BUTTON[e.button], `mouse${e.button}`); });
+  canvas.addEventListener('mousedown', (e) => { if (active && BUTTON[e.button] && (locked() || pointer.free)) { press(BUTTON[e.button], `mouse${e.button}`); if (e.button === 1) e.preventDefault(); } }); // or the middle one would scroll
   addEventListener('mouseup', (e) => release(`mouse${e.button}`));
   document.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -113,7 +113,7 @@ export function createInput(canvas) {
       if (pointer.free && pointer.armed && pointer.x !== null && !locked()) { turn -= margin(pointer.x, innerWidth) * EDGE_TURN * dt; tilt += margin(pointer.y, innerHeight) * dt; }
       if (dead && (tap || once.size || Math.hypot(x, y) > 0.3)) dead = false;
       lie.classList.toggle('on', dead);
-      const out = { x: clamp(x), y: clamp(y), dash: keys.has('ShiftLeft') || keys.has('ShiftRight') || thumb.out > DASH, jump: once.has('jump'), fly: down.has('jump'), kick: once.has('kick'), line: down.has('line'), lie: dead || down.has('lie'), sun: once.has('sun'), turn, tilt, tap };
+      const out = { x: clamp(x), y: clamp(y), dash: keys.has('ShiftLeft') || keys.has('ShiftRight') || thumb.out > DASH, jump: once.has('jump'), fly: down.has('jump'), kick: once.has('kick'), line: down.has('line'), lie: dead || down.has('lie'), sun: once.has('sun'), lock: once.has('lock'), turn, tilt, tap };
       once.clear(); turn = tilt = 0; tap = null;
       return out;
     },

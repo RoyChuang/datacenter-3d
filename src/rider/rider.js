@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { CHAINS, D, Q, V, mix, resolve, solve } from './body.js';
 import * as P from './poses.js';
+import * as F from './fight.js';
 import { Chain } from './chain.js';
 import { Cloak, bar } from './cloak.js';
 import { materials } from './materials.js';
@@ -30,6 +31,9 @@ import cloakWear from './assets/cloak-wear.webp?url';
      glide: false,                   // in the air, has just let go of them: keeps its arms spread as long as it is fast
      wind: null,                     // Vector3 that blows through the cloak, scene units per second
      look: null,                     // [yaw, pitch] to look at something; otherwise it looks around by itself
+     stand: 'idle',                  // how it stands: a pose of fight.js while somebody is near
+     act: null, whirl: 0,            // a blow, one of fight.js; rad that the body has turned in it
+     aside: 0,                       // rad from where it faces to where it goes, to the left: it steps sideways, or back
    });
    rider.play('henshin');            // once
    rider.armour = 3;                 // 2, 1, 0: the cloak is torn, in rags, gone
@@ -38,8 +42,8 @@ import cloakWear from './assets/cloak-wear.webp?url';
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils;
 const SAME = ['idle', 'henshin', 'henshinSweep', 'henshinEnd', 'rise', 'fall', 'fly', 'hover', 'tuck', 'kick', 'land', 'swingDown', 'swingUp', 'hit', 'dead', 'sunGather', 'sun'];
-const FIXED = Object.fromEntries(SAME.map((k) => [k, resolve(P[k])]));
-const QUICK = { dead: 22, rise: 30, tuck: 34, kick: 26, land: 30, hit: 40, henshinSweep: 20, henshinEnd: 26, sunGather: 16, sun: 30 }; // how fast a pose takes over, per second
+const FIXED = { ...Object.fromEntries(SAME.map((k) => [k, resolve(P[k])])), ...Object.fromEntries(Object.entries(F).map(([k, p]) => [k, resolve(p)])) };
+const QUICK = { dead: 22, rise: 30, tuck: 34, kick: 26, land: 30, hit: 40, henshinSweep: 20, henshinEnd: 26, sunGather: 16, sun: 30, kick1: 46, kick2: 46, kick3: 46, cock: 34, struck: 46, thrown: 30, down: 24, bite: 40, cast: 36, leap: 34, block: 36, scythe: 30 }; // how fast a pose takes over, per second
 const HENSHIN = 1.9; // s
 const STEPS = 5.5; // cycles per second at most: a tiny hero covers many body lengths per second
 
@@ -56,7 +60,8 @@ export async function loadRider({ renderer, height = 1, envMap } = {}) {
 }
 
 export class Rider {
-  constructor(model, mats, height) {
+  // cut: see cloak.js; feelers: whether it has any
+  constructor(model, mats, height, { cut, feelers = true } = {}) {
     this.object = new THREE.Group();
     this.object.scale.setScalar(height / D.height);
     this.materials = mats; this.fade = mats.fade; // .value 0..1: how solid it is, for a camera right behind it
@@ -75,15 +80,15 @@ export class Rider {
       m.bind(skeleton, new THREE.Matrix4());
       if (m.name === 'wing') this.wings = m;
     }
-    this.chains = {
+    this.chains = !feelers ? {} : {
       antennaL: new Chain(CHAINS.antennaL.points, { stiff: [1700, 420], drag: 8, inner: [52, 30], weight: 1.2 }), antennaR: new Chain(CHAINS.antennaR.points, { stiff: [1700, 420], drag: 8, inner: [52, 30], weight: 1.2 }),
     };
-    this.cloak = new Cloak(mats.cloak); this.cloak.mesh.castShadow = this.cloak.mesh.receiveShadow = true; this.body.add(this.cloak.mesh);
+    this.cloak = new Cloak(mats.cloak, cut); this.cloak.mesh.castShadow = this.cloak.mesh.receiveShadow = true; this.body.add(this.cloak.mesh);
     this.wind = V(); this.pull = V(0, -1, 0);
     this.reel = [0, 0]; this.drawn = [null, null]; // how far the reels are turned, and where a cable wants them
     this.weights = { idle: 1 };
     this.armour = 3;
-    this.time = 0; this.phase = 0; this.speed = 0; this.was = 'floor'; this.rise = 0; this.airborne = 0;
+    this.time = 0; this.phase = 0; this.aside = 0; this.speed = 0; this.was = 'floor'; this.rise = 0; this.airborne = 0;
     this.kicking = -1; this.landing = 9; this.scene = -1; this.beat = 0; this.flat = 0;
     this.squash = new Spring(260, 17); this.lean = new Spring(120, 15); this.pitch = new Spring(110, 13); this.trail = new Spring(90, 11); this.gaze = [new Spring(260, 26), new Spring(260, 26)];
     this.next = 1.5; this.aim = [0, 0]; this.twitch = [new Spring(140, 12), new Spring(140, 12)]; this.feel = [0, 0];
@@ -94,7 +99,7 @@ export class Rider {
 
   play(name) { if (name === 'henshin') this.scene = 0; }
 
-  update(dt, { on = 'floor', speed = 0, turn = 0, rise = 0, fly = false, kick = false, eat = false, hit = false, dead = false, sun = null, glow = 0, line = null, glide = false, wind = null, look = null } = {}) {
+  update(dt, { on = 'floor', speed = 0, turn = 0, rise = 0, fly = false, kick = false, eat = false, hit = false, dead = false, sun = null, glow = 0, line = null, glide = false, wind = null, look = null, stand = 'idle', act = null, whirl = 0, aside = 0 } = {}) {
     if (!(dt > 0)) return; // paused, or two frames at the same moment
     dt = Math.min(dt, 0.1);
     const scale = this.object.scale.x, v = speed / scale, up = rise / scale;
@@ -118,11 +123,13 @@ export class Rider {
 
     // Steps keep up with the ground; at a dash they get longer instead of ever faster
     const fast = smoothstep(pace, 2.4, 3.6), cycle = on === 'wall' ? P.STRIDE.crawl : lerp(P.STRIDE.walk, P.STRIDE.run, fast), rate = pace / cycle;
-    if (ground) this.phase = (this.phase + STEPS * Math.tanh(rate / STEPS) * dt) % 1;
+    const back = Math.abs(aside) > 1.75; this.aside = damp(this.aside, back ? aside - Math.sign(aside) * Math.PI : aside, 12, dt);
+    if (ground) this.phase = (this.phase + (back ? -1 : 1) * STEPS * Math.tanh(rate / STEPS) * dt + 1) % 1;
 
     // Which poses, and how much of each
     const want = {}, moving = smoothstep(pace, 0.05, 0.7);
-    if (hit) want.hit = 1;
+    if (act) want[act] = 1;
+    else if (hit) want.hit = 1;
     else if (sun) want[sun] = 1;
     else if (dead && ground) want.dead = 1;
     else if (on === 'wall') want.crawl = 1;
@@ -133,8 +140,8 @@ export class Rider {
       else { const soar = glide ? smoothstep(pace, 13, 25) : 0; want.swingDown = soar; want.fall = smoothstep(-up, -1.5, 3) * (1 - soar); want.rise = 1 - soar - want.fall; }
     } else if (this.scene >= 0) want[this.scene < 0.55 ? 'henshin' : this.scene < 1.0 ? 'henshinSweep' : 'henshinEnd'] = 1;
     else if (eat && pace < 0.5) want.eat = 1;
-    else { want.idle = 1 - moving; want.walk = moving * (1 - fast); want.run = moving * fast; }
-    if (on === 'floor' && !hit && this.landing < 0.5) { const w = 1 - smoothstep(this.landing, 0.16 * (1 - moving * 0.6), 0.5 - 0.2 * moving); for (const k in want) want[k] *= 1 - w; want.land = w; }
+    else { want[stand] = 1 - moving; want.walk = moving * (1 - fast); want.run = moving * fast; }
+    if (on === 'floor' && !hit && !act && this.landing < 0.5) { const w = 1 - smoothstep(this.landing, 0.16 * (1 - moving * 0.6), 0.5 - 0.2 * moving); for (const k in want) want[k] *= 1 - w; want.land = w; }
     this.glow = glow;
     const list = [];
     for (const k of new Set([...Object.keys(this.weights), ...Object.keys(want)])) {
@@ -143,7 +150,7 @@ export class Rider {
       this.weights[k] = w;
       if (w > 0.001) list.push([FIXED[k] ?? resolve(k === 'eat' ? P.eat(this.time) : k === 'walk' ? P.walk(this.phase) : k === 'run' ? P.run(this.phase, smoothstep(pace, 5, 11)) : P.crawl(this.phase, smoothstep(pace, 0.02, 1.2))), w]);
     }
-    const c = mix(list);
+    const c = mix(list); if (Math.abs(this.aside) > 0.02 && ground) this.sidle(c, this.aside * Math.min(1, (this.weights.walk ?? 0) + (this.weights.run ?? 0)));
 
     // On top of the poses: weight, balance, breath, attention
     const calm = this.weights.idle ?? 0, breath = Math.sin(this.time * 2.1), s = this.squash.step(0, dt);
@@ -164,7 +171,7 @@ export class Rider {
     const along = on === 'line' && line ? new THREE.Quaternion().setFromUnitVectors(UP, V(0, 1, 0).lerp(this.cable(line), 0.5).normalize()) : on === 'air' && hang > 0.05 ? Q(clamp(1.05 - up * 0.03, 0.4, 1.5) * hang) : Q(0);
     this.tilt.slerp(along, 1 - Math.exp(-(ground ? 25 : 13) * dt));
     const roll = this.bank.step(ground ? 0 : clamp(-turn * 0.1, -0.7, 0.7) * hang, dt);
-    B.quaternion.copy(this.tilt).multiply(Q(spin, 0, roll));
+    B.quaternion.copy(this.tilt).multiply(Q(spin, whirl, roll));
     if (hang > 0.05) { const gust = Math.sin(this.time * 23) + 0.6 * Math.sin(this.time * 37 + 1); c.flutter += 0.05 * gust * hang; c.cape += 0.04 * Math.sin(this.time * 29) * hang; } // the wind under the wing cases
     const centre = V(0, D.hipY, 0);
     B.position.copy(centre).sub(centre.clone().applyQuaternion(B.quaternion));
@@ -176,14 +183,24 @@ export class Rider {
     const buzz = Math.sin(this.beat) * 0.42 * c.wings;
     if (c.wings > 0.3) c.hip.y += 0.012 * Math.sin(this.time * 7);
     this.reel = this.reel.map((r, i) => { const d = (this.drawn[i] ?? 0) - r; return r + Math.atan2(Math.sin(d), Math.cos(d)) * (1 - Math.exp(-25 * dt)); }); this.drawn = [null, null];
-    const pose = solve(c, { beat: buzz, reel: this.reel });
-    for (const [name, b] of Object.entries(pose)) { const o = this.bones[name]; o.position.copy(b.p); o.quaternion.copy(b.q); if (b.s !== undefined) o.scale.setScalar(Math.max(b.s, 0.001)); }
+    const pose = this.more(solve(c, { beat: buzz, reel: this.reel }), dt);
+    for (const [name, b] of Object.entries(pose)) { const o = this.bones[name]; if (!o) continue; o.position.copy(b.p); o.quaternion.copy(b.q); if (b.s !== undefined) o.scale.setScalar(Math.max(b.s, 0.001)); }
     this.cloak.mesh.visible = this.armour > 0; this.materials.worn.set(...[3, 2, 1].map((n) => +(this.armour === n)));
-    this.wings.visible = c.wings > 0.1;
+    if (this.wings) this.wings.visible = c.wings > 0.1;
 
     this.object.updateWorldMatrix(true, false); B.updateMatrix(); B.matrixWorld.multiplyMatrices(this.object.matrixWorld, B.matrix);
     this.trailing(pose, scale, dt, wind);
     this.shine(dt);
+  }
+
+  // Limbs that only some have, see rival.js
+  more(pose) { return pose; }
+
+  // The feet go that way, the hips half of it, and the chest stays
+  sidle(c, angle) {
+    const yaw = Q(0, angle, 0), half = Q(0, angle * 0.5, 0);
+    for (const f of c.feet) { f.p.applyQuaternion(yaw); f.q.premultiply(yaw); f.pole.applyQuaternion(yaw); }
+    c.hipQ.premultiply(half); c.chestQ.premultiply(half.conjugate());
   }
 
   // Antennae and cloak are simulated in the world, measured in body heights, so they follow whatever the game does

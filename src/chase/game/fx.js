@@ -21,12 +21,16 @@ export function createFx(scene, world, things, den) {
   const sprite = (map, opacity = 1, depthTest = true) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, opacity, depthWrite: false, depthTest })); s.visible = false; s.renderOrder = 5; scene.add(s); return s; };
 
   // ---------------- shadows ----------------
-  const heroShadow = decal(blob, 0x000000, 0.55), pools = createPools(CROWD * 3 + MEALS + LITTER); scene.add(pools.mesh);
-  function shadows(hero, actors) {
-    const c = hero.centre, flying = !hero.grounded; let far = 0;
-    heroShadow.visible = true;
-    if (hero.host) heroShadow.visible = false; else if (!flying) lay(heroShadow, hero.position, hero.normal, 0.055); else if (world.raycast(c.x, c.y, c.z, 0, -1, 0, 3, hit)) { far = hit.t; lay(heroShadow, hit, P.set(hit.nx, hit.ny, hit.nz), 0.055 + far * 0.1); } else heroShadow.visible = false;
-    heroShadow.material.opacity = 0.55 * (1 - clamp(far / 1.4, 0, 0.8));
+  const heroShadow = decal(blob, 0x000000, 0.55), foeShadow = decal(blob, 0x000000, 0.55), foot = decal(ring(16), 0xb58cff, 0.95, 2), pools = createPools(CROWD * 3 + MEALS + LITTER); scene.add(pools.mesh);
+  function shade(m, who) { // who: a Crawler
+    const c = who.centre; let far = 0;
+    if (who.host) m.visible = false; else if (who.grounded) lay(m, who.position, who.normal, 0.055); else if (world.raycast(c.x, c.y, c.z, 0, -1, 0, 3, hit)) { far = hit.t; lay(m, hit, P.set(hit.nx, hit.ny, hit.nz), 0.055 + far * 0.1); } else m.visible = false;
+    m.material.opacity = 0.55 * (1 - clamp(far / 1.4, 0, 0.8));
+  }
+  // locked: on to the rival; then there is a ring under it, that tells where it stands or how far it is from the ground
+  function shadows(hero, actors, foe, locked) {
+    shade(heroShadow, hero); if (foe) shade(foeShadow, foe); else foeShadow.visible = false;
+    foot.visible = foeShadow.visible && !!locked; if (foot.visible) { foot.position.copy(foeShadow.position); foot.quaternion.copy(foeShadow.quaternion); foot.scale.setScalar(0.066); }
     // Under each shoe, fainter as it lifts, and one for the body; seated people are over the baked shadow of their chair
     actors.forEach(({ feet, guard: { yaw, sit } }, i) => {
       for (let side = 0; side < 2; side++) { const { x, y, z } = feet[side], near = Math.max(0, 1 - y / 0.12); pools.set(i * 3 + side, x, 0.0018, z, yaw, 0.34 - 0.08 * near, 0.54 - 0.08 * near, 0.05 + 0.85 * near * near); }
@@ -46,7 +50,7 @@ export function createFx(scene, world, things, den) {
 
   // ---------------- where it will hit ----------------
   const aims = Array.from({ length: 32 }, () => ({ dark: decal(blob, 0x000000, 0, 2), edge: decal(ring(12), 0xffffff, 0, 3), time: decal(ring(20), 0xffffff, 0, 3) }));
-  const QUIET = /^(shake|call)$/, COLOR = { cup: 0x58b7ff, spray: 0xa6e04a, bomb: 0xa6e04a, trap: 0xfff0a0, zap: 0xc79bff, gun: 0x8be04a };
+  const QUIET = /^(shake|call)$/, COLOR = { cup: 0x58b7ff, spray: 0xa6e04a, bomb: 0xa6e04a, trap: 0xfff0a0, zap: 0xc79bff, gun: 0x8be04a, web: 0xf4f6fa, bite: 0xc79bff };
   const facing = V(); // in the air the rings face the camera
   const CLEAREST = 6, due = []; // so many that come down next are drawn in full, of the others only the outline: everybody may strike at once
   function targets(guards, from) {
@@ -55,7 +59,7 @@ export function createFx(scene, world, things, den) {
     due.sort((a, b) => a.wind - a.t - (b.wind - b.t));
     for (const [i, a] of due.entries()) for (const p of a.row ?? [a.p]) {
       if (used === aims.length) continue;
-      const faint = i >= CLEAREST, { dark, edge, time } = aims[used++], r = (a.kind === 'bomb' ? 0.2 : STRIKE[a.kind].radius) + 0.012, k = clamp(a.t / a.wind, 0, 1), c = a.locked ? 0xff3b28 : COLOR[a.kind] ?? 0xffc043;
+      const faint = i >= CLEAREST, { dark, edge, time } = aims[used++], r = (a.radius ?? (a.kind === 'bomb' ? 0.2 : STRIKE[a.kind].radius)) + 0.012, k = clamp(a.t / a.wind, 0, 1), c = a.locked ? 0xff3b28 : COLOR[a.kind] ?? 0xffc043;
       const on = a.kind === 'pat' || (a.on ?? null) !== null ? 0.012 : 0, n = a.air ? facing.subVectors(from, p).normalize() : a.n; // a body is round
       lay(dark, p, n, r * 2.5, 0.002 + on); dark.visible = !faint; dark.material.opacity = (0.15 + 0.65 * k * k) / (1 + 0.5 * i);
       lay(edge, p, n, r * 2, 0.003 + on); edge.material.opacity = faint ? 0.35 : 0.9; edge.material.color.set(c);
@@ -99,7 +103,8 @@ export function createFx(scene, world, things, den) {
   // ---------------- clouds, puffs, words, pieces ----------------
   const puffs = Array.from({ length: 40 }, () => ({ s: sprite(blob), life: 0, v: V() })); let next = 0;
   const puff = (p, v, life, size, hex, opacity = 0.5) => { const o = puffs[next++ % puffs.length]; o.s.position.copy(p); o.v.copy(v); o.life = o.whole = life; o.size = size; o.s.material.color.set(hex); o.opacity = opacity; o.s.visible = true; };
-  const WORD = { slap: word('啪!', '#fff3df', 120), throw: word('咻!', '#fff3df', 120), hit: word('痛!', '#ff4b3a', 130), stomp: word('踩!', '#fff3df', 130), poke: word('戳!', '#fff3df', 130), scream: word('啊!', '#ffc043', 130), cup: word('框!', '#8fd0ff', 120), zap: word('滋!', '#d9bcff', 120), gun: word('噗滋!', '#b6f56a', 88), kick: word('踢!', '#ffc043', 130), bang: word('砰!', '#fff3df', 120), smash: word('匡啷!', '#ffc043', 88) }, words = Array.from({ length: 4 }, () => ({ s: sprite(WORD.slap, 1, false), life: 0 })); let said = 0;
+  const WORD = { slap: word('啪!', '#fff3df', 120), throw: word('咻!', '#fff3df', 120), hit: word('痛!', '#ff4b3a', 130), stomp: word('踩!', '#fff3df', 130), poke: word('戳!', '#fff3df', 130), scream: word('啊!', '#ffc043', 130), cup: word('框!', '#8fd0ff', 120), zap: word('滋!', '#d9bcff', 120), gun: word('噗滋!', '#b6f56a', 88), kick: word('踢!', '#ffc043', 130), bang: word('砰!', '#fff3df', 120), smash: word('匡啷!', '#ffc043', 88),
+    stab: word('刺!', '#fff3df', 120), pounce: word('撲!', '#fff3df', 130), bite: word('咬!', '#d9bcff', 130), scythe: word('掃!', '#fff3df', 130), drop: word('咚!', '#fff3df', 130), web: word('黏!', '#fff3df', 120), block: word('擋!', '#8fd0ff', 130), opens: word('破防!', '#ffc043', 92), counter: word('反擊!', '#4de08a', 92), sneak: word('偷襲!', '#4de08a', 92) }, words = Array.from({ length: 4 }, () => ({ s: sprite(WORD.slap, 1, false), life: 0 })); let said = 0;
   const say = (k, p, size = 0.14) => { const o = words[said++ % words.length]; o.s.material.map = WORD[k]; o.s.position.set(p.x, p.y + 0.09, p.z); o.life = 0.7; o.size = size; o.s.visible = true; o.s.material.rotation = (Math.random() - 0.5) * 0.5; };
   const chips = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(0.0055), new THREE.MeshBasicMaterial(), 24), bits = Array.from({ length: 24 }, () => ({ p: V(), v: V(), life: 0, hex: 0 })); chips.frustumCulled = chips.visible = false; scene.add(chips);
   const burst = (p, n, hex, count = 12, power = 0.9) => { for (const b of [...bits].sort((a, c) => a.life - c.life).slice(0, count)) { b.p.set(p.x, p.y, p.z); b.v.set(Math.random() - 0.5, Math.random() * 0.9 + 0.2, Math.random() - 0.5).multiplyScalar(power * 1.3).add(N.set(n.x, n.y, n.z).multiplyScalar(0.4)); b.life = 0.9 + Math.random() * 0.5; b.hex = hex; } };

@@ -19,6 +19,15 @@ const ABOVE = 0.03; // m above the place, at which it ends
 const EATS = 0.05; // m, a little less than where it starts to eat
 const d = new Vector3(), p = new Vector3(), e = new Vector3(), hit = {};
 
+// From where `hero` is to m above a place, round what is in the way: the points to fly along, or null
+export function flight(hero, world, { x, y, z }, above = ABOVE) {
+  // From the middle of a gap, if it is in one, and low enough under a table top to stand upright
+  const { centre: o, hold: n } = hero, room = world.raycast(o.x, o.y, o.z, n.x, n.y, n.z, 2 * ABOVE, hit) ? hit.t / 2 : ABOVE, start = o.clone().addScaledVector(n, hero.grounded ? room : 0);
+  if (world.raycast(start.x, start.y, start.z, 0, 1, 0, UPRIGHT, hit)) start.y -= Math.min(UPRIGHT - hit.t, world.raycast(start.x, start.y, start.z, 0, -1, 0, UPRIGHT, hit) ? hit.t / 2 : UPRIGHT);
+  const path = route(world, start, e.set(x, y + above, z));
+  return path && [start, ...path];
+}
+
 export class Pilot {
   constructor(hero, world, camera) {
     Object.assign(this, { hero, world, camera });
@@ -59,13 +68,10 @@ export class Pilot {
     else if (!this.fly(place)) { if (level) this.walks = true; else this.lost = 'shut'; } // perhaps there is a gap below
   }
 
-  fly({ x, y, z }) {
-    // From the middle of a gap, if it is in one, and low enough under a table top to stand upright
-    const { hero, world } = this, { centre: o, hold: n } = hero, room = world.raycast(o.x, o.y, o.z, n.x, n.y, n.z, 2 * ABOVE, hit) ? hit.t / 2 : ABOVE, start = o.clone().addScaledVector(n, hero.grounded ? room : 0);
-    if (world.raycast(start.x, start.y, start.z, 0, 1, 0, UPRIGHT, hit)) start.y -= Math.min(UPRIGHT - hit.t, world.raycast(start.x, start.y, start.z, 0, -1, 0, UPRIGHT, hit) ? hit.t / 2 : UPRIGHT);
-    const path = route(world, start, e.set(x, y + ABOVE, z));
+  fly(place) {
+    const path = flight(this.hero, this.world, place);
     if (!path) return false;
-    hero.soar([start, ...path]); this.walks = false; this.flies = true; this.best = Infinity; this.still = 0;
+    this.hero.soar(path); this.walks = false; this.flies = true; this.best = Infinity; this.still = 0;
     return true;
   }
 

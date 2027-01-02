@@ -25,6 +25,9 @@ const AHEAD = [0.06, 0.13, 0.2]; // s: the camera comes closer before the roach 
 // wall, and towards where a line or a flight ends; rad that count for it at most; and where it looks up or down to after so many s, on the ground and on a wall
 const FREE = 0.4, FOLLOW = { go: 1.3, wall: 4, line: 3, most: 1.3 }, REST = { after: 2, rate: 0.9, ground: 0.3, wall: 0.12 };
 const STARE = [5, 10], UP_THERE = [-0.22, -0.42]; // 1/s in which the view turns to a face that looks under the table, and how far up, so that the floor stays in sight; the second once that has found it
+// Somebody that the view keeps to, `firm` while they are locked on: then the hand only turns it aside a little, and it comes back; rad, 1/s. Otherwise: s without turning by hand, 1/s, with a mouse and with a finger; rad/s; rad aside up to which it does so while one walks: who runs away looks where that goes.
+// The closer the two are, the more from the side and from above it looks, or the roach would be in front of the other: m, rad aside, rad down; and it comes closer itself
+const RIVAL = { swing: 0.9, back: 1.6, firm: 6, near: 0.55, wall: 0.6, wait: [0.45, 0.25], rate: [3, 4.5], most: 6, sees: 1.5, still: 0.008, from: [0.09, 0.55, 1.1], aside: [0.85, 0.3], down: [0.4, 0.24], distance: [0.235, 0.3] };
 const THROUGH = [0.1, 0.17]; // m of room behind, below which it looks through what is there, and above which no longer
 const KEEPS = [0.012, 0.004, 0.05]; // m: what it cuts away begins so far behind the roach, and above its feet; on a wall so far below them
 const ROUND = [0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1, 2.8, -2.8];
@@ -57,6 +60,7 @@ export class ChaseCamera {
     this.cup = false;
     this.round = this.turned = 0; // rad, to the side from which a cup is watched
     this.led = true; this.hand = 0; this.limb = null; // see crawler.js; rad turned by hand on this limb
+    this.firm = false; this.swing = this.tip = 0; this.side = 1; this.bear = 0; this.rival = null; // Vector3 that the view keeps to, as long as it is not turned by hand
     this.host = null; this.base = new THREE.Vector3(); // who the roach is on, and where they were
     this.hit = {};
   }
@@ -72,8 +76,10 @@ export class ChaseCamera {
   // By hand, or else the view swings round behind the way it goes, and on a wall to face the wall. Returns by how much
   // the roach has to turn along
   steer(dt, turn, tilt, { walking, heading, speed, climbing, hold, look, way, host, seat, line, path, centre, grounded }) {
-    this.idle = turn || tilt ? 0 : this.idle + dt;
+    this.idle = Math.abs(turn) + Math.abs(tilt) > (this.rival ? RIVAL.still : 0) ? 0 : this.idle + dt;
     const ease = 1 - Math.exp(-14 * dt); this.spin += (THREE.MathUtils.clamp(turn / dt, -7, 7) - this.spin) * ease; this.nod += (THREE.MathUtils.clamp(tilt / dt, -4, 4) - this.nod) * ease;
+    const firm = this.firm && this.rival && !host;
+    if (firm) { const { clamp } = THREE.MathUtils, k = Math.exp(-RIVAL.back * dt); this.swing = clamp(this.swing * k + turn, -RIVAL.swing, RIVAL.swing); this.tip = clamp(this.tip * k + tilt, -0.4, 0.4); turn = tilt = this.aside = 0; } else this.swing = this.tip = 0;
     if (turn) {
       // From what is seen, and no further than can be seen: or a turn back would have to make up for it first
       turn += this.aside; this.aside = 0;
@@ -87,6 +93,16 @@ export class ChaseCamera {
       turn += follow(off - THREE.MathUtils.clamp(off, -most, most), 8, LEAD[1], dt);
     } else if (limb) {
       if (this.led && walking && Math.abs(heading) < 1 && way.x ** 2 + way.z ** 2 > 0.1) turn += follow(angle(look, WAY.copy(way).negate()) + heading, 4, LEAD[0], dt);
+    } else if (this.rival && !climbing && (firm || this.idle > RIVAL.wait[+this.auto]) && (WAY.subVectors(this.rival, centre), firm || Math.abs(towards(look, WAY)) < RIVAL.sees || !walking)) {
+      const rate = firm ? RIVAL.firm : RIVAL.rate[+this.auto], k = 1 - Math.exp(-rate * dt), off = towards(look, WAY), flat = Math.hypot(WAY.x, WAY.z), close = this.close(flat); if (Math.abs(off) > (firm ? 0.9 : 0.12)) this.side = Math.sign(off);
+      // Round it without falling behind; and on a narrow picture less from the side
+      const bear = Math.atan2(WAY.x, WAY.z), moved = Math.atan2(Math.sin(bear - this.bear), Math.cos(bear - this.bear)); this.bear = bear; if (firm && Math.abs(moved) < 0.3) turn += moved * THREE.MathUtils.smoothstep(flat, 0.05, 0.16);
+      const slim = THREE.MathUtils.clamp(this.camera.aspect / 1.3, 0.4, 1);
+      turn += follow(off + this.swing - this.side * slim * (THREE.MathUtils.lerp(0, RIVAL.aside[1], 1 - THREE.MathUtils.smoothstep(flat, ...RIVAL.from.slice(1))) + ((firm ? RIVAL.near : RIVAL.aside[0]) - RIVAL.aside[1]) * close), rate, firm ? 2 * RIVAL.most : RIVAL.most, dt);
+      this.pitch += (THREE.MathUtils.clamp(THREE.MathUtils.lerp(RIVAL.down[1], RIVAL.down[0], close) - Math.atan2(WAY.y, Math.max(0.15, flat)) * 0.7 + this.tip, LOOK_UP, 0.7) - this.pitch) * k * 0.6;
+    } else if (this.rival && climbing && (firm || this.idle > RIVAL.wait[+this.auto])) { // up stays up: only so far away from the wall
+      const wall = angle(look, hold), off = towards(look, WAY.subVectors(this.rival, centre)) - wall, aside = THREE.MathUtils.clamp(Math.atan2(Math.sin(off), Math.cos(off)), -RIVAL.wall, RIVAL.wall);
+      turn += follow(wall + this.swing + (Math.hypot(WAY.x, WAY.z) > 0.05 ? aside : 0), RIVAL.rate[+this.auto], RIVAL.most, dt); this.pitch += (THREE.MathUtils.clamp(REST.wall - Math.atan2(WAY.y, 0.5) * 0.6 + this.tip, LOOK_UP, 0.7) - this.pitch) * (1 - Math.exp(-2 * dt));
     } else if (this.auto && this.idle > FREE) {
       const { most } = FOLLOW;
       if (climbing) turn += angle(look, hold) * (1 - Math.exp(-FOLLOW.wall * dt)); // or up would not be up
@@ -101,6 +117,8 @@ export class ChaseCamera {
     return turn;
   }
 
+  close(flat) { return 1 - THREE.MathUtils.smoothstep(flat, RIVAL.from[0], RIVAL.from[1]); } // 0..1
+
   snap(crawler) {
     this.focus.copy(crawler.position);
     this.distance = DISTANCE.open;
@@ -114,6 +132,7 @@ export class ChaseCamera {
     const { grounded, climbing, normal, position, host } = crawler;
     this.air += ((grounded ? 0 : 1) - this.air) * (1 - Math.exp(-dt * 7));
     this.rush += ((grounded ? 0 : Math.min(1, crawler.speed / FAST)) - this.rush) * (1 - Math.exp(-dt * 4));
+    if (this.rival && !cup) distance ??= THREE.MathUtils.lerp(RIVAL.distance[1], RIVAL.distance[0], this.close(this.rival.distanceTo(position))) + 0.08 * this.rush;
     distance ??= cup ? DISTANCE.cup : (crawler.hidden && grounded ? DISTANCE.hidden : DISTANCE.open) + 0.08 * this.rush;
     this.free += ((grounded && !climbing ? 0 : 1) - this.free) * (1 - Math.exp(-dt * 7));
     // On a person it goes along with the body, and softens what the limb does
@@ -244,6 +263,8 @@ export class ChaseCamera {
 const follow = (off, rate, most, dt) => THREE.MathUtils.clamp(off * (1 - Math.exp(-rate * dt)), -most * dt, most * dt);
 // From straight at a wall to the view, to the right
 const angle = (look, hold) => Math.atan2(look.x * hold.z - look.z * hold.x, -look.x * hold.x - look.z * hold.z);
+// From the view to there, to the left
+const towards = (look, way) => Math.atan2(look.z * way.x - look.x * way.z, look.x * way.x + look.z * way.z);
 const [V, UP, LOOK, FROM, BACK, WAY, SOON] = Array.from({ length: 7 }, () => new THREE.Vector3());
 const CONTACTS = new Float64Array(7 * 2000);
 const Y = new THREE.Vector3(0, 1, 0);

@@ -17,6 +17,11 @@ function curve(xs, ys) {
 }
 // How it would stand round the body, in the frame of the chest: the cut of the cloth, and where it is drawn back to
 const AT = [0, 0.1, 0.22, 0.4, 1], WIDTH = curve(AT, [0.084, 0.15, 0.228, 0.27, 0.37]), DEPTH = curve(AT, [0.062, 0.1, 0.137, 0.18, 0.29]), HEIGHT = curve(AT, [0.096, 0.094, 0.04, -0.088, 0.076 - LONG]);
+// Half of one, over the right shoulder only, from the front to the middle of the back: u -1..1
+export function half(u, t) {
+  const k = t * 0.6 * (0.72 + 0.28 * min(1, max(0, (u + 0.8) / 1.3))), a = -((104 + 62 * u) * PI) / 180 * (1 - 0.1 * k), c = cos(a);
+  return [WIDTH(k) * 1.04 * sin(a), HEIGHT(k) + 0.045 * sin(a) ** 2 * exp(-(((k - 0.1) / 0.12) ** 2)) + (1 - k) * (0.012 * max(0, -c) - 0.03 * max(0, c)), -0.004 + DEPTH(k) * c];
+}
 function cut(u, t) { // closed round the shoulders, open below them: u -1..1 from the left edge round the back to the right one, t 0..1 down to the hem
   const a = PI + (u * (138 - 48 * min(1, max(0, t - 0.16) / 0.5)) * PI) / 180, c = cos(a);
   return [WIDTH(t) * sin(a), HEIGHT(t) + 0.045 * sin(a) ** 2 * exp(-(((t - 0.1) / 0.12) ** 2)) + (1 - t) * (0.012 * max(0, -c) - 0.03 * max(0, c)), -0.004 + DEPTH(t) * c];
@@ -25,9 +30,10 @@ function cut(u, t) { // closed round the shoulders, open below them: u -1..1 fro
 const N = COLS * ROWS, WEFT = (COLS - 1) * FINE + 1, WARP = (ROWS - 1) * FINE + 1, a = new THREE.Vector3(), q = new THREE.Quaternion();
 
 export class Cloak {
-  constructor(material) {
+  // cut: (u, t) => where the cloth would stand round the chest, see above
+  constructor(material, shape = cut) {
     this.rest = new Float64Array(N * 3); this.now = new Float64Array(N * 3); this.was = new Float64Array(N * 3); this.goal = new Float64Array(N * 3); this.from = new Float64Array(N * 3); this.local = new Float32Array(N * 3); this.slid = new Uint8Array(N); this.started = false; this.left = 0;
-    for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLS; i++) this.rest.set(cut((i / (COLS - 1)) * 2 - 1, j / (ROWS - 1)), (j * COLS + i) * 3);
+    for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLS; i++) this.rest.set(shape((i / (COLS - 1)) * 2 - 1, j / (ROWS - 1)), (j * COLS + i) * 3);
     // Threads: along, across and aslant, and to the next but one, which only keeps it from folding flat
     const far = (p, r) => hypot(this.rest[p * 3] - this.rest[r * 3], this.rest[p * 3 + 1] - this.rest[r * 3 + 1], this.rest[p * 3 + 2] - this.rest[r * 3 + 2]), threads = [], stiff = [];
     for (const [di, dj, k] of [[0, 1, 1], [1, 0, 0.9], [1, 1, 0.35], [-1, 1, 0.35], [0, 2, 0.25], [2, 0, 0.12]]) for (let j = 0; j + dj < ROWS; j++) for (let i = max(0, -di); i + max(0, di) < COLS; i++) { const p = j * COLS + i, r = p + dj * COLS + di; threads.push(p * 3, r * 3); stiff.push(far(p, r), k); }

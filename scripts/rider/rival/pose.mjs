@@ -6,10 +6,12 @@ import path from 'node:path';
 import { BONES, D, REST, SIDES, resolve, solve } from '../../../src/rider/body.js';
 import * as P from '../../../src/rider/poses.js';
 import { rest } from '../skeleton.mjs';
+import { BONES as GAME, REST_LEGS, rest as whole } from '../../../src/rider/rival-body.js';
 const OUT = path.resolve(import.meta.dirname, '../../../node_modules/.cache/rival'); fs.mkdirSync(OUT, { recursive: true });
 const dump = (all) => Object.fromEntries(BONES.filter((n) => all[n]).map((n) => [n, [all[n].p.toArray(), all[n].q.toArray(), all[n].s ?? 1]]));
 const all = rest();
-fs.writeFileSync(path.join(OUT, 'skeleton.json'), JSON.stringify({ D, rest: dump(all), chains: {} }));
+const game = whole(all); // those the game has
+fs.writeFileSync(path.join(OUT, 'skeleton.json'), JSON.stringify({ D, rest: dump(all), chains: {}, parts: Object.keys(dump(all)), bones: GAME, legs: REST_LEGS.map((l) => l.map((p) => p.toArray())) }));
 const poses = {
   rest: REST,
   // low and wide, one claw ahead, the other drawn back

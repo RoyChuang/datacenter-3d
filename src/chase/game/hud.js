@@ -44,7 +44,7 @@ export function createHud(nav) {
   // something of the interface gets an arrow. None may touch another one or anything else on the screen: an arrow takes
   // the first free place on the way from the edge to the middle
   const GAP = 6, TIP = 17, MIDDLE = 50, TURNS = [0, 0.14, -0.14, 0.3, -0.3, 0.5, -0.5, 0.75, -0.75, 1.1, -1.1], NUDGES = [0, -10, 10, -20, 20, -32, 32, -46, 46]; // px, rad
-  const fixed = [...document.querySelectorAll('#map, #wanted, #score, #toast, #keys, #stick, #pads button, #sun, #tools button, #tap')], boxes = [], marks = []; // boxes: left, top, right, bottom of everything that is taken
+  const fixed = [...document.querySelectorAll('#map, #wanted, #score, #duel, #toast, #keys, #stick, #pads button, #sun, #tools button, #tap')], boxes = [], marks = []; // boxes: left, top, right, bottom of everything that is taken
   const room = { left: 0, top: 0, right: 0, bottom: 0 }, seat = { x: 0, y: 0 }, tail = { x: 0, y: 0 }; let W = 0, H = 0, still = 0, due = 0, last = 0;
   const take = (x, y, w, h) => { boxes.push(x - w - GAP, y - h - GAP, x + w + GAP, y + h + GAP); }; // w, h: half the size, here and below
   function measure() {
@@ -120,7 +120,7 @@ export function createHud(nav) {
       const k = chase.worth, worth = k > 1 ? `×${k.toFixed(1)}` : ''; if (el.worth.textContent !== worth) { set(el.worth, 'pop', false); void el.worth.offsetWidth; set(el.worth, 'pop', true); el.worth.textContent = worth; el.worth.style.color = HEAT[Math.min(HEAT.length - 1, Math.floor(k - 1))]; } bar(el.health, '血量', chase.health / HERO.health); bar(el.armour, '護甲', chase.armour / HERO.armour); set(el.health, 'low', chase.health <= HERO.low && !chase.over);
       set(el.stick, 'dash', dashing);
       const sun = (Math.floor(chase.sun * 100) / 100).toFixed(2); if (el.sun.was !== sun) { el.sun.was = sun; el.sun.style.setProperty('--sun', sun); set(el.sun, 'full', chase.sun >= 1); el.sun.setAttribute('aria-label', chase.sun >= 1 ? '太陽拳，可以放了' : `太陽拳，充能 ${Math.floor(chase.sun * 100)}%`); }
-      const cup = chase.over ? null : chase.cup ?? chase.glue; el.tap.hidden = !cup; el.sun.style.visibility = chase.cup ? 'hidden' : ''; el.pads.style.visibility = el.stick.style.visibility = cup ? 'hidden' : ''; if (cup) { el.tap.style.setProperty('--got', cup.got); el.tap.style.setProperty('--left', cup.whole ? cup.left / cup.whole : 0); text(el.from, chase.cup ? '掙脫杯子' : '掙脫黏蟑紙'); }
+      const cup = chase.over ? null : chase.cup ?? chase.glue; el.tap.hidden = !cup; el.sun.style.visibility = chase.cup ? 'hidden' : ''; el.pads.style.visibility = el.stick.style.visibility = cup ? 'hidden' : ''; if (cup) { el.tap.style.setProperty('--got', cup.got); el.tap.style.setProperty('--left', cup.whole ? cup.left / cup.whole : 0); text(el.from, chase.cup ? '掙脫杯子' : chase.glue.says ?? '掙脫黏蟑紙'); }
       document.body.style.setProperty('--gas', chase.gas.toFixed(2)); quiet -= dt; if (quiet < 0) set(el.toast, 'on', false); hints -= dt; if (hints < 0) text(el.keys, '');
     },
     say(t, kind = '', secs = 1.8) { el.toast.textContent = t; el.toast.className = `on ${kind}`; el.toast.style.animation = 'none'; void el.toast.offsetWidth; el.toast.style.animation = ''; quiet = secs; due = 0; },

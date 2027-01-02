@@ -18,6 +18,20 @@ export function materials(envMap, maps) {
   return { ...all, fade, worn: worn.worn.value };
 }
 
+// The same for the rival. Its hair is one picture of tones, and its eyes glow more the higher on theirs
+export function rivalMaterials(envMap, maps) {
+  const set = (Type, o) => new Type({ envMap, envMapIntensity: 0.6, ...o }); for (const k of ['colour', 'cape']) maps[k].colorSpace = THREE.SRGBColorSpace; for (const k in maps) maps[k].anisotropy = 4;
+  const tones = canvas(4, 64, (g) => { const r = g.createLinearGradient(0, 64, 0, 0); r.addColorStop(0, '#0e0a08'); r.addColorStop(0.5, '#5b4a3a'); r.addColorStop(1, '#d9ccb0'); g.fillStyle = r; g.fillRect(0, 0, 4, 64); });
+  const glow = canvas(128, 4, (g) => { const r = g.createLinearGradient(0, 0, 128, 0); r.addColorStop(0, '#04262c'); r.addColorStop(0.55, '#06525e'); r.addColorStop(0.9, '#5fe0d4'); r.addColorStop(1, '#b6fff4'); g.fillStyle = r; g.fillRect(0, 0, 128, 4); });
+  const all = {
+    body: set(THREE.MeshStandardMaterial, { map: maps.colour, normalMap: maps.relief, roughnessMap: maps.surface, metalnessMap: maps.surface, aoMap: maps.surface, roughness: 1, metalness: 1, emissiveMap: maps.colour, emissive: 0xffe2b0, emissiveIntensity: 0 }),
+    fur: set(THREE.MeshStandardMaterial, { map: tones, roughness: 0.8, envMapIntensity: 0.4 }),
+    eye: set(THREE.MeshPhysicalMaterial, { color: 0x05080a, emissiveMap: glow, emissive: 0xffffff, emissiveIntensity: 1, roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.03 }),
+    cloak: set(THREE.MeshStandardMaterial, { map: maps.cape, roughness: 0.92, envMapIntensity: 0.45, alphaTest: 0.5, side: THREE.DoubleSide }),
+  };
+  return { ...all, fade: thin(all, {}), worn: new THREE.Vector3() };
+}
+
 // fade 1: solid, 0: gone. Leaves out more and more dots, so nothing has to be sorted as real transparency would need.
 // more: { material: [uniforms, declarations, code] } that goes in front as well
 function thin(all, more) {

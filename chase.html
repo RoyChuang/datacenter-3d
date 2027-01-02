@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <title>進擊的卡克洛奇</title>
-    <meta name="claude:search" content="Playable 3D stealth and chase prototype: a 5 cm armoured cockroach provokes giant colleagues in a life-size office, who hunt it under a five-star wanted system. Climb onto heads to frighten people, set off chains of screams and break things; time slows when a blow is about to land, so leap aside, dash home with what you have spread and buy upgrades for it. On a phone, tap where to go; or WASD and mouse." />
+    <meta name="claude:search" content="Playable 3D stealth and chase prototype: a 5 cm armoured cockroach provokes giant colleagues in a life-size office, who hunt it under a five-star wanted system. Climb onto heads to frighten people, set off chains of screams and break things; time slows when a blow is about to land, so leap aside, dash home with what you have spread and buy upgrades for it. Or, after hours, look for a huntsman spider of its size and fight it: lock on, dodge the red ring, kick back, best of three. On a phone, tap where to go; or WASD and mouse." />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" />
   </head>
@@ -21,6 +21,11 @@
       </div>
       <div id="score"><span id="purse"><i id="worth" aria-hidden="true"></i><b id="points" aria-label="驚嚇值">0</b></span><span id="food"></span><span id="loss" hidden><small>公司損失</small><b></b></span><span id="health" class="bar" role="img" aria-label="血量"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17.5 2.9 10.3a4.3 4.3 0 0 1 6.1-6.1l1 1 1-1a4.3 4.3 0 0 1 6.1 6.1z" /></svg><i></i></span><span id="armour" class="bar" role="img" aria-label="護甲"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m10 1.5 7.5 2.7c0 6.800-1.700 11.300-7.500 14.300-5.800-3-7.500-7.500-7.500-14.300z" /></svg><i></i></span></div>
       <p id="keys"></p>
+      <div id="duel" hidden>
+        <div class="one"><b>卡克洛奇</b><span class="life" role="img" aria-label="你的血量"><i></i></span><span class="won" role="img" aria-label="你贏的回合"><u></u><u></u></span></div>
+        <em></em>
+        <div class="one foe"><b>喇牙</b><span class="life" role="img" aria-label="喇牙的血量"><i></i></span><span class="won" role="img" aria-label="喇牙贏的回合"><u></u><u></u></span></div>
+      </div>
     </div>
     <p id="toast" role="status"></p>
     <p id="combo" role="status"></p>
@@ -28,6 +33,7 @@
     <div id="stick" aria-hidden="true" hidden><i></i></div>
     <div id="pads" hidden>
       <button id="lie" type="button">裝死</button>
+      <button id="lock" type="button" aria-pressed="true">鎖</button>
       <button id="kick" type="button">踢</button>
       <button id="jump" type="button">跳</button>
     </div>
