@@ -33,7 +33,7 @@ export class Guard {
     this.scan = random() * 6; this.eye = { x: 0, y: 0, z: 0 }; this.face();
   }
 
-  get mark() { return this.stagger > 0 || this.blind > 0 || this.offline > 0 || this.coming || this.going ? '' : this.hunting ? '!' : this.state === 'suspect' || this.gauge >= S.curious ? '?' : ''; }
+  get mark() { return this.stagger > 0 || this.blind > 0 || this.offline > 0 || this.coming || (this.going && this.gauge < S.curious) ? '' : this.hunting ? '!' : this.state === 'suspect' || this.gauge >= S.curious ? '?' : ''; }
   get sign() { return this.mark && this.angry > 0 ? '怒' : this.mark; } // what is over the head
   get busy() { return !!this.seat && this.state === 'work'; } // sits at the desk and works
   get close() { return this.busy ? S.desk : S.close; } // m, see sight.js
@@ -51,7 +51,7 @@ export class Guard {
     if (this.blind > 0 || this.stagger > 0) { this.swat = null; this.panic = 0; }
     if (this.blind > 0) { this.grope(dt, c); return; }
     if (this.offline > 0) { this.lag(dt, c); return; }
-    if (this.coming || this.going) this.overlook(); else this.perceive(dt, c);
+    if (this.coming || this.going?.through) this.overlook(); else this.perceive(dt, c);
     let go = null, pace = 0;
     if (this.stagger > 0) { this.stagger -= dt; this.action = null; this.aim.pitch = 0.3; this.rise(dt); } else if (this.coming || this.going) [go, pace] = this.pass(dt, c); else if (this.panic > 0) [go, pace] = this.flee(dt, c); else if (this.swat) this.scratch(dt, c); else if (this.action) [go, pace] = this.act(dt, c) ?? [null, 0];
     else [go, pace] = this.hunting ? this.hunt(dt, c) : this.live(dt, c);
@@ -82,6 +82,7 @@ export class Guard {
     if (this.held) return [null, 0]; // until everybody looks
     if (this.coming) { if (flat(this.at, inside) < 0.16) { this.coming = false; this.path = []; this.again = 0; } return [inside, P.door * 1.3]; }
     this.panic = 0;
+    if (!going.through && this.rate > 0 && this.gauge >= S.curious) { this.watch(c.hero); return [null, 0]; } // there it is again
     if (!going.through) { if (flat(this.at, inside) > 0.3) return [inside, P.door]; going.through = true; this.path = door.slice(0, -1).reverse().map((p) => ({ ...p })); this.again = Infinity; c.emit('exit', { by: this.id }); }
     if (flat(this.at, door[0]) < 0.16) { this.gone = true; this.speed = 0; }
     return [door[0], P.door];
@@ -104,7 +105,8 @@ export class Guard {
     let r = h.gone || covered || h.feint ? 0 : notice(this.eye, this.gaze.yaw, this.gaze.pitch, h, h, this.close);
     if (h.host && !h.gone && !covered && !h.feint && flat(e, h) < RIDE.seen && Math.abs(wrap(Math.atan2(h.x - e.x, h.z - e.z) - this.gaze.yaw)) < RIDE.wide) r = Math.max(r, RIDE.glance * (h.speed > S.moving ? 1 : RIDE.calmly) * (this.busy ? RIDE.calmly : 1)); // something on a colleague catches the eye
     if (r > 0 && c.world.blocked(this.eye.x, this.eye.y, this.eye.z, h.x + h.n.x * 0.025, h.y + h.n.y * 0.025, h.z + h.n.z * 0.025)) r = 0;
-    const x = this.role === 'expert' ? this.pierce(h) : 0, open = x > 0 && r <= 0 && !covered && !c.world.blocked(this.eye.x, this.eye.y, this.eye.z, h.x + h.n.x * 0.025, h.y + h.n.y * 0.025, h.z + h.n.z * 0.025); // not noticed by the eye alone, but in plain view
+    let x = this.role === 'expert' ? this.pierce(h) : 0; const open = x > 0 && r <= 0 && !covered && !c.world.blocked(this.eye.x, this.eye.y, this.eye.z, h.x + h.n.x * 0.025, h.y + h.n.y * 0.025, h.z + h.n.z * 0.025); // not noticed by the eye alone, but in plain view
+    if (this.going && !open) x = 0; // on his way out he only sees what does not hide
     this.clear = r > 0 || open; this.rate = r * ((alert || this.angry > 0) && !h.dead ? S.alert : 1);
     this.through = !this.clear && x > 0; this.rate = Math.max(this.rate, x);
     this.above = this.through && h.y > EXPERT.over[0] && !h.air && !h.host && !this.barred({ over: true, p: h, n: h.n }, c.world);
@@ -119,7 +121,6 @@ export class Guard {
   // What the goggles of the exterminator show, in gauges per second: whatever is in between and however still it keeps
   pierce(h) {
     const e = this.eye, d = flat(e, h); if (h.gone || h.home || h.feint || h.host?.id === this.id || this.empty > 0 || d > EXPERT.reach) return 0;
-    if (d > 0.3 && Math.abs(wrap(Math.atan2(h.x - e.x, h.z - e.z) - this.gaze.yaw)) > EXPERT.wide) return 0;
     const [soon, late] = EXPERT.finds; return (h.dead ? S.dead : 1) / (soon + (late - soon) * (d / EXPERT.reach));
   }
 

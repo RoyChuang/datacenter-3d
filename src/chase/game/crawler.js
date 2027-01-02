@@ -799,7 +799,8 @@ export class Crawler {
   // One look upwards per step: how open is it above?
   shade(dt) {
     const i = this.beam = (this.beam + 1) % SKY.length, { centre: c, sky } = this, [x, y, z] = SKY[i];
-    sky[i] = c.y < 2.3 && this.world.blocked(c.x, c.y + 0.01, c.z, c.x + x * COVER, c.y + 0.01 + y * COVER, c.z + z * COVER) ? 1 : 0;
+    const up = Math.min(COVER, (CEILING - 0.1 - c.y) / y); // the ceiling is no cover: on top of a cabinet everybody can see it
+    sky[i] = up > 0.05 && this.world.blocked(c.x, c.y + 0.01, c.z, c.x + x * up, c.y + 0.01 + y * up, c.z + z * up) ? 1 : 0;
     const closed = (sky[0] + sky[1] + sky[2] + sky[3] + sky[4]) / 5;
     this.light += (1 - closed - this.light) * (1 - Math.exp(-8 * dt));
     this.hidden = closed >= 0.6;

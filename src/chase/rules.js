@@ -26,8 +26,8 @@ export const STARS = {
   rise: [0, 0.035, 0.033, 0.03, 0.028, 0], // heat per second in plain view
   least: 15, // s from one star to the next, whatever it does: time to get to know who has come with it
   crime: { eat: 0.2, kick: 0.4, escape: 0.3, witness: 0.06, head: 0.4, scream: 0.05, dodge: 0.04 }, // head: whoever it sits on screams; scream: each one that sets off
-  cool: [0, 9, 6, 6, 6, 6], // s out of sight until one star goes, and with the first one the hunt is over: 9 s with one, 33 with five
-  hidden: 1.25, outside: 1.2, dead: 1.5, feint: 4, // faster under cover, outside the searched area, playing dead, and when they have seen it die
+  cool: [0, 16, 12, 12, 12, 12], // s under cover until one star goes, and with the first one the hunt is over: 16 s with one, 64 with five
+  open: 0.5, home: 1.6, dead: 1.25, feint: 4, // times as fast where nothing covers it, in the nest, playing dead, and when they have seen it die
   area: [0, 1.6, 2, 2.4, 2.8, 3.1], grow: 0.1, // radius of the searched area
   bonus: [1, 1.5, 2, 2.5, 3, 4], // what mischief is worth, see FEAR
 };
@@ -69,7 +69,7 @@ export const STAFF = {
 // leap is enough for all of them. The crowd makes room for him: nobody stands in his line, and all but the closest step back
 // behind him
 export const EXPERT = {
-  reach: 8, wide: deg(100), finds: [0.8, 3.2], // m, half the office; half angle; s until he is sure of what he sees through something, close by and at `reach`
+  reach: 8, finds: [0.8, 3.2], // m all around him, half the office; s until he is sure of what he sees through something, close by and at `reach`
   shots: 3, wind: 0.68, gap: 0.14, near: 1.6, tired: 2.8, // how many; s of all but the first, and between two; m up to which he walks closer; s he pumps
   over: [1.2, 2.2], arc: [0.12, 0.28], // m from which on he holds the gun overhead if an edge is in the way of his eyes, and how high that is; the shot comes down in an arc, from so far before the place and above it: no cabinet is a safe one
   hurry: 0.85, lane: 0.45, behind: 0.5, gives: 0.35, // times as fast as the others until he has come near; m to both sides of his line that are kept clear; m further away than he, for all but the closest; so much nearer than that and they step back

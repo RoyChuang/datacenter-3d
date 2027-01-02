@@ -171,6 +171,7 @@ function react(e) {
       const a = staff.find((o) => o.guard === g); actors.push(a); scene.add(a.object); a.update(0.001);
       if (e.first) { g.held = true; waits.push({ g, a, left: 6 }); } else { sound.door(); hud.say(`${who}又回來了！`, 'bad', 2); } break;
     }
+    case 'turns': sound.start(); says(g, 'again'); hud.say(`${who}要走了又看到你！`, 'bad', 2.2); break;
     case 'exit': if (hero.host?.guard === g) { hero.shed(); hud.say(`${who}走出去了`, 'odd', 1.4); } break;
     case 'left': { const a = actors.pop(); scene.remove(a.object); break; }
     case 'brave': sound.rustle(0.9); says(g, 'brave'); hud.say(`${who}嚇不倒！她要拍了，快跳走`, 'bad', 2.2); break;

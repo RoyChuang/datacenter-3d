@@ -76,7 +76,7 @@ export class Chase {
 
     this.cling(dt, h); this.spread(dt); const seen = !this.cup && (this.cry || this.guards.some((g) => g.sure)); this.cry = false;
     if (w.state === 'calm') this.saw = new Set(); else for (const g of this.guards) if (g.sure && !this.saw.has(g.id)) { this.saw.add(g.id); this.again = 0; const up = this.saw.size > 1 ? w.add(STARS.crime.witness) : null; if (up) this.emit(up, { stars: w.stars }); }
-    const news = this.cup ? null : w.step(dt, seen, h, { hidden: h.hidden, dead: this.dead, feint: this.feint });
+    const news = this.cup ? null : w.step(dt, seen, h, { hidden: h.hidden, home: h.home, dead: this.dead, feint: this.feint });
     if (news) this.emit(news, { stars: w.stars });
     if (news === 'start' && this.blame > 0) { const up = w.add(this.blame); this.blame = 0; if (up) this.emit(up, { stars: w.stars }); }
     this.orders(dt, news);
@@ -94,6 +94,7 @@ export class Chase {
     if (this.again > 0 && !news) return;
     this.again = 1.5;
     const due = (g) => w.state === 'hunted' && w.stars >= g.staff.star, next = this.staff[0]; if (next && due(next)) this.enter(this.staff.shift());
+    const spots = this.guards.find((g) => g.going && !g.going.through && g.sure); if (spots) { this.emit('turns', { by: spots.id, role: spots.role }); for (const g of this.guards) if (g.going && !g.going.through) g.stay(); } // one of those who leave still sees it: nobody leaves
     for (const g of this.guards) if (g.going && !g.going.through && due(g) && !this.guards.some((o) => o.id < g.id && o.going)) g.stay(); // turns round, unless one of those before is already outside and can only come back after this one has left
     const far = (g) => Math.hypot(g.at.x - w.last.x, g.at.z - w.last.z) - (g.sure ? 100 : 0) - (g.hunting ? 1.5 : 0) - (g.action ? 200 : 0) - (g.angry > 0 ? 150 : 0) - (g.staff && w.stars >= g.staff.star ? 400 : 0), most = STARS.hunters[w.stars] + (this.guards.some((g) => g.angry > 0) ? ANGER.more : 0), list = this.guards.filter((g) => !g.going).sort((a, b) => far(a) - far(b));
     list.forEach((g, i) => { const on = i < most || g.sure || (g.hunting && g.role === 'expert') || (g.hunting && g.know && this.time - g.know.time < STARS.keeps); if (on && !g.hunting) { g.slow = i < CROWD.close ? 0 : CROWD.wave * Math.hypot(g.at.x - w.last.x, g.at.z - w.last.z); g.plan = 0; g.path = []; g.wait = 0; g.know = g.grudge && { ...g.grudge, time: this.time }; g.grudge = null; this.emit('joins', { by: g.id }); } if (!on && g.hunting) { g.state = 'back'; g.path = []; g.kneel = null; g.stick = false; } g.hunting = on; if (on) g.rank = i; else g.gear = null; });

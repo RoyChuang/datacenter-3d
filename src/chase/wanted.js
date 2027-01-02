@@ -21,7 +21,7 @@ export class Wanted {
   drop() { if (this.stars < 2) return false; this.heat = this.stars - 1; return true; }
 
   // seen: somebody has the roach in view; p: where it is then. Returns 'start', 'up', 'found', 'lost', 'down', 'free' or null
-  step(dt, seen, p, { hidden = false, dead = false, feint = false } = {}) {
+  step(dt, seen, p, { hidden = false, home = false, dead = false, feint = false } = {}) {
     this.since += dt;
     if (seen) {
       this.last = { x: p.x, y: p.y, z: p.z, n: p.n }; this.unseen = 0;
@@ -33,8 +33,7 @@ export class Wanted {
     this.unseen += dt;
     if (this.state === 'hunted') { if (this.unseen < 0.7) return null; this.state = 'lost'; this.left = R.cool[this.stars]; this.radius = R.area[this.stars]; return 'lost'; }
     this.radius += R.grow * dt;
-    const away = Math.hypot(p.x - this.last.x, p.z - this.last.z) > this.radius;
-    this.left -= dt * (feint ? R.feint : dead ? R.dead : hidden ? R.hidden : 1) * (away ? R.outside : 1);
+    this.left -= dt * (feint ? R.feint : home ? R.home : dead ? R.dead : hidden ? 1 : R.open);
     if (this.left > 0) return null;
     if (this.stars > 1) { this.heat = this.stars - 1; this.left = R.cool[this.stars]; return 'down'; }
     this.state = 'calm'; this.heat = 0; this.last = null;
