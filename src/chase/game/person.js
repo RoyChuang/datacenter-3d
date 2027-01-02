@@ -552,8 +552,9 @@ export class Person {
         const wide = shown === 'racket'; A.setFromAxisAngle(UP, -this.yaw); const lie = this.toSelf(b.at, P).addScaledVector(N.copy(b.n).applyQuaternion(A), wide ? 0.012 : 0.001); if (shown === 'slipper') lie.addScaledVector(V.set(1, 0, 0).applyQuaternion(b.lie), -0.018);
         if (away) {
           if (!b.flown) { b.flown = true; b.from.copy(this.toWorld(p, V)); }
+          // What was thrown into the air falls down again
           const k = clamp((b.swing - RELEASE) / (1 - RELEASE), 0, 1);
-          p.copy(this.toSelf(b.from, V)).lerp(lie, k).y += 0.14 * Math.sin(Math.PI * k); if (shown === 'slipper') q.copy(b.lie); else q.setFromAxisAngle(UP, (a.yaw ?? 0) - this.yaw); q.multiply(B.setFromAxisAngle(Z, (1 - k) * (shown === 'sheet' ? 3.1 : 9.4)));
+          p.copy(this.toSelf(b.from, V)).lerp(lie, k).y += 0.14 * Math.sin(Math.PI * k) - (a.done && a.air ? 4.9 * (a.t - a.wind) ** 2 : 0); if (shown === 'slipper') q.copy(b.lie); else q.setFromAxisAngle(UP, (a.yaw ?? 0) - this.yaw); q.multiply(B.setFromAxisAngle(Z, (1 - k) * (shown === 'sheet' ? 3.1 : 9.4)));
         } else if (b.kind === 'slap') { const k = smoothstep(b.down, 0.5, 1) * b.weight; p.lerp(lie, k); q.slerp(b.lie, k); }
       }
       p.applyQuaternion(body.quaternion); q.premultiply(body.quaternion);

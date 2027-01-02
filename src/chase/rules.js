@@ -54,7 +54,7 @@ export const PEOPLE = {
 export const STRIKE = {
   slap: { wind: [0, 1.0, 0.92, 0.86, 0.8, 0.75], lock: 0.36, radius: 0.085, rest: 0.85, harm: 50 },
   stomp: { wind: [0, 1.05, 0.96, 0.9, 0.84, 0.78], lock: 0.36, radius: 0.1, rest: 0.6, to: 0.95, leg: 0.5, harm: 50, share: 0.5 }, // on the floor, `share` of the times instead of the slipper; leg: how far the foot gets, until then they run on
-  throw: { wind: [0, 1.2, 1.12, 1.05, 1, 0.95], lock: 0.42, radius: 0.075, rest: 2.4, from: 0.9, to: 3.6, harm: 40 },
+  throw: { wind: [0, 1.2, 1.12, 1.05, 1, 0.95], lock: 0.42, radius: 0.075, rest: 2.4, from: 0.9, to: 3.6, back: 1.1, harm: 40 }, // also at a roach that hangs on its line, which is no place to hide; back: m they stay away from below it, to have room for that
   cup: { wind: [0, 1.15, 1.08, 1, 0.92, 0.85], lock: 0.36, radius: 0.06, rest: 0.9, within: 1.5 },
   spray: { wind: 0.8, lock: 0.1, radius: 0.34, rest: 1.2, every: 9, to: 2.4, lasts: 4.5, grow: 1.1, drain: 8 }, // a cloud: s it stays, its growth, what it takes per s
   trap: { wind: 1, lock: 0.45, radius: 0.15, rest: 1.4, every: 7, from: 0.8, to: 3.4, lasts: 24, most: 4, half: [0.13, 0.085], tap: 0.18, drop: 0.25 }, // a sheet of glue that stays on the floor; half its sides; what a tap does to get off, and what is lost per s

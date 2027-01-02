@@ -77,15 +77,16 @@ export function createFx(scene, world, things, den) {
   // ---------------- where it will hit ----------------
   const aims = Array.from({ length: 4 }, () => ({ dark: decal(blob, 0x000000, 0, 2), edge: decal(ring(12), 0xffffff, 0, 3), time: decal(ring(20), 0xffffff, 0, 3) }));
   const COLOR = { cup: 0x58b7ff, spray: 0xa6e04a, bomb: 0xa6e04a, trap: 0xfff0a0, zap: 0xc79bff };
-  function targets(guards) {
+  const facing = V(); // in the air the rings face the camera
+  function targets(guards, from) {
     let used = 0;
     for (const { action, swat } of guards) for (const a of [action, swat]) {
       if (!a || a.done || a.kind === 'shake' || used === aims.length) continue;
       const { dark, edge, time } = aims[used++], r = (a.kind === 'bomb' ? 0.2 : STRIKE[a.kind].radius) + 0.012, k = clamp(a.t / a.wind, 0, 1), c = a.locked ? 0xff3b28 : COLOR[a.kind] ?? 0xffc043;
-      const on = a.kind === 'pat' || (a.on ?? null) !== null ? 0.012 : 0; // a body is round
-      lay(dark, a.p, a.n, r * 2.5, 0.002 + on); dark.material.opacity = 0.15 + 0.65 * k * k;
-      lay(edge, a.p, a.n, r * 2, 0.003 + on); edge.material.opacity = 0.9; edge.material.color.set(c);
-      lay(time, a.p, a.n, r * 2 * (1 + 1.6 * (1 - k)), 0.003 + on); time.material.opacity = 0.35 + 0.6 * k; time.material.color.set(c);
+      const on = a.kind === 'pat' || (a.on ?? null) !== null ? 0.012 : 0, n = a.air ? facing.subVectors(from, a.p).normalize() : a.n; // a body is round
+      lay(dark, a.p, n, r * 2.5, 0.002 + on); dark.material.opacity = 0.15 + 0.65 * k * k;
+      lay(edge, a.p, n, r * 2, 0.003 + on); edge.material.opacity = 0.9; edge.material.color.set(c);
+      lay(time, a.p, n, r * 2 * (1 + 1.6 * (1 - k)), 0.003 + on); time.material.opacity = 0.35 + 0.6 * k; time.material.color.set(c);
     }
     for (; used < aims.length; used++) aims[used].dark.visible = aims[used].edge.visible = aims[used].time.visible = false;
   }

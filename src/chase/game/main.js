@@ -218,7 +218,8 @@ function shot(line) { // a new one: it holds, has pulled something down, or has 
 }
 
 // ---------------- one step ----------------
-const info = (lie) => ({ x: hero.position.x, y: hero.position.y, z: hero.position.z, n: (hero.grounded ? hero.hold : hero.normal).clone(), v: hero.grounded ? hero.forward.clone().multiplyScalar(hero.speed).add(hero.drift) : hero.velocity.clone(), speed: hero.speed, light: hero.light, hidden: hero.hidden, air: !hero.grounded, fly: hero.flying, dash: hero.grounded && hero.speed > 0.8, swing: !!hero.line, kick: hero.kicking > 0.3, lie, gone: false, home: inDen(hero.position), host: hero.host ? { id: hero.host.guard.id, limb: hero.seat.limb.kind, side: hero.seat.limb.side } : null });
+const moved = V(), before = V(); // m/s that it really gets on in the air: the line may pull it against the ceiling
+const info = (lie) => ({ x: hero.position.x, y: hero.position.y, z: hero.position.z, n: (hero.grounded ? hero.hold : hero.normal).clone(), v: hero.grounded ? hero.forward.clone().multiplyScalar(hero.speed).add(hero.drift) : moved.clone(), speed: hero.speed, light: hero.light, hidden: hero.hidden, air: !hero.grounded, fly: hero.flying, dash: hero.grounded && hero.speed > 0.8, swing: !!hero.line, kick: hero.kicking > 0.3, lie, gone: false, home: inDen(hero.position), host: hero.host ? { id: hero.host.guard.id, limb: hero.seat.limb.kind, side: hero.seat.limb.side } : null });
 const STILL = { x: 0, y: 0, turn: 0, tilt: 0 }, chosen = V(), ahead = V(), there = V();
 function thing() { // in front of the roach, or where one looks, first of all what it has kicked already: the centre of it, or a little above
   let least = 0.5, found = null; const p = hero.centre; camera.getWorldDirection(ahead).setY(0).normalize(); there.copy(hero.forward).setY(0).normalize();
@@ -312,11 +313,12 @@ function play(dt, c) {
   const stuck = chase.stun > 0 || chase.cup || chase.glue, lie = c.lie && !stuck, p = hero.position;
   if ((chase.cup || chase.glue) && (c.jump || c.kick)) chase.tap();
   const idle = hero.grounded && !stuck && !lie && (Math.hypot(c.x, c.y) < 0.25 || (touch && hero.speed < 0.1)) && !c.jump, meal = idle ? meals.find((f) => f.left > 0 && p.y > f.y - 0.015 && p.distanceTo(f) < 0.062) : null;
+  wary = chase.threat ? WARY : wary - dt; if (!chase.threat && wary > 0 && hero.line && c.jump) c = { ...c, jump: false }; // meant to dodge, a little late: does not let go of the line
   if (chase.threat && (c.jump || c.tap)) { sidestep(c); c = { ...c, jump: false, tap: null }; }
   if (!c.fly) leapt = false; else if (leapt) c = { ...c, fly: false }; // held down since then, it does not take off
   if (c.tap) c = { ...c, tap: pick(c.tap) };
   if (pilot) c = pilot.steer(dt, c, { meals, meal, stuck, calm: chase.wanted.state === 'calm' }); if (pilot?.lost) hud.say(pilot.lost === 'far' ? '太遠了，走近一點再點' : '那裡過不去，點別的地方試試', 'odd', 1.4);
-  move(dt, stuck || lie ? { ...STILL, turn: c.turn, tilt: c.tilt } : c, meal);
+  before.copy(hero.centre); move(dt, stuck || lie ? { ...STILL, turn: c.turn, tilt: c.tilt } : c, meal); moved.subVectors(hero.centre, before).divideScalar(Math.max(dt, 1e-3));
   if (meal) {
     const was = meal.left; meal.left -= dt / 1.5; if (Math.floor(was * 6) !== Math.floor(meal.left * 6)) { sound.bite(); fx.burst(V(meal.x, meal.y + 0.01, meal.z), hero.normal, 0xd9964a, 3, 0.35); }
     if (meal.left <= 0) { const { bonus: k, healed } = chase.eat(), n = Math.round(100 * k); game.points += n; game.eaten++; sound.done(); hud.say(`+${n}${k > 1 ? `（通緝中 ×${k}）` : ''}${healed >= 0.5 ? `　補血 +${Math.round(healed)}` : ''}`, 'good', 1.5); }
@@ -341,14 +343,14 @@ function pick({ x, y }) {
   return { x, y, place };
 }
 // Out of a red ring: where the stick or the finger points, or else to the side with more room
-let leapt = false;
+let leapt = false, wary = 0; const WARY = 0.4; // s after a blow
 function sidestep(c) {
   const { p: blow } = chase.threat, { look, position: p } = hero, g = guards[chase.dodge().by]; let { x, y } = c;
   if (c.tap) { spotted.copy(p).project(camera); x = (c.tap.x - spotted.x) * camera.aspect; y = c.tap.y - spotted.y; }
   const d = there.set(look.x * y - look.z * x, 0, look.z * y + look.x * x);
   if (d.length() < (c.tap ? 0.02 : 0.2)) d.set(p.x - blow.x, 0, p.z - blow.z);
   if (d.length() < 0.02) { d.set(p.z - g.at.z, 0, g.at.x - p.x).normalize(); const room = (k) => (world.raycast(p.x, p.y + 0.02, p.z, k * d.x, 0, k * d.z, 0.4, hit) ? hit.t : 0.4); if (room(-1) > room(1) + 0.02) d.negate(); }
-  d.normalize(); hero.dodge(d.x, d.z); if (pilot) pilot.stop(); leapt = true; eyes.idle = -0.8; sound.dart();
+  d.normalize(); hero.dodge(d.x, d.z); if (pilot && !hero.line) pilot.stop(); leapt = true; eyes.idle = -0.8; sound.dart();
   for (let i = 0; i < 6; i++) fx.puff(V(p.x, p.y + 0.01 + 0.006 * i, p.z), V(-d.x * 0.3 * Math.random(), 0.05, -d.z * 0.3 * Math.random()), 0.45, 0.06, 0xf4f8ff, 0.5);
 }
 const open = () => chase.dodges >= game.need; // also while they are after it: the last dash home
@@ -400,7 +402,7 @@ function draw(dt, lie, now) {
   fx.can.visible = can;
   fx.line(dt, hero.line ?? hero.flick, rider, camera.position); aiming(); fx.aim(goal, goal?.person ? 'person' : goal?.object && hero.lures(goal.object) ? 'thing' : 'wall');
   if (hero.line?.age < DART && game.mode === 'play') { rider.waist(0, palm); fx.puff(palm, way.subVectors(palm, hero.line.pivot).setLength(0.5).add(X.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.25)), 0.35, 0.045, 0xf4f8ff, 0.4); } // the burst that throws it after the line
-  fx.shadows(hero, actors); fx.litter(loose.moved); fx.gaze(dt, guards, !poster, hero.position); fx.targets(guards); fx.area(chase.wanted, t); fx.clouds(chase.clouds, t); fx.traps(chase.traps); fx.home(NEST, open()); fx.step(dt, t, camera);
+  fx.shadows(hero, actors); fx.litter(loose.moved); fx.gaze(dt, guards, !poster, hero.position); fx.targets(guards, camera.position); fx.area(chase.wanted, t); fx.clouds(chase.clouds, t); fx.traps(chase.traps); fx.home(NEST, open()); fx.step(dt, t, camera);
 }
 
 const BREEZE = V(); // on the cover, through the cloak
