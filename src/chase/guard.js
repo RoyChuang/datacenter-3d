@@ -1,5 +1,5 @@
 import { ANGER, EXPERT, CROWD, LULL, PEOPLE as P, RIDE, SIGHT as S, STAFF, STOOP, STRIKE } from './rules.js';
-import { notice, wrap } from './sight.js';
+import { notice, perched, wrap } from './sight.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), towards = (v, to, step) => (Math.abs(to - v) <= step ? to : v + Math.sign(to - v) * step);
 
@@ -20,6 +20,7 @@ export class Guard {
     this.action = null; this.rest = 0; this.gear = null; this.ready = 1; // gear: see GEAR; ready: s until it can be used again
     this.stagger = 0; this.blind = 0; this.hunting = false; // blind: s it lasts, hands before the eyes
     this.kneel = null; this.look = 0; this.below = 0; this.seek = 0; // where they kneel to look under something, and what at: { x, z, of }; s since they are down; s it still counts as under there; s until they look for a place again
+    this.post = null; this.posted = 0; // from where they see what is on top of something: { x, z, of }; s until they look for another place
     this.stick = false; this.known = 0; // whether they have got it; s until it surprises them again to find the roach under there
     this.rank = 0; this.slow = 0; // the how manieth of those after the roach; s until they join in
     this.angry = 0; this.grudge = null; // s it lasts that something of theirs was broken; where that was, until they have looked
@@ -46,7 +47,7 @@ export class Guard {
   // c: { hero, world, nav, guards, wanted, stars, emit, under }
   step(dt, c) {
     this.time += dt; this.scan += dt * (this.rate > 0.08 ? 0.12 : 1); this.rest -= dt; this.ready -= dt; // the eyes stay where something moved
-    this.scare -= dt; this.known -= dt; this.seek -= dt; this.angry = Math.max(0, this.angry - dt); this.lured = this.hunting ? 0 : Math.max(0, this.lured - dt);
+    this.scare -= dt; this.known -= dt; this.seek -= dt; this.posted -= dt; this.angry = Math.max(0, this.angry - dt); this.lured = this.hunting ? 0 : Math.max(0, this.lured - dt);
     this.empty -= dt; this.tired -= dt; this.voice -= dt;
     if (this.blind > 0 || this.stagger > 0) { this.swat = null; this.panic = 0; }
     if (this.blind > 0) { this.grope(dt, c); return; }
@@ -226,25 +227,28 @@ export class Guard {
       if (this.role === 'expert' && this.voice <= 0 && this.rest <= 0 && this.rate > 0 && c.stars >= this.staff.star && c.helpers(this).length >= EXPERT.helpers && !c.cup) { this.voice = EXPERT.call; this.strike('call', c); return [null, 0]; }
       if (this.rest <= 0 && this.sit === 0 && (!h.air || h.swing || this.gear === 'zap') && !c.cup) {
         const away = flat(c.nav.stand(h.x, h.z), h), far = over || away > P.reach, kind = h.prey && h.stun > 0.1 && d < STRIKE.cup.within && h.y < P.high && !h.host && !c.cups && this.clear && !c.guards.some((o) => o !== this && o.action?.kind === 'cup' && !o.action.done) ? 'cup' : h.safe > 0 || h.stun > 0 ? null : this.special(c, d) ?? ((h.air && !h.swing) || this.gear === 'zap' ? null : d < STRIKE.stomp.to && h.y < 0.04 && !h.host && this.clear && this.random() < STRIKE.stomp.share ? 'stomp' : this.stick && d > STRIKE.poke.from && d < STRIKE.poke.upright && h.y < P.high && this.clear ? 'poke' : d < P.reach && h.y < P.high && this.clear ? 'slap'
-          : this.clear && d < STRIKE.throw.to && (far || d > 1.6) && (over || d > STRIKE.throw.from) ? 'throw' : null);
+          : this.clear && d < (perched(h) ? STRIKE.throw.high : STRIKE.throw.to) && (far || d > 1.6) && (over || d > STRIKE.throw.from) ? 'throw' : null);
         if (kind) { this.strike(kind, c); return [null, 0]; }
       }
       // A little apart from each other instead of all in one place
       const turn = this.rank * 2.4, goal = { x: k.x + Math.sin(turn) * 0.35 * Math.min(1, this.rank), z: k.z + Math.cos(turn) * 0.35 * Math.min(1, this.rank) };
       const mine = this === c.lead, far = mine ? EXPERT.near : (over ? STRIKE.throw.back : 0.6) + CROWD.step * Math.max(0, this.rank - CROWD.close + 1) + (c.lead && this.rank >= CROWD.close ? EXPERT.near + EXPERT.behind - 0.6 : 0), way = c.lead && !mine ? this.yield(h, d < far - EXPERT.gives ? far : 0, c) : null;
       const still = mine && (this.clear || this.above) && d < STRIKE.gun.to && this.round(k, c); // he can shoot from here
+      const post = !mine && !way && this.rank >= CROWD.close && k.y > S.high ? this.clear && d < STRIKE.throw.high ? this.at : this.lookout(k, c) : null; // the others do not all queue up to get round the desks
+      if (post) return [flat(this.at, post) > 0.2 ? post : null, pace];
       return [way ?? (!still && (d > far || !(this.clear || this.above)) ? (mine ? k : goal) : null), pace * (this.angry > 0 ? ANGER.pace : 1)];
     }
     // Out of sight: first to where it was, then from place to place within the area
-    this.state = 'search'; const pace = Math.min(P.search, P.chase[c.stars] * (this.staff?.pace ?? 1));
+    this.state = 'search'; const w = c.wanted.last, pace = Math.min(P.search, P.chase[c.stars] * (this.staff?.pace ?? 1));
     if (this.through || (this.role === 'expert' && this.rate > 0)) { this.rise(dt); this.wait = 0; this.watch(h); return [null, 0]; } // the goggles show something: stands still until he is sure
     if (this.role === 'expert' && this.empty <= 0) return this.comb(dt, c, k);
-    if (this.plan === 0) { const under = c.under(this.know ?? k); this.goal = this.rank < (under ? STOOP.most : 1) ? { ...(this.know ?? k), under } : this.somewhere(c); this.plan = 1; this.wait = 0; this.path = []; }
+    if (this.plan === 0) { const under = c.under(this.know ?? k); this.goal = this.rank < (under ? STOOP.most : 1) ? { ...(this.know ?? k), under } : (this.rank >= CROWD.close && this.lookout(k, c)) || this.somewhere(c); this.plan = 1; this.wait = 0; this.path = []; }
     if (this.wait > 0) {
       this.wait -= dt;
       this.crouch = towards(this.crouch, this.low && this.wait > 0.5 ? 1 : 0, dt * 2.2);
-      this.aim.yaw = this.base + Math.sin((this.time - this.since) * 2.1) * (this.low ? STOOP.sweep : 1.2); this.aim.pitch = this.low ? -0.3 : -0.45 + 0.25 * Math.sin((this.time - this.since) * 1.3);
-      if (this.wait <= 0) this.goal = this.somewhere(c);
+      if (this.goal.of && !this.low) { this.watch(this.goal.of); this.aim.yaw += 0.35 * Math.sin((this.time - this.since) * 2.1); }
+      else { this.aim.yaw = this.base + Math.sin((this.time - this.since) * 2.1) * (this.low ? STOOP.sweep : 1.2); this.aim.pitch = this.low ? -0.3 : -0.45 + 0.25 * Math.sin((this.time - this.since) * 1.3); }
+      if (this.wait <= 0) { this.post = null; this.posted = 0; this.goal = (this.rank >= CROWD.close && this.random() < 0.5 && this.lookout(w, c)) || this.somewhere(c); }
       return [null, 0];
     }
     if (this.goal.under) {
@@ -253,9 +257,24 @@ export class Guard {
     }
     this.rise(dt);
     const there = c.nav.stand(this.goal.x, this.goal.z);
-    if (flat(this.at, there) < 0.3) { const r = this.random; this.low = r() < 0.3; this.wait = this.low ? 2.4 : 1.5 + r(); this.since = this.time; this.base = flat(this.goal, this.at) > 0.15 ? Math.atan2(this.goal.x - this.at.x, this.goal.z - this.at.z) : this.yaw + (r() - 0.5) * 3; return [null, 0]; }
-    this.ahead(-0.5, Math.sin(this.time * 2) * 0.5);
+    if (flat(this.at, there) < 0.3) { const r = this.random; this.low = !this.goal.of && r() < 0.3; this.wait = this.low ? 2.4 : 1.5 + r(); this.since = this.time; this.base = flat(this.goal, this.at) > 0.15 ? Math.atan2(this.goal.x - this.at.x, this.goal.z - this.at.z) : this.yaw + (r() - 0.5) * 3; return [null, 0]; }
+    this.scour(w);
     return [there, pace];
+  }
+  // Eyes of those who search while they walk: on the place itself if that is high up, else over the floor and now and then over what stands there
+  scour(p) {
+    const sway = Math.sin(this.time * 2) * 0.5;
+    if (p.y > S.high && Math.abs(wrap(Math.atan2(p.x - this.at.x, p.z - this.at.z) - this.yaw)) < 1.35) { this.watch(p); this.aim.yaw += sway * 0.5; } else this.ahead(Math.sin(this.time * 0.9 + this.id) > 0.4 ? 0 : -0.5, sway);
+  }
+  // Where one sees what is on top of something from, the closest place nobody else has taken; null: it is not high up, or there is none
+  lookout(p, { nav, world, guards }) {
+    if (!(p.y > S.high)) return null;
+    if (this.post && flat(this.post.of, p) > 0.5) this.post = null;
+    if (this.posted <= 0 && (!this.post || (!this.clear && flat(this.at, this.post) < 0.3))) {
+      const [least, most] = CROWD.view, n = p.n ?? { x: 0, y: 1, z: 0 }, near = nav.spots(this.at, CROWD.posts).map((q) => [flat(this.at, q) + this.random(), q]).filter(([, q]) => { const d = flat(q, p); return d > least && d < most && !guards.some((o) => o !== this && o.hunting && o.post && flat(o.post.of, p) < 1 && flat(o.post, q) < 0.5); }).sort(([a], [b]) => a - b).slice(0, 10);
+      const at = near.find(([, q]) => !world.blocked(q.x, P.eye.stand, q.z, p.x + n.x * 0.025, p.y + n.y * 0.025, p.z + n.z * 0.025))?.[1]; this.posted = 1.5; this.post = at ? { x: at.x, z: at.z, of: { x: p.x, y: p.y, z: p.z } } : null;
+    }
+    return this.post;
   }
 
   // The exterminator, while nobody knows where it is: first to where it was, then all over the office, the closest places first

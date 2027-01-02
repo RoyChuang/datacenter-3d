@@ -16,6 +16,8 @@ export class Nav {
   free(x, z) { return this.open[this.at(x, z)] === 1; }
   clear(a, b) { const l = Math.hypot(b.x - a.x, b.z - a.z), n = Math.ceil(l / (this.cell * 0.5)); for (let i = 1; i < n; i++) if (!this.free(a.x + ((b.x - a.x) * i) / n, a.z + ((b.z - a.z) * i) / n)) return false; return true; }
 
+  spots(p, step) { return this.all ??= this.posts(p, step); } // the same for everybody
+
   // Places all over the floor, about `step` m apart, that can be walked to from p
   posts(p, step) {
     const start = this.nearest[this.at(p.x, p.z)], seen = new Uint8Array(this.open.length), list = []; seen[start] = 1;
